@@ -2,7 +2,7 @@
 //! a command (e.g. Claude Desktop). Forwards each JSON-RPC line from stdin to
 //! the running studio's MCP endpoint and prints the reply.
 //!
-//!   zigzag-mcp [--port 7878]
+//!   threadquarters-mcp [--port 7879]
 //!   zigzag-mcp --headless
 //!
 //! The studio must be open; requests sent while it isn't get a JSON-RPC error
@@ -103,7 +103,7 @@ fn main() {
         .or_else(|_| std::env::var("THREADLINE_MCP_PORT"))
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(7878);
+        .unwrap_or(7879);
     let mut panel = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -143,13 +143,13 @@ fn main() {
             Ok((202, _)) | Ok((200, _)) => None,
             Ok((code, body)) => error_reply(
                 &line,
-                &format!("ZigZag returned HTTP {code}: {}", body.trim()),
+                &format!("Threadquarters returned HTTP {code}: {}", body.trim()),
             ),
-            Err(PostError::Failed(e)) => error_reply(&line, &format!("ZigZag didn't answer: {e}")),
+            Err(PostError::Failed(e)) => error_reply(&line, &format!("Threadquarters didn't answer: {e}")),
             Err(PostError::NotRunning) => error_reply(
                 &line,
                 &format!(
-                    "ZigZag isn't running (nothing on 127.0.0.1:{port}). Open ZigZag, then retry, or configure zigzag-mcp --headless to work without the app."
+                    "Threadquarters isn't running (nothing on 127.0.0.1:{port}). Open Threadquarters, then retry, or configure zigzag-mcp --headless to work without the app."
                 ),
             ),
         };

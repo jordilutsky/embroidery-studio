@@ -47,7 +47,7 @@ pub fn system() -> Option<&'static str> {
 }
 
 /// The language picked in the Windows installer (its code, which the
-/// installer writes as `Software\ZigZag\Language`: for this user, or for
+/// installer writes as `Software\Threadquarters\Language`: for this user, or for
 /// everyone when it installed for everyone). `None` elsewhere. Asked once
 /// a run (settings are read several times as the app starts).
 pub fn installer() -> Option<String> {
@@ -62,7 +62,7 @@ fn ask_installer() -> Option<String> {
         for root in ["HKCU", "HKLM"] {
             // (One that can't be asked: the other still is.)
             let Ok(out) = std::process::Command::new("reg")
-                .args(["query", &format!(r"{root}\Software\ZigZag"), "/v", "Language"])
+                .args(["query", &format!(r"{root}\Software\Threadquarters"), "/v", "Language"])
                 .stdin(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 // (No console window.)
@@ -484,7 +484,7 @@ mod tests {
         None
     }
 
-    const HEADER: &str = "# ZigZag's interface, for translators. Made by a test (see src/studio/language.rs):\n\
+    const HEADER: &str = "# Threadquarters's interface, for translators. Made by a test (see src/studio/language.rs):\n\
                           # don't edit it, edit the code and run the test again.\n\
                           msgid \"\"\n\
                           msgstr \"\"\n\
@@ -554,7 +554,7 @@ mod tests {
             }
             None => {
                 out.push_str(&format!(
-                    "# ZigZag in {}.\nmsgid \"\"\nmsgstr \"\"\n\"Language: {code}\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals={}; plural={};\\n\"\n\n",
+                    "# Threadquarters in {}.\nmsgid \"\"\nmsgstr \"\"\n\"Language: {code}\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals={}; plural={};\\n\"\n\n",
                     name(code),
                     i18n::plural_count(code),
                     i18n::plural_expr(code),
@@ -722,7 +722,7 @@ mod tests {
     }
 
     /// Every string marked for translation is translated into every
-    /// language ZigZag offers (all of a plural's forms): new text can't
+    /// language Threadquarters offers (all of a plural's forms): new text can't
     /// arrive in English alone. A word that's the same in a language (a
     /// name, a file format) is "translated" as itself.
     #[test]
@@ -1047,7 +1047,7 @@ mod tests {
     }
 
     /// Each language's file says how it picks a plural form, as gettext
-    /// writes it (PO editors read it), and as ZigZag picks one.
+    /// writes it (PO editors read it), and as Threadquarters picks one.
     #[test]
     fn each_language_file_names_its_plural_rule() {
         for l in LANGUAGES {
@@ -1062,7 +1062,7 @@ mod tests {
     }
 
     /// The Mac app says which languages it has, so that the system's own
-    /// dialogs (Open, Save) are in the one ZigZag is in.
+    /// dialogs (Open, Save) are in the one Threadquarters is in.
     #[test]
     fn mac_app_lists_its_languages() {
         let plist = std::fs::read_to_string(root().join("packaging/macos/Info.plist")).unwrap();
@@ -1081,7 +1081,7 @@ mod tests {
     }
 
     /// The Windows installer offers every language there is, each named
-    /// by its code (which it hands the app), with ZigZag's own text in it.
+    /// by its code (which it hands the app), with Threadquarters's own text in it.
     #[test]
     fn windows_installer_offers_every_language() {
         let iss = std::fs::read_to_string(root().join("packaging/windows/installer.iss")).unwrap();
@@ -1108,7 +1108,7 @@ mod tests {
 
     #[test]
     fn reads_the_installers_choice() {
-        let out = "\r\nHKEY_CURRENT_USER\\Software\\ZigZag\r\n    Language    REG_SZ    de\r\n\r\n";
+        let out = "\r\nHKEY_CURRENT_USER\\Software\\Threadquarters\r\n    Language    REG_SZ    de\r\n\r\n";
         assert_eq!(reg_value(out).as_deref(), Some("de"));
         assert_eq!(reg_value("ERROR: The system was unable to find the specified registry key"), None);
 

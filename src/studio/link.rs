@@ -2,11 +2,11 @@
 //!
 //! The page links to `zigzag://open?url=<file>&name=<design name>`, where
 //! `<file>` is an `https` address of the design (an SVG, or a PES when its
-//! designer keeps the SVG). ZigZag downloads it into a ZigZag folder under
+//! designer keeps the SVG). Threadquarters downloads it into a Threadquarters folder under
 //! Downloads and opens it as a new tab, as if the file had been opened.
 //!
 //! The link arrives three ways: as an Apple Event on macOS (`GURL`, the
-//! same whether ZigZag was running or not), and as a command-line argument
+//! same whether Threadquarters was running or not), and as a command-line argument
 //! on Windows and Linux, which a later launch hands to the running window
 //! like a file (see `instance`). Each one is queued here and downloaded on
 //! a thread of its own; the window takes what's finished each frame.
@@ -15,8 +15,8 @@
 //! only `https` addresses are fetched (and `http://localhost` in debug
 //! builds), redirects must stay on `https`, at most [`MAX_BYTES`] are
 //! read, the file name the server gives is cut down to a plain name in the
-//! ZigZag folder (never a path, never over another file), and the file
-//! has to be a kind ZigZag opens and look like one inside.
+//! Threadquarters folder (never a path, never over another file), and the file
+//! has to be a kind Threadquarters opens and look like one inside.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -46,7 +46,7 @@ pub fn is_link(arg: &str) -> bool {
 
 /// Read a `zigzag://open?url=…&name=…` link.
 pub fn parse(link: &str) -> Result<Link, String> {
-    let bad = |why: &str| Err(tr!("That ZigZag link can't be opened: {why}.", why = why));
+    let bad = |why: &str| Err(tr!("That Threadquarters link can't be opened: {why}.", why = why));
     if link.len() > LONGEST_LINK {
         return bad(tr("it's too long"));
     }
@@ -63,7 +63,7 @@ pub fn parse(link: &str) -> Result<Link, String> {
     let (action, query) = rest.split_once('?').unwrap_or((rest, ""));
     let query = query.split('#').next().unwrap_or("");
     if !action.trim_end_matches('/').eq_ignore_ascii_case("open") {
-        return bad(tr("ZigZag only knows zigzag://open"));
+        return bad(tr("Threadquarters only knows zigzag://open"));
     }
     let (mut url, mut name) = (None, None);
     for pair in query.split('&').filter(|p| !p.is_empty()) {
@@ -87,7 +87,7 @@ pub fn parse(link: &str) -> Result<Link, String> {
     Ok(Link { url, name })
 }
 
-/// An address ZigZag may fetch: `https` with a host and no password in it
+/// An address Threadquarters may fetch: `https` with a host and no password in it
 /// (and `http://localhost` when `local` is let, for a server under test).
 fn check_url(url: &str, local: bool) -> Result<(), &'static str> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -205,7 +205,7 @@ fn safe_stem(name: &str) -> String {
 }
 
 /// What kind of file `bytes` is, going by what's inside, given the
-/// extension it was named with: `svg`, or a machine format ZigZag reads.
+/// extension it was named with: `svg`, or a machine format Threadquarters reads.
 fn kind_of(bytes: &[u8], named: &str) -> Result<&'static str, String> {
     let named = named.to_ascii_lowercase();
     let head = &bytes[..bytes.len().min(4096)];
@@ -227,17 +227,17 @@ fn kind_of(bytes: &[u8], named: &str) -> Result<&'static str, String> {
     if text.starts_with('<') && text.contains("<svg") {
         return Ok("svg");
     }
-    Err(tr("the file isn't an SVG or a stitch file ZigZag reads").into())
+    Err(tr("the file isn't an SVG or a stitch file Threadquarters reads").into())
 }
 
-/// Where downloaded designs go: a ZigZag folder in Downloads, else in the
+/// Where downloaded designs go: a Threadquarters folder in Downloads, else in the
 /// temporary folder.
 fn download_dir() -> PathBuf {
     let home =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     match home.map(|h| h.join("Downloads")).filter(|d| d.is_dir()) {
-        Some(d) => d.join("ZigZag"),
-        None => std::env::temp_dir().join("ZigZag downloads"),
+        Some(d) => d.join("Threadquarters"),
+        None => std::env::temp_dir().join("Threadquarters downloads"),
     }
 }
 
@@ -291,7 +291,7 @@ pub fn download(link: &Link, dir: &Path) -> Result<PathBuf, String> {
     if !matches!(ext, "svg" | "pes") && zigzag::formats::read::read_stitch_file(&bytes, ext).is_err()
     {
         return Err(tr!(
-            "Couldn't open the shared design: it isn't a {format} file ZigZag can read.",
+            "Couldn't open the shared design: it isn't a {format} file Threadquarters can read.",
             format = ext.to_ascii_uppercase()
         ));
     }
@@ -328,7 +328,7 @@ fn fetch(url: &str) -> Result<(Vec<u8>, Option<String>), String> {
         .args(["--max-filesize", &MAX_BYTES.to_string()])
         .args([
             "--user-agent",
-            concat!("ZigZag/", env!("CARGO_PKG_VERSION")),
+            concat!("Threadquarters/", env!("CARGO_PKG_VERSION")),
         ])
         .arg("--dump-header")
         .arg(&headers)
@@ -582,9 +582,9 @@ mod mac {
     }
 }
 
-/// Windows and Linux have no Apple Events: the system starts ZigZag with
+/// Windows and Linux have no Apple Events: the system starts Threadquarters with
 /// the link as its argument, once it's told to. The downloads are a zip
-/// and a tarball with no installer, so ZigZag tells it itself, for this
+/// and a tarball with no installer, so Threadquarters tells it itself, for this
 /// user, each time a release build starts (then a moved copy is found
 /// again). macOS reads `CFBundleURLTypes` in the app's Info.plist instead.
 pub fn register_scheme() {
@@ -613,7 +613,7 @@ fn register_windows(exe: &Path) {
     let command = format!("\"{}\" \"%1\"", exe.display());
     let icon = format!("\"{}\",0", exe.display());
     for args in [
-        vec!["add", key, "/ve", "/d", "URL:ZigZag", "/f"],
+        vec!["add", key, "/ve", "/d", "URL:Threadquarters", "/f"],
         vec!["add", key, "/v", "URL Protocol", "/d", "", "/f"],
         vec![
             "add",
@@ -692,7 +692,7 @@ fn desktop_entry(exe: &Path) -> String {
     // Then the string rule (a backslash is written twice), and `%` for Exec.
     let quoted = quoted.replace('\\', "\\\\").replace('%', "%%");
     format!(
-        "[Desktop Entry]\nType=Application\nName=ZigZag\nComment=Embroidery design studio\n\
+        "[Desktop Entry]\nType=Application\nName=Threadquarters\nComment=Embroidery design studio\n\
          Exec={} %U\nTerminal=false\nCategories=Graphics;VectorGraphics;\n\
          MimeType=x-scheme-handler/zigzag;\nStartupWMClass=zigzag-studio\n",
         quoted
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(parse(&link(&signed)).unwrap().url, signed);
         // The name is optional, and so is the slash; the scheme's case isn't fixed.
         let l = parse(&format!(
-            "ZigZag://open/?url={}",
+            "Threadquarters://open/?url={}",
             "https%3A%2F%2Fx.diy%2Fa.svg"
         ))
         .unwrap();

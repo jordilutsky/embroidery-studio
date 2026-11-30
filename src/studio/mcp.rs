@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
-pub const DEFAULT_PORT: u16 = 7878;
+pub const DEFAULT_PORT: u16 = 7879;
 
 #[derive(Clone, Debug)]
 pub enum Content {

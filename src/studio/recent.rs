@@ -1,5 +1,5 @@
 //! File › Open Recent: the designs opened or saved lately, newest first,
-//! kept between launches (`recent.json` in ZigZag's settings folder; the
+//! kept between launches (`recent.json` in Threadquarters's settings folder; the
 //! paths are this computer's, so the list isn't synced).
 
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl Recent {
 
     /// `file` was opened or saved just now: it goes to the top.
     pub fn note(&mut self, file: &Path) {
-        // (As a whole path: the folder ZigZag was started in isn't the
+        // (As a whole path: the folder Threadquarters was started in isn't the
         // next launch's.)
         let file = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
         if self.files.first() == Some(&file) {

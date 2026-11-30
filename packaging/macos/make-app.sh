@@ -148,8 +148,8 @@ notarize_file() { # notarize_file <file>
     fi
 }
 
-APP="dist/ZigZag.app"
-DMG="dist/ZigZag-$version.dmg"
+APP="dist/Threadquarters.app"
+DMG="dist/Threadquarters-$version.dmg"
 bash packaging/macos/make-icons.sh
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -197,7 +197,7 @@ echo "Built $APP ($version)"
 
 if [[ $notarize == 1 ]]; then
     # The app itself, so it opens without a network check even out of the DMG.
-    zip="dist/ZigZag-notarize.zip"
+    zip="dist/Threadquarters-notarize.zip"
     rm -f "$zip"
     ditto -c -k --keepParent "$APP" "$zip"
     notarize_file "$zip"
@@ -212,7 +212,7 @@ if [[ $dmg == 1 ]]; then
     cp -R "$APP" "$staging/"
     cp LICENSE NOTICE THIRD-PARTY-NOTICES.md "$staging/"
     ln -s /Applications "$staging/Applications"
-    hdiutil create -volname "ZigZag $version" -srcfolder "$staging" -ov -format UDZO "$DMG" >/dev/null
+    hdiutil create -volname "Threadquarters $version" -srcfolder "$staging" -ov -format UDZO "$DMG" >/dev/null
     rm -rf "$staging"
     if [[ $sign == 1 ]]; then
         codesign --force --timestamp --sign "$identity" "$DMG"
@@ -226,11 +226,11 @@ if [[ $dmg == 1 ]]; then
 fi
 
 if [[ $install == 1 ]]; then
-    rm -rf /Applications/ZigZag.app
-    # The app was called Threadline before: don't leave the old one behind.
-    rm -rf /Applications/Threadline.app
+    # Only ever replaces Threadquarters itself. It never touches ZigZag.app,
+    # which is a separate app that may be open and in use.
+    rm -rf /Applications/Threadquarters.app
     cp -R "$APP" /Applications/
-    echo "Installed /Applications/ZigZag.app"
+    echo "Installed /Applications/Threadquarters.app"
 fi
 
 if [[ $notarize == 1 && $dmg == 1 ]]; then

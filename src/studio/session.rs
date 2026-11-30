@@ -1,5 +1,5 @@
 //! Picking up where you left off: what's open (the file, its unsaved
-//! changes, the view and the selection) is written to ZigZag's folder
+//! changes, the view and the selection) is written to Threadquarters's folder
 //! as you work, and reopened the next time the app starts, whether it was
 //! quit or it crashed. A file opened with the app at launch opens on top
 //! of what comes back, rather than in its place.
@@ -268,7 +268,7 @@ fn aside(f: &Path, why: &str) -> PathBuf {
 }
 
 impl SessionState {
-    /// Kept in ZigZag's settings folder.
+    /// Kept in Threadquarters's settings folder.
     pub fn in_config() -> SessionState {
         SessionState::in_dir(crate::dock::config_file("session.json").and_then(|f| {
             let d = f.parent()?.to_path_buf();
@@ -920,7 +920,7 @@ impl Studio {
     }
 
     /// At launch: what was open last time comes back (when `reopen`), and
-    /// a file asked for (on the command line, or opened with ZigZag from
+    /// a file asked for (on the command line, or opened with Threadquarters from
     /// the desktop) opens on top of it, in a tab of its own, or its tab
     /// comes forward if it was open already. Either way nothing that was
     /// open is lost.
@@ -1781,7 +1781,7 @@ mod tests {
         assert!(!h.state().planner.pending && !h.state().dirty);
     }
 
-    /// Opening a file with ZigZag (from the command line, or the desktop's
+    /// Opening a file with Threadquarters (from the command line, or the desktop's
     /// Open With) doesn't lose the tabs that were open: they come back,
     /// with the file on top; one already open just comes forward.
     #[test]

@@ -156,7 +156,7 @@ fn signed12(v: u16) -> i32 {
 
 /// Does the PEC stitch data at `i` start with the design box offset
 /// (`0x9000 | -left`, `0x9000 | -top`)? Brother's own files always have it.
-/// PES files ZigZag wrote before it was added go straight into the
+/// PES files Threadquarters wrote before it was added go straight into the
 /// stitches, and their first record (a jump) has the same form, so check
 /// the geometry: with the offset, the stitches that follow reach exactly to
 /// the box's top-left corner.
@@ -439,7 +439,7 @@ fn read_exp_like(d: &[u8], jump_code: u8, colors: &[[u8; 3]]) -> (Vec<StitchBloc
             0x04 => bld.jump(x, y),
             other => {
                 bld.note(format!(
-                    "It has a code ZigZag doesn't know (0x{other:02X}, {} bytes in): what follows it was left out.",
+                    "It has a code Threadquarters doesn't know (0x{other:02X}, {} bytes in): what follows it was left out.",
                     i - 4
                 ));
                 break;

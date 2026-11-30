@@ -1,4 +1,4 @@
-//! Machines: the ones ZigZag comes with and the ones you add (remembered
+//! Machines: the ones Threadquarters comes with and the ones you add (remembered
 //! between launches), and the Document panel's Machine rows. Choosing one
 //! copies its settings into the document and makes it the machine new
 //! documents start with.
@@ -14,15 +14,15 @@ use zigzag::{i18n::tr, tr};
 
 #[derive(Clone, Debug, Default)]
 pub struct Machines {
-    /// Machines you've made, or changed from one of ZigZag's: yours.
+    /// Machines you've made, or changed from one of Threadquarters's: yours.
     pub mine: Vec<Profile>,
-    /// ZigZag's machines that you have (their ids, as added): yours too,
+    /// Threadquarters's machines that you have (their ids, as added): yours too,
     /// as they come (see [`Machines::yours`]).
     pub added: Vec<String>,
     /// The app's machine (an id), if any: every tab's, and new documents'
     /// (see `Studio::follow_app_machine`).
     pub current: Option<String>,
-    /// The machine ZigZag starts on (an id), chosen in Settings ›
+    /// The machine Threadquarters starts on (an id), chosen in Settings ›
     /// Machines; none for Automatic (see [`Machines::default_machine`]).
     pub default: Option<String>,
     path: Option<PathBuf>,
@@ -74,7 +74,7 @@ fn brand_row(ui: &mut egui::Ui, brand: &str, open: bool, strong: bool) -> bool {
 }
 
 
-/// A brand as it's shown: the two ZigZag names ([`YOURS`] and "Other")
+/// A brand as it's shown: the two Threadquarters names ([`YOURS`] and "Other")
 /// in the language in use, a maker's name as it is. (`brand_of` is a key
 /// too, and agents see it: it stays English.)
 pub fn brand_shown(brand: &str) -> &str {
@@ -101,7 +101,7 @@ impl Machines {
             .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         else {
             // Nothing kept yet (a new install): new documents start on the
-            // first of ZigZag's machines, the Skitch, until another is
+            // first of Threadquarters's machines, the Skitch, until another is
             // chosen.
             m.current = profile::builtin().first().map(|p| p.id.clone());
             m.added = m.current.iter().cloned().collect();
@@ -128,7 +128,7 @@ impl Machines {
                 .map(str::to_string)
                 .collect(),
             // (Kept before there was a list of yours: the machines of
-            // ZigZag's it was set to start on, and was using.)
+            // Threadquarters's it was set to start on, and was using.)
             None => [&m.default, &m.current]
                 .into_iter()
                 .flatten()
@@ -152,7 +152,7 @@ impl Machines {
         m
     }
 
-    /// The machine ZigZag starts on: the one chosen in Settings, else (on
+    /// The machine Threadquarters starts on: the one chosen in Settings, else (on
     /// Automatic) your machine if you've made just one, else none (it
     /// starts on the one last used).
     pub fn default_machine(&self) -> Option<&str> {
@@ -165,7 +165,7 @@ impl Machines {
         }
     }
 
-    /// Your machines: ZigZag's that you have, then those you've made.
+    /// Your machines: Threadquarters's that you have, then those you've made.
     pub fn yours(&self) -> Vec<&Profile> {
         self.added
             .iter()
@@ -178,7 +178,7 @@ impl Machines {
         self.is_mine(id) || self.added.iter().any(|a| a == id)
     }
 
-    /// Make machine `id` one of yours (one of ZigZag's, chosen or added
+    /// Make machine `id` one of yours (one of Threadquarters's, chosen or added
     /// from the catalogue). True if it wasn't.
     pub fn adopt(&mut self, id: &str) -> bool {
         if self.is_yours(id) || self.find(id).is_none() {
@@ -189,7 +189,7 @@ impl Machines {
         true
     }
 
-    /// Take machine `id` off your machines: one of ZigZag's goes back to
+    /// Take machine `id` off your machines: one of Threadquarters's goes back to
     /// the catalogue, one you made is forgotten. The app's machine, if it
     /// was this one, becomes your first.
     pub fn let_go(&mut self, id: &str) {
@@ -206,14 +206,14 @@ impl Machines {
         self.save();
     }
 
-    /// The model of ZigZag's that machine `p` is (or was made from), if
+    /// The model of Threadquarters's that machine `p` is (or was made from), if
     /// it's one.
     pub fn model_of<'a>(&'a self, p: &'a Profile) -> Option<&'a Profile> {
         let id = p.based_on.as_deref().unwrap_or(&p.id);
         profile::builtin().iter().find(|b| b.id == id)
     }
 
-    /// Model `id` of ZigZag's added to your machines: as it comes the
+    /// Model `id` of Threadquarters's added to your machines: as it comes the
     /// first time, then (another of the same machine) yours, named with a
     /// number to tell it apart. Its id.
     pub fn add_model(&mut self, id: &str) -> Option<String> {
@@ -239,7 +239,7 @@ impl Machines {
         Some(new)
     }
 
-    /// One of ZigZag's machines you have, made yours to change: a copy
+    /// One of Threadquarters's machines you have, made yours to change: a copy
     /// under the same name, in its place (the app's machine and the
     /// default follow). Its id; one already yours keeps its own.
     pub fn make_own(&mut self, id: &str) -> Option<String> {
@@ -308,12 +308,12 @@ impl Machines {
         let _ = std::fs::write(path, serde_json::to_string_pretty(&v).unwrap_or_default());
     }
 
-    /// Every machine: ZigZag's, then yours.
+    /// Every machine: Threadquarters's, then yours.
     pub fn all(&self) -> impl Iterator<Item = &Profile> {
         profile::builtin().iter().chain(&self.mine)
     }
 
-    /// The brand a machine is listed under: yours under [`YOURS`], ZigZag's
+    /// The brand a machine is listed under: yours under [`YOURS`], Threadquarters's
     /// under its maker.
     pub fn brand_of(&self, p: &Profile) -> String {
         if self.is_mine(&p.id) {
@@ -374,7 +374,7 @@ impl Machines {
 
 impl Machines {
     /// Put one of your machines, changed, in place of what it was (by its
-    /// id). False if it isn't one of yours: ZigZag's own aren't changed.
+    /// id). False if it isn't one of yours: Threadquarters's own aren't changed.
     pub fn replace(&mut self, p: Profile) -> bool {
         match self.mine_mut(&p.id.clone()) {
             Some(m) => {
@@ -386,7 +386,7 @@ impl Machines {
     }
 
     /// A machine of your own that starts as a copy of machine `id` (one of
-    /// ZigZag's or one of yours). Its id, or `None` if there's no such
+    /// Threadquarters's or one of yours). Its id, or `None` if there's no such
     /// machine.
     pub fn duplicate(&mut self, id: &str) -> Option<String> {
         let from = self.find(id)?.clone();
@@ -400,7 +400,7 @@ impl Machines {
                 id: new.clone(),
                 name,
                 // (Yours now: where its values came from, and whether
-                // they've been sewn with, is no longer ZigZag's to say.)
+                // they've been sewn with, is no longer Threadquarters's to say.)
                 source: String::new(),
                 tested: false,
                 based_on,
@@ -440,7 +440,7 @@ impl Studio {
 
     /// Whether to offer sending the design straight to the machine (Send,
     /// in the toolbar and the File menu): when the document's machine is
-    /// one ZigZag sends to (see [`Studio::direct_link`]).
+    /// one Threadquarters sends to (see [`Studio::direct_link`]).
     pub(crate) fn sends_direct(&self) -> bool {
         self.direct_link().is_some()
     }
@@ -618,9 +618,9 @@ impl Studio {
         let mut settings = false;
         fm.row(tr("Machine"), |ui, lid| {
             let about = match self.machine() {
-                Some(p) if p.tested => tr!("{source} Sewn from ZigZag.", source = p.source),
+                Some(p) if p.tested => tr!("{source} Sewn from Threadquarters.", source = p.source),
                 Some(p) if !p.source.is_empty() => {
-                    tr!("{source} Not yet sewn from ZigZag.", source = p.source)
+                    tr!("{source} Not yet sewn from Threadquarters.", source = p.source)
                 }
                 Some(_) => tr("One of your machines.").to_string(),
                 None if here.is_some() => {
@@ -678,10 +678,10 @@ impl Studio {
     }
 
     /// The machines to choose from, as the Machine menu lists them: yours,
-    /// under My Machines (none: no heading), then ZigZag's by brand, each
+    /// under My Machines (none: no heading), then Threadquarters's by brand, each
     /// opening its models under it, in the one list. (Choosing one makes
     /// it yours.) The one picked, if one; `on` is marked. With `sends`,
-    /// only those ZigZag connects to and sends a design straight to
+    /// only those Threadquarters connects to and sends a design straight to
     /// (Bluetooth, Wi-Fi, a USB cable): the Send to Machine window's list,
     /// where one that only takes a file would be nothing to send to.
     pub(crate) fn machine_list(
@@ -712,11 +712,11 @@ impl Studio {
         self.brand_menus(ui, key, on, sends).or(picked)
     }
 
-    /// ZigZag's machines by brand, in one list: each brand a row with an
+    /// Threadquarters's machines by brand, in one list: each brand a row with an
     /// arrow that opens its models under it (the brand of `on` starts
     /// open), in the Machine menu and Settings' + (`key` keeps which are
     /// open). The model picked, if one; `on` is marked. With `sends`, only
-    /// the models ZigZag sends straight to, and their brands.
+    /// the models Threadquarters sends straight to, and their brands.
     pub(crate) fn brand_menus(
         &self,
         ui: &mut egui::Ui,
@@ -825,7 +825,7 @@ mod tests {
         assert_eq!(m.current.as_deref(), Some("brother-skitch"));
         let a = m.add("Shop Tajima", (300.0, 200.0));
         let b = m.add("Shop Tajima", (150.0, 150.0));
-        // (Nor can one of yours take the id of one of ZigZag's.)
+        // (Nor can one of yours take the id of one of Threadquarters's.)
         let c = m.add("Melco Summit", (100.0, 100.0));
         assert_eq!(
             [a.as_str(), b.as_str(), c.as_str()],
@@ -911,7 +911,7 @@ mod tests {
         h.state_mut().machines.current = Some("janome-550e".into());
         h.run_steps(3);
         assert!(!offered(&h));
-        // One of your own that's a Skitch too (a copy of ZigZag's keeps
+        // One of your own that's a Skitch too (a copy of Threadquarters's keeps
         // how it's sent to), and one of your own that isn't.
         let copy = h.state_mut().machines.duplicate("brother-skitch").unwrap();
         assert_eq!(h.state().machines.find(&copy).unwrap().link, Some("skitch"));
@@ -986,7 +986,7 @@ mod tests {
     }
 
     /// A machine's name in Settings, clicked, is a field: Return keeps
-    /// the name typed (one of ZigZag's made yours, in its place), Escape
+    /// the name typed (one of Threadquarters's made yours, in its place), Escape
     /// leaves it.
     #[test]
     fn a_machine_is_renamed_by_clicking_its_name() {
@@ -1085,7 +1085,7 @@ mod tests {
             );
         crate::theme::install_look(&h.ctx);
         h.run_steps(4);
-        // No machines of yours yet, here: no My Machines, just ZigZag's by
+        // No machines of yours yet, here: no My Machines, just Threadquarters's by
         // brand, each a submenu of its models.
         h.get_by_label("Machine").click();
         h.run_steps(3);
@@ -1161,7 +1161,7 @@ mod tests {
         // Your machines are listed, each with how it's reached.
         assert!(h.query_all_by_label("Janome Memory Craft 550E").next().is_some());
         // Read only, until a part's pencil (shown with the pointer over
-        // it): then one of ZigZag's is made yours to change, under the
+        // it): then one of Threadquarters's is made yours to change, under the
         // same name, in its place.
         assert!(h.query_by_label("Machine name").is_none());
         h.get_by_label("File format").hover();
@@ -1178,7 +1178,7 @@ mod tests {
         h.get_by_label("Done Editing Machine").click();
         h.run_steps(3);
         assert!(h.query_by_label("Machine name").is_none());
-        // + adds one: from ZigZag's, by brand (another of one you have is
+        // + adds one: from Threadquarters's, by brand (another of one you have is
         // yours, numbered, and says what model it is), or one of your own,
         // which starts from the document's hoop, its name to be typed.
         h.get_by_label("Add Machine…").click();
@@ -1215,7 +1215,7 @@ mod tests {
         let hoop = h.state().doc.settings.hoop;
         assert_ne!(new, copy);
         assert_eq!(h.state().machines.find(&new).unwrap().hoops, [hoop]);
-        // The check on a machine's row makes it the default: ZigZag starts
+        // The check on a machine's row makes it the default: Threadquarters starts
         // on it, and it's the one in use now (new documents too). Again,
         // and it isn't (Automatic); and once more. Done closes the window.
         h.get_by_label("Default: New Machine").click();

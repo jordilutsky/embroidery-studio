@@ -10,7 +10,7 @@
 //! The chordal axis transform: L. Prasad, "Morphological analysis of
 //! shapes" (1997); used to find the strokes of glyphs and handwriting.
 //!
-//! How ZigZag reads a filled satin's strokes by default (see
+//! How Threadquarters reads a filled satin's strokes by default (see
 //! `design::part_columns`; the `cut` setting cuts it into columns the
 //! other way instead).
 

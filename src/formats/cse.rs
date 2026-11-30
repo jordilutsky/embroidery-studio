@@ -83,7 +83,7 @@ fn unzip(d: &[u8], e: &Entry) -> Result<Vec<u8>> {
             .map_err(|_| cut()),
         0 => bail!("{} in the CSE file is too large to read", e.name),
         m => bail!(
-            "{} in the CSE file is packed in a way ZigZag doesn't read (zip method {m})",
+            "{} in the CSE file is packed in a way Threadquarters doesn't read (zip method {m})",
             e.name
         ),
     }

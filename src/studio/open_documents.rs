@@ -1,14 +1,14 @@
-//! Files the Mac asks ZigZag to open: a double-click in the Finder, Open
-//! With, a drop on the Dock icon, `open -a ZigZag file.svg`. The Finder
-//! doesn't put the file on the command line: it launches ZigZag (or finds
+//! Files the Mac asks Threadquarters to open: a double-click in the Finder, Open
+//! With, a drop on the Dock icon, `open -a Threadquarters file.svg`. The Finder
+//! doesn't put the file on the command line: it launches Threadquarters (or finds
 //! it running) and sends it an "open documents" Apple Event. Those files
 //! open as tabs in the window, which comes to the front, the same way as
 //! files a later launch hands over (see `instance`).
 //!
 //! winit has the application delegate and doesn't pass this event on, so
-//! ZigZag takes it from the Apple Event manager instead. AppKit puts its own
+//! Threadquarters takes it from the Apple Event manager instead. AppKit puts its own
 //! handler there while it finishes launching, before the event for the
-//! files ZigZag was launched with arrives: ZigZag's goes in on the
+//! files Threadquarters was launched with arrives: Threadquarters's goes in on the
 //! "will finish launching" notification, which comes in between.
 //!
 //! Elsewhere there's no such event, and nothing arrives here.
@@ -183,7 +183,7 @@ mod mac {
             );
         }
         // Neither the notification centre nor the Apple Event manager keeps
-        // it: it stays for as long as ZigZag runs.
+        // it: it stays for as long as Threadquarters runs.
         std::mem::forget(opener);
     }
 }

@@ -6,7 +6,7 @@
 //! drives that say they're a machine are listed. Machines of other makers
 //! connect by USB only through their makers' own programs.)
 //!
-//! Drives are found with each system's own tools, as the rest of ZigZag
+//! Drives are found with each system's own tools, as the rest of Threadquarters
 //! uses `curl`: `diskutil` on a Mac (USB or SD only, not disk images or
 //! the startup disk), the removable drives PowerShell lists on Windows,
 //! and the mounts under `/media` and `/run/media` on Linux. A drive is a

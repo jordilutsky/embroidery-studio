@@ -17,11 +17,11 @@ use crate::geom::{P, Polyline};
 use anyhow::Result;
 
 /// Stitches shorter than this (units, tenths of a mm) are taken out: the
-/// needle going down twice in one hole, which piles thread and knots. (ZigZag
+/// needle going down twice in one hole, which piles thread and knots. (Threadquarters
 /// itself sews stitches down to 0.1 mm, as on a satin's tight curves:
 /// those stay.)
 pub const SHORT: f64 = 1.0;
-/// Stitches longer than this are split (the length ZigZag's checks call too
+/// Stitches longer than this are split (the length Threadquarters's checks call too
 /// long for a machine to sew as one stitch).
 pub const LONG: f64 = 121.0;
 /// The longest part of a split stitch.
@@ -73,7 +73,7 @@ pub struct Checked {
     pub remaining: Vec<String>,
     /// The smallest common hoop it fits, mm (width, height).
     pub hoop: Option<(f64, f64)>,
-    /// Machines ZigZag knows with a hoop it fits.
+    /// Machines Threadquarters knows with a hoop it fits.
     pub machines: Vec<String>,
 }
 
@@ -111,7 +111,7 @@ pub fn check_file(file: StitchFile, ext: &str) -> Checked {
     }
 }
 
-/// Whether ZigZag writes trims into a `.ext` file (not a JEF: its machine
+/// Whether Threadquarters writes trims into a `.ext` file (not a JEF: its machine
 /// cuts long jumps itself).
 fn writes_trims(ext: &str) -> bool {
     !ext.eq_ignore_ascii_case("jef")
@@ -166,7 +166,7 @@ fn fix_design(original: &Design, trims: bool) -> (Design, Vec<Fix>) {
             LONG / 10.0
         ),
     );
-    // (Not for a JEF: ZigZag writes no trims into one, so they'd be claimed
+    // (Not for a JEF: Threadquarters writes no trims into one, so they'd be claimed
     // and not there. Its machine cuts long jumps itself.)
     let cut = if trims { trim_crossings(&mut fixed) } else { 0 };
     fix(
@@ -427,11 +427,11 @@ fn tied(pts: &[P]) -> bool {
         })
 }
 
-/// How long a tie stitch is (units): 0.4 mm, as ZigZag's own.
+/// How long a tie stitch is (units): 0.4 mm, as Threadquarters's own.
 const TIE: f64 = 4.0;
 
 /// `pts` with a tie at its start: two stitches out along the way it sets
-/// off and back again, so four in all, as ZigZag's own writer ties.
+/// off and back again, so four in all, as Threadquarters's own writer ties.
 fn tie_start(pts: &mut Polyline) {
     let Some(&at) = pts.first() else { return };
     let dir = pts
@@ -495,7 +495,7 @@ fn untied_pieces(d: &Design) -> usize {
 }
 
 /// What's still worth fixing, which needs the design: said for a person
-/// with only the file, from ZigZag's own checks.
+/// with only the file, from Threadquarters's own checks.
 fn remaining(d: &Design) -> Vec<String> {
     use crate::checks::machine_issues;
     use crate::design::PlanOptions;
@@ -515,7 +515,7 @@ fn remaining(d: &Design) -> Vec<String> {
 }
 
 /// The smallest common hoop the design fits (either way round), and the
-/// machines ZigZag knows with a hoop it fits.
+/// machines Threadquarters knows with a hoop it fits.
 fn fits(s: &Stats) -> (Option<(f64, f64)>, Vec<String>) {
     if s.stitches == 0 {
         return (None, Vec::new());
@@ -551,7 +551,7 @@ mod tests {
         }
     }
 
-    /// A file with each problem, as read (not written by ZigZag, whose
+    /// A file with each problem, as read (not written by Threadquarters, whose
     /// writers tie, split and trim already): two same-coloured blocks in a
     /// row, doubled points mid-run, a 20 mm stitch, 8 mm of thread carried
     /// uncut, and no ties.
@@ -608,7 +608,7 @@ mod tests {
         // piece is tied now, and the writer adds none of its own.
         assert_eq!(c.lock.style, LockStyle::None);
         assert_eq!(untied_pieces(&c.fixed), 0);
-        // The original is shown as it came: no ties of ZigZag's on it.
+        // The original is shown as it came: no ties of Threadquarters's on it.
         let shown = plan::read(&c.plan(true)).unwrap();
         assert_eq!(shown.1.lock.style, LockStyle::None, "the original, as it is");
         // A JEF gets no trims it can't keep.
@@ -690,7 +690,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        // (Not JEF: ZigZag's JEF writer leaves cutting to the machine.)
+        // (Not JEF: Threadquarters's JEF writer leaves cutting to the machine.)
         for ext in ["pes", "dst", "exp"] {
             let back = check(&write_format(&d, ext).unwrap(), ext).unwrap();
             // Read back, the cut is a trim, not a carried thread.

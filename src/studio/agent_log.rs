@@ -1,6 +1,6 @@
 //! The agents' log: every tool call an agent makes, kept in a file so
 //! what it did (and what it was told when something failed) can be read
-//! afterwards. One line of JSON a call, in ZigZag's settings folder:
+//! afterwards. One line of JSON a call, in Threadquarters's settings folder:
 //!
 //! ```text
 //! {"time":"2026-11-13T21:23:59Z","client":"codex-mcp-client","document":"gorilla",
@@ -33,7 +33,7 @@ pub struct AgentLog {
 }
 
 impl AgentLog {
-    /// The log in ZigZag's settings folder.
+    /// The log in Threadquarters's settings folder.
     pub fn open() -> AgentLog {
         AgentLog {
             path: crate::dock::config_file("agent-log.jsonl"),

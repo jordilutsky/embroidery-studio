@@ -9,11 +9,11 @@
 //! (https://github.com/george-vice/mac-stitch-drop, MIT, an SE700) and
 //! Brother WiFi Transfer's PROTOCOL.md
 //! (https://github.com/tminichetti/brother-wifi-transfer, from the DDT
-//! 1.2.0 program). This is ZigZag's own code from those descriptions.
+//! 1.2.0 program). This is Threadquarters's own code from those descriptions.
 //!
 //! - HTTPS on port 443 with a self-signed certificate (so it isn't
 //!   checked), TLS 1.2 with only static-RSA key exchange. The system's
-//!   `curl` speaks it everywhere ZigZag runs (rustls doesn't).
+//!   `curl` speaks it everywhere Threadquarters runs (rustls doesn't).
 //! - `GET /info`: JSON naming the machine, its sewing field (0.1 mm),
 //!   the largest file it takes, and its APIs (`pedxml` 1 takes designs).
 //! - `POST /sewing/sewing.cgi`, `req_appstate=2`: XML with the machine's

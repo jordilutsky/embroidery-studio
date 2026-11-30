@@ -1,6 +1,6 @@
 # Translations
 
-ZigZag's interface in other languages, done the gettext way: the English
+Threadquarters's interface in other languages, done the gettext way: the English
 text is the key, and each language is a `.po` file here that any PO editor
 (Poedit, Weblate) or an agent can work on. They're compiled into the app.
 
@@ -27,7 +27,7 @@ trc("stitch", "Run")                                      // one English word, t
   shown (`tr(label)`) if it's also a key: then the table is added to
   `template()` in `src/studio/language.rs` so it's collected.
 - Not translated: what agents see (MCP tools, their descriptions and
-  results, prompts), the command line, files ZigZag writes, logs, ids,
+  results, prompts), the command line, files Threadquarters writes, logs, ids,
   settings keys, names of products and brands.
 
 Where text has a fixed width (a label column, a tab), shorten it rather

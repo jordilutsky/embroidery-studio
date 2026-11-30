@@ -19,7 +19,7 @@ pub mod worksheet;
 use crate::design::Design;
 use crate::geom::{Bounds, P};
 
-/// Machine formats ZigZag writes: (extension, description).
+/// Machine formats Threadquarters writes: (extension, description).
 pub const MACHINE_FORMATS: [(&str, &str); 7] = [
     ("pes", "PES (Brother, Baby Lock: PE800, PE900, Skitch USB)"),
     ("dst", "DST (Tajima: most commercial machines)"),
@@ -30,7 +30,7 @@ pub const MACHINE_FORMATS: [(&str, &str); 7] = [
     ("pen", "PEN (Brother Skitch over Bluetooth)"),
 ];
 
-/// Machine files ZigZag can open.
+/// Machine files Threadquarters can open.
 pub const READABLE_FORMATS: [&str; 7] = ["pes", "pec", "dst", "exp", "jef", "vp3", "cse"];
 
 /// The furthest a stitch coordinate may be from the origin, in units
@@ -72,7 +72,7 @@ pub fn write_file_with(
 
 /// Write the [`companions`] of the machine file at `path` beside it: the
 /// paths written, and those left as they were. One that's there already
-/// and isn't ZigZag's own (BERNINA's software's `.inf`, with the real
+/// and isn't Threadquarters's own (BERNINA's software's `.inf`, with the real
 /// thread names) is left: only the machine file was asked to be replaced.
 pub fn write_companions(
     d: &Design,
@@ -184,7 +184,7 @@ pub struct Lock {
 }
 
 impl Default for Lock {
-    /// What ZigZag has always sewn: four 0.4 mm stitches back and forth.
+    /// What Threadquarters has always sewn: four 0.4 mm stitches back and forth.
     fn default() -> Self {
         Lock {
             style: LockStyle::Back,
@@ -1024,8 +1024,8 @@ mod ciede2000_tests {
 mod mac_document_types {
     use super::READABLE_FORMATS;
 
-    /// The Finder offers ZigZag in Open With only for the types its
-    /// Info.plist names: every format ZigZag reads is there.
+    /// The Finder offers Threadquarters in Open With only for the types its
+    /// Info.plist names: every format Threadquarters reads is there.
     #[test]
     fn the_mac_app_names_every_format_it_reads() {
         let plist = include_str!("../../packaging/macos/Info.plist");

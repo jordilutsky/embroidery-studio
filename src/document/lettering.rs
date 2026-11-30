@@ -729,7 +729,7 @@ impl Document {
             id = format!("{base}_#{k}");
             k += 1;
         }
-        // A group number not in the file yet (it may hold ZigZag groups
+        // A group number not in the file yet (it may hold Threadquarters groups
         // from an earlier session, or ones that came back from Illustrator).
         self.next_group += 1;
         while used.contains(&format!("tl-lettering-{}", self.next_group))
@@ -1308,7 +1308,7 @@ impl Document {
     }
 
     /// Type › Convert to Text: outlines that record the text they came from
-    /// (ZigZag's Create Outlines, or Illustrator's) become that text again,
+    /// (Threadquarters's Create Outlines, or Illustrator's) become that text again,
     /// editable, with the outlines' stitch settings, centered where they were
     /// and in their place in the sewing order. Every outline from the same
     /// text goes (Illustrator makes one per letter). Point edits made to the
@@ -1400,8 +1400,8 @@ impl Document {
     }
 
     /// Live type that has been through Illustrator (its record in its id,
-    /// ZigZag's own attributes gone, Illustrator's idea of the layout)
-    /// becomes ZigZag text again on opening: the recorded settings, centered
+    /// Threadquarters's own attributes gone, Illustrator's idea of the layout)
+    /// becomes Threadquarters text again on opening: the recorded settings, centered
     /// where it was, at its rotation, in its place in the sewing order.
     pub(super) fn adopt_foreign_lettering(&mut self) -> Result<()> {
         let ids: Vec<String> = {
@@ -1727,7 +1727,7 @@ mod tests {
 
     #[test]
     fn live_text_back_from_illustrator_is_text_again() {
-        // ZigZag text as Illustrator writes it out: the record in the id,
+        // Threadquarters text as Illustrator writes it out: the record in the id,
         // `data-tl-lettering` gone, its own transform and font attributes.
         let spec = TextSpec {
             text: "CAMP".into(),
@@ -1754,7 +1754,7 @@ mod tests {
         assert_eq!(d.shapes[i].params.spacing, Some(0.3));
         assert_eq!(d.shapes[i].color, [0x12, 0x34, 0x56]);
         assert_eq!(i, 0, "keeps its place in the sewing order");
-        assert!(d.xml.contains("data-tl-lettering"), "ZigZag's own text now");
+        assert!(d.xml.contains("data-tl-lettering"), "Threadquarters's own text now");
         assert_eq!(
             d.xml.matches("id=\"tl-lettering-").count(),
             1,

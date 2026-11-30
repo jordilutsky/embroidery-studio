@@ -2,7 +2,7 @@
 //! (zigzag-server's `storage.ts`), to open on any computer or iPad signed
 //! in to it.
 //!
-//! A design opened from here is a copy in ZigZag's settings folder
+//! A design opened from here is a copy in Threadquarters's settings folder
 //! (`my-designs/<file id>/<name>.svg`), linked to its file on the server
 //! by `my-designs.json`: the copy's path, the file's id, and the version
 //! (the server's etag) the copy was when they were last in step. Saving it
@@ -20,11 +20,11 @@
 //!
 //! File › Save to Cloud puts the design in front in the account: its
 //! own file stays where it is and is linked the same way, or, never saved,
-//! it's saved into ZigZag's folder first.
+//! it's saved into Threadquarters's folder first.
 //!
 //! An upload is what Share uploads (`share::UploadParts`): the design as
 //! saved, its picture (the window's thumbnails) and its stitch plan, from
-//! which the server writes machine files exactly as ZigZag would.
+//! which the server writes machine files exactly as Threadquarters would.
 //!
 //! Signed in only (Settings › Account): what's kept without an account is
 //! this computer's alone, which is what the cloud is for getting past.
@@ -341,7 +341,7 @@ fn now_ms() -> u64 {
 
 // ── What's kept here of the list, to show at once ──────────────────────
 //
-// `cloud-cache/` in ZigZag's settings folder: the list as the server last
+// `cloud-cache/` in Threadquarters's settings folder: the list as the server last
 // gave it (`list.json`, with whose it is), each design's picture made
 // small (`<id>_<version>.png`: the server's is the share page's, far
 // bigger than the window shows), and how the window was left
@@ -1216,7 +1216,7 @@ impl Studio {
     }
 
     /// File › Save to Cloud: the design in front, into your account
-    /// (saved first: into ZigZag's folder if it never was).
+    /// (saved first: into Threadquarters's folder if it never was).
     pub(crate) fn save_to_library(&mut self) {
         if self.library_device().is_none() {
             self.status = tr("Sign in to keep designs in the cloud.").into();
@@ -1228,7 +1228,7 @@ impl Studio {
             None => {
                 let root = self.library.copies.clone().or_else(copies_dir);
                 let Some(root) = root else {
-                    self.status = tr("Couldn't find ZigZag's folder to save it in.").into();
+                    self.status = tr("Couldn't find Threadquarters's folder to save it in.").into();
                     return;
                 };
                 let stamp = std::time::SystemTime::now()
@@ -1469,7 +1469,7 @@ impl Studio {
         };
         // The file here that's this design already (saved to the cloud from
         // where it is, say), rather than a second copy of it; else its copy
-        // in ZigZag's folder.
+        // in Threadquarters's folder.
         let copy = copy_path(&root, &item.id, &item.name);
         // (The one that's open in a tab first: it's that tab it goes to,
         // not a second one beside it.)
@@ -2339,7 +2339,7 @@ mod tests {
         assert!(f.log.lock().unwrap().iter().any(|l| l.ends_with("if e1")));
 
         // Opened from the cloud here, it's the file it was saved from: no
-        // second copy of it in ZigZag's folder.
+        // second copy of it in Threadquarters's folder.
         s.open_library();
         settle(&mut s, &ctx);
         let item = s.library.items.clone().unwrap()[0].clone();

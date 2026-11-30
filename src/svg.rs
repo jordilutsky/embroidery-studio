@@ -48,7 +48,7 @@ pub struct Shape {
     pub params: Params,
     /// Stable identity within an editing session.
     pub uid: usize,
-    /// Ids of the groups this element sits in, outermost first (ZigZag's
+    /// Ids of the groups this element sits in, outermost first (Threadquarters's
     /// own wrapper groups left out).
     pub groups: Vec<String>,
     /// The stroke of an element that's also filled: the outline of that
@@ -108,7 +108,7 @@ impl Shape {
     }
 }
 
-/// ZigZag's own wrapper groups (placed artwork, pastes, lettering, pen
+/// Threadquarters's own wrapper groups (placed artwork, pastes, lettering, pen
 /// drawings) aren't groups the user made.
 pub fn is_wrapper_group(id: &str) -> bool {
     ["tl-added-", "tl-paste-", "tl-lettering-", "tl-drawing-"]
@@ -191,7 +191,7 @@ pub fn fontdb() -> std::sync::Arc<usvg::fontdb::Database> {
         // Loading system fonts is slow; do it once per process.
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
-        // (And the ones that come with ZigZag, and the app's own named
+        // (And the ones that come with Threadquarters, and the app's own named
         // before there was a database.)
         let bundled = bundled_font_dir().map(|d| font_files(&d)).unwrap_or_default();
         for f in bundled.into_iter().chain(std::mem::take(&mut *waiting_fonts())) {
@@ -202,7 +202,7 @@ pub fn fontdb() -> std::sync::Arc<usvg::fontdb::Database> {
     .clone()
 }
 
-/// The fonts that come with ZigZag: a `fonts` folder (with its list,
+/// The fonts that come with Threadquarters: a `fonts` folder (with its list,
 /// `fonts.json`) in the Mac app's Resources, or beside the program
 /// elsewhere; in a debug build, the source tree's. `ZIGZAG_FONT_DIR` names
 /// another folder of font files instead (the letter census uses it to try
@@ -298,7 +298,7 @@ impl FontLike {
     }
 
     /// The fonts to fall back on, after the one named, as `font-family`
-    /// lists them: a script font that comes with ZigZag (so a script stays
+    /// lists them: a script font that comes with Threadquarters (so a script stays
     /// a script everywhere), else the system's own of that kind.
     pub fn fallbacks(self) -> &'static str {
         match self {
@@ -600,7 +600,7 @@ fn fonts_cell() -> &'static std::sync::RwLock<Option<std::sync::Arc<usvg::fontdb
 }
 
 /// Make font files usable for lettering from now on: fonts downloaded from
-/// ZigZag's catalogue into the app's own folder, say. Designs parsed before
+/// Threadquarters's catalogue into the app's own folder, say. Designs parsed before
 /// keep the fonts they were parsed with; anything parsed after sees these.
 /// Returns how many faces were added (a file can hold several).
 pub fn add_fonts(files: &[std::path::PathBuf]) -> usize {
@@ -1350,7 +1350,7 @@ mod added_fonts_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The fonts that come with ZigZag are there with nothing installed
+    /// The fonts that come with Threadquarters are there with nothing installed
     /// (from the source tree's `fonts` in a debug build).
     #[test]
     fn the_bundled_fonts_are_there() {

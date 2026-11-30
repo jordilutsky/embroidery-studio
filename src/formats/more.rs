@@ -72,7 +72,7 @@ pub fn write_inf(d: &Design) -> Vec<u8> {
 
 /// Whether an `.inf` is one [`write_inf`] wrote: every thread named
 /// "Color N" in the "Unknown" chart, which says nothing another design's
-/// file from ZigZag wouldn't. (Anything else has names someone gave it.)
+/// file from Threadquarters wouldn't. (Anything else has names someone gave it.)
 pub fn is_own_inf(f: &[u8]) -> bool {
     let be32 = |i: usize| f.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     if (be32(0), be32(4)) != (Some(1), Some(8)) {
@@ -410,7 +410,7 @@ mod tests {
         }
         assert_eq!(at, f.len());
         assert_eq!(seen, vec![([10, 20, 30], 1), ([200, 100, 0], 2)]);
-        // ZigZag's own is told from one with names someone gave it.
+        // Threadquarters's own is told from one with names someone gave it.
         assert!(is_own_inf(&f));
         let named = String::from_utf8_lossy(&f).replace("Color 1", "Isacord").into_bytes();
         assert!(!is_own_inf(&named));

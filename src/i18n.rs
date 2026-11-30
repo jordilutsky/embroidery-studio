@@ -1,4 +1,4 @@
-//! Translations: ZigZag's words in the language it's set to.
+//! Translations: Threadquarters's words in the language it's set to.
 //!
 //! Done the gettext way, as Inkscape and Ink/Stitch do it. The English
 //! text is the key: `tr("Save As…")` is "Save As…" in English and
@@ -21,7 +21,7 @@
 //! new strings to each language's file (see `studio/language.rs`).
 //!
 //! What agents see (MCP tools, their descriptions and results), the command
-//! line and the files ZigZag writes stay in English.
+//! line and the files Threadquarters writes stay in English.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -38,7 +38,7 @@ pub struct Language {
     pub name: &'static str,
 }
 
-/// The languages ZigZag has been translated into (English is the
+/// The languages Threadquarters has been translated into (English is the
 /// original, not one of these).
 pub const LANGUAGES: &[Language] = &[
     Language { code: "de", name: "Deutsch" },
@@ -744,7 +744,7 @@ msgstr ""
     fn german_menus_are_german() {
         set_thread_language(Some("de"));
         assert_eq!(tr("Save As…"), "Speichern unter …");
-        assert_eq!(tr("Not a string ZigZag has"), "Not a string ZigZag has");
+        assert_eq!(tr("Not a string Threadquarters has"), "Not a string Threadquarters has");
         set_thread_language(None);
         assert_eq!(tr("Save As…"), "Save As…");
     }

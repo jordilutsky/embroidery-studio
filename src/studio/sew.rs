@@ -864,7 +864,7 @@ impl Studio {
                     if cfg!(target_os = "macos")
                         && ui
                             .button(tr("Bluetooth Permission"))
-                            .on_hover_text(tr("Check ZigZag is allowed to use Bluetooth"))
+                            .on_hover_text(tr("Check Threadquarters is allowed to use Bluetooth"))
                             .clicked()
                     {
                         open_bluetooth_settings();
@@ -892,7 +892,7 @@ impl Studio {
                     if cfg!(target_os = "macos")
                         && ui
                             .button(tr("Bluetooth Permission"))
-                            .on_hover_text(tr("Check ZigZag is allowed to use Bluetooth"))
+                            .on_hover_text(tr("Check Threadquarters is allowed to use Bluetooth"))
                             .clicked()
                     {
                         open_bluetooth_settings();
@@ -1485,7 +1485,7 @@ impl Studio {
     }
 
     /// The machine at the right of the status bar, there whenever the
-    /// document's machine is one ZigZag sends to: its icon, and (connected)
+    /// document's machine is one Threadquarters sends to: its icon, and (connected)
     /// what it's doing and how far, with a small bar. Click for the Skitch
     /// window (or, for a machine on Wi-Fi, see [`Studio::wlan_chip`]). While the window's minimized this is how you
     /// follow it; a thread change, an error or the end bring the window
@@ -1493,7 +1493,7 @@ impl Studio {
     pub fn machine_chip(&mut self, ui: &mut egui::Ui) {
         // The document's machine's: over Wi-Fi, its own; the Skitch's
         // here; none for one on its USB cable only (there's nothing to
-        // follow: Send finds it) or one ZigZag doesn't send to.
+        // follow: Send finds it) or one Threadquarters doesn't send to.
         match self.direct_link() {
             Some("brother-wlan") => return self.wlan_chip(ui),
             Some("skitch") => {}
@@ -1877,7 +1877,7 @@ pub(crate) fn open_url(url: &str) {
     let _ = std::process::Command::new(cmd).arg(url).spawn();
 }
 
-/// The Mac's Bluetooth privacy settings, where ZigZag is allowed (or
+/// The Mac's Bluetooth privacy settings, where Threadquarters is allowed (or
 /// not) to use Bluetooth. (A BLE machine like the Skitch never shows in the
 /// Bluetooth device list; it pairs when an app connects to it.)
 fn open_bluetooth_settings() {
@@ -2176,7 +2176,7 @@ mod tests {
             needs_homing: false,
             ..fast()
         });
-        // The machine's icon is in the status bar for a machine ZigZag
+        // The machine's icon is in the status bar for a machine Threadquarters
         // sends to; it opens the window.
         h.get_by_label("Skitch status").click();
         h.run_steps(2);

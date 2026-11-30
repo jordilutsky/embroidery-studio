@@ -1,4 +1,4 @@
-//! ZigZag's own stitch-plan file: a planned design and its export settings,
+//! Threadquarters's own stitch-plan file: a planned design and its export settings,
 //! everything the machine-file writers read, kept exactly (`f64`s as
 //! they are). The app uploads it beside a design so a server with no fonts
 //! and no planner can write any machine format, byte for byte what the app
@@ -107,7 +107,7 @@ impl Reader<'_> {
 pub fn read(bytes: &[u8]) -> Result<(Design, ExportOptions)> {
     let mut r = Reader { b: bytes, at: 0 };
     if r.take(6)? != MAGIC {
-        bail!("not a ZigZag plan file");
+        bail!("not a Threadquarters plan file");
     }
     let v = r.u8()?;
     if v != VERSION {

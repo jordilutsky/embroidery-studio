@@ -1015,7 +1015,7 @@ mod real {
             }
             assert_eq!(outcome, Outcome::Installed, "{kind:?}");
             let program =
-                crate::agent::locate_for_test(kind, None).expect("found where ZigZag looks");
+                crate::agent::locate_for_test(kind, None).expect("found where Threadquarters looks");
             eprintln!("{kind:?} installed at {}", program.display());
             assert!(program.starts_with(&home), "{}", program.display());
             assert_eq!(

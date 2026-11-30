@@ -1,4 +1,4 @@
-//! zigzag: SVG → embroidery (the engine under ZigZag).
+//! zigzag: SVG → embroidery (the engine under Threadquarters).
 //!
 //! Pipeline: [`svg`] import → [`design::plan`] (stitch generation + ordering)
 //! → [`formats`] writers (PES, DST, PEN, preview) → optional upload to a

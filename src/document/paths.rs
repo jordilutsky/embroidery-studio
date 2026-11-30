@@ -1529,7 +1529,7 @@ mod tests {
 
     #[test]
     fn a_drawing_added_to_a_reopened_file_is_its_own() {
-        // What ZigZag adds is numbered, and the numbers start with each
+        // What Threadquarters adds is numbered, and the numbers start with each
         // session: after the ones in the file, not over them.
         let square = |x: f64| {
             [

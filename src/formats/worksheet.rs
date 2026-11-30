@@ -389,7 +389,7 @@ body:not(.proof) .client {{ display: none; }}
 </section>
 
 <section class="page operator">
-<div class="head"><div><h1>{title}</h1><div class="dim">Production worksheet · ZigZag</div></div>
+<div class="head"><div><h1>{title}</h1><div class="dim">Production worksheet · Threadquarters</div></div>
 <dl class="fields"><dt>Client</dt><dd contenteditable></dd><dt>Order</dt><dd contenteditable></dd><dt>Date</dt><dd class="date" contenteditable></dd></dl></div>
 <div class="top">
 <img id="design-img" alt="Stitch preview" src="data:image/png;base64,{img}">

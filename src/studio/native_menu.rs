@@ -202,8 +202,8 @@ mod imp {
                 recent_shown: Vec::new(),
             };
             let ms = studio.menu_state();
-            let app = Submenu::new("ZigZag", true);
-            // About ZigZag: ZigZag's own window (the system's About panel
+            let app = Submenu::new("Threadquarters", true);
+            // About Threadquarters: Threadquarters's own window (the system's About panel
             // can't carry the links).
             me.fill(&app, &[crate::commands::ABOUT_ITEM], studio, &ms)?;
             // Check for Updates…, under About as Mac apps have it.
@@ -215,12 +215,12 @@ mod imp {
                 &PredefinedMenuItem::separator(),
                 &PredefinedMenuItem::services(Some(tr("Services"))),
                 &PredefinedMenuItem::separator(),
-                &PredefinedMenuItem::hide(Some(tr("Hide ZigZag"))),
+                &PredefinedMenuItem::hide(Some(tr("Hide Threadquarters"))),
                 &PredefinedMenuItem::hide_others(Some(tr("Hide Others"))),
                 &PredefinedMenuItem::show_all(Some(tr("Show All"))),
                 &PredefinedMenuItem::separator(),
             ])?;
-            // Quit ZigZag: ZigZag's own, so that documents with unsaved
+            // Quit Threadquarters: Threadquarters's own, so that documents with unsaved
             // changes are asked about first (the system's ends the app
             // there and then).
             me.fill(&app, &[crate::commands::QUIT_ITEM], studio, &ms)?;

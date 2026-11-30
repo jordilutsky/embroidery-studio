@@ -326,7 +326,7 @@ pub fn error_help(code: u8) -> Option<ErrorHelp> {
         ),
         _ => e(
             "Machine error",
-            "The machine reported a problem ZigZag doesn't know.",
+            "The machine reported a problem Threadquarters doesn't know.",
             &[
                 "Check the machine's lights and the error code.",
                 "Turn the machine off and on again if it won't clear.",

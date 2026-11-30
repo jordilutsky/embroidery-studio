@@ -67,7 +67,7 @@ fn element_children<'a, 'i>(
 }
 
 /// What moves when the element `n` does: itself, or the group that holds
-/// only it (ZigZag's own wrapper round lettering or a paste, Illustrator's
+/// only it (Threadquarters's own wrapper round lettering or a paste, Illustrator's
 /// round each object, with the object's name and settings on it), as far
 /// out as that goes short of `stop`.
 fn unit<'a, 'i>(
@@ -443,7 +443,7 @@ impl Document {
                 let Some(group) = u.parent_element().filter(|p| is_group(*p)) else {
                     continue;
                 };
-                // (Out past ZigZag's own wrappers, which aren't groups
+                // (Out past Threadquarters's own wrappers, which aren't groups
                 // anyone sees: an object taken out of the only group it
                 // shows in is out of every group.)
                 let outer = group

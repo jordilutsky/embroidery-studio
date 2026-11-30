@@ -1,4 +1,4 @@
-# ZigZag in Español (Spanish).
+# Threadquarters in Español (Spanish).
 # First drafted by Claude, to be checked by someone whose language it is:
 # a translation that's been checked can lose this line.
 msgid ""
@@ -620,8 +620,8 @@ msgid "Help"
 msgstr "Ayuda"
 
 #: src/studio/commands.rs
-msgid "What's New in ZigZag"
-msgstr "Novedades de ZigZag"
+msgid "What's New in Threadquarters"
+msgstr "Novedades de Threadquarters"
 
 #: src/studio/commands.rs
 msgid "Getting Started"
@@ -632,8 +632,8 @@ msgid "Tools Glossary"
 msgstr "Glosario de herramientas"
 
 #: src/studio/commands.rs
-msgid "ZigZag on GitHub"
-msgstr "ZigZag en GitHub"
+msgid "Threadquarters on GitHub"
+msgstr "Threadquarters en GitHub"
 
 #: src/studio/commands.rs
 msgid "Report an Issue…"
@@ -648,8 +648,8 @@ msgid "Show Crash Logs"
 msgstr "Mostrar registros de fallos"
 
 #: src/studio/commands.rs
-msgid "About ZigZag"
-msgstr "Acerca de ZigZag"
+msgid "About Threadquarters"
+msgstr "Acerca de Threadquarters"
 
 #: src/studio/commands.rs
 msgid "Check for Updates…"
@@ -660,8 +660,8 @@ msgid "Settings…"
 msgstr "Ajustes…"
 
 #: src/studio/commands.rs src/studio/update.rs
-msgid "Quit ZigZag"
-msgstr "Salir de ZigZag"
+msgid "Quit Threadquarters"
+msgstr "Salir de Threadquarters"
 
 #: src/machine/profile.rs
 msgid "Bluetooth (Brother Skitch)"
@@ -756,8 +756,8 @@ msgid "Machine error"
 msgstr "Error de la máquina"
 
 #: src/machine/protocol.rs
-msgid "The machine reported a problem ZigZag doesn't know."
-msgstr "La máquina ha informado de un problema que ZigZag no conoce."
+msgid "The machine reported a problem Threadquarters doesn't know."
+msgstr "La máquina ha informado de un problema que Threadquarters no conoce."
 
 #: src/machine/protocol.rs
 msgid "Check the machine's lights and the error code."
@@ -1649,8 +1649,8 @@ msgid "Something else"
 msgstr "Otra cosa"
 
 #: src/studio/support.rs
-msgid "ZigZag"
-msgstr "ZigZag"
+msgid "Threadquarters"
+msgstr "Threadquarters"
 
 #: src/studio/support.rs
 msgid "System"
@@ -1845,8 +1845,8 @@ msgid "{server} {tool} failed."
 msgstr "Ha fallado {tool} de {server}."
 
 #: src/studio/agent.rs
-msgid "Codex cancelled the edit: it wanted approval for ZigZag's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
-msgstr "Codex canceló la edición: quería aprobación para las herramientas de ZigZag, y no puede pedirla cuando se ejecuta desde aquí. Actualizar Codex (`npm i -g @openai/codex`) debería solucionarlo."
+msgid "Codex cancelled the edit: it wanted approval for Threadquarters's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
+msgstr "Codex canceló la edición: quería aprobación para las herramientas de Threadquarters, y no puede pedirla cuando se ejecuta desde aquí. Actualizar Codex (`npm i -g @openai/codex`) debería solucionarlo."
 
 #: src/studio/agent.rs
 msgid "{tool} failed."
@@ -2074,8 +2074,8 @@ msgid "{agent} is working on {name}: it works on one document at a time. Send th
 msgstr "{agent} está trabajando en {name}: trabaja en un documento cada vez. Envía esto cuando termine, o escribe /stop para detenerlo."
 
 #: src/studio/agent.rs
-msgid "couldn't start on port {port} ({error}): another copy of ZigZag may be using it. Quit that one, or pick another port in Settings and reopen ZigZag"
-msgstr "no se pudo iniciar en el puerto {port} ({error}): puede que otra copia de ZigZag lo esté usando. Cierra esa, o elige otro puerto en Ajustes y vuelve a abrir ZigZag"
+msgid "couldn't start on port {port} ({error}): another copy of Threadquarters may be using it. Quit that one, or pick another port in Settings and reopen Threadquarters"
+msgstr "no se pudo iniciar en el puerto {port} ({error}): puede que otra copia de Threadquarters lo esté usando. Cierra esa, o elige otro puerto en Ajustes y vuelve a abrir Threadquarters"
 
 #: src/studio/agent.rs
 msgid "couldn't start ({error})"
@@ -2148,8 +2148,8 @@ msgid "It works on your design while you watch."
 msgstr "Trabaja en tu diseño mientras miras."
 
 #: src/studio/agent.rs
-msgid "The installer finished, but ZigZag can't find `{program}` yet. Quit ZigZag and open it again."
-msgstr "El instalador terminó, pero ZigZag aún no encuentra `{program}`. Sal de ZigZag y vuelve a abrirlo."
+msgid "The installer finished, but Threadquarters can't find `{program}` yet. Quit Threadquarters and open it again."
+msgstr "El instalador terminó, pero Threadquarters aún no encuentra `{program}`. Sal de Threadquarters y vuelve a abrirlo."
 
 #: src/studio/agent.rs
 msgid "Install from a terminal instead"
@@ -2859,8 +2859,8 @@ msgid "There's no settings folder to keep crash logs in."
 msgstr "No hay carpeta de ajustes donde guardar los registros de fallos."
 
 #: src/studio/crash.rs
-msgid "ZigZag stopped unexpectedly last time"
-msgstr "ZigZag se cerró inesperadamente la última vez"
+msgid "Threadquarters stopped unexpectedly last time"
+msgstr "Threadquarters se cerró inesperadamente la última vez"
 
 #: src/studio/crash.rs
 msgid "It kept a short log of what went wrong. Reporting it helps get the problem fixed: a GitHub issue opens with the gist of the log already in it, and the log file is shown so you can attach it. Nothing is sent unless you post it."
@@ -3155,12 +3155,12 @@ msgid "The thread is sewn on to the next letter, uncut"
 msgstr "El hilo se borda hasta la letra siguiente, sin cortar"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this letter"
-msgstr "ZigZag corta el hilo después de esta letra"
+msgid "Threadquarters cuts the thread after this letter"
+msgstr "Threadquarters corta el hilo después de esta letra"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next letter"
-msgstr "ZigZag borda el hilo hasta la letra siguiente"
+msgid "Threadquarters sews the thread on to the next letter"
+msgstr "Threadquarters borda el hilo hasta la letra siguiente"
 
 #: src/studio/dock.rs
 msgid "After this letter"
@@ -3211,12 +3211,12 @@ msgid "The thread is cut after this object"
 msgstr "El hilo se corta después de este objeto"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this object"
-msgstr "ZigZag corta el hilo después de este objeto"
+msgid "Threadquarters cuts the thread after this object"
+msgstr "Threadquarters corta el hilo después de este objeto"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next object"
-msgstr "ZigZag borda el hilo hasta el siguiente objeto"
+msgid "Threadquarters sews the thread on to the next object"
+msgstr "Threadquarters borda el hilo hasta el siguiente objeto"
 
 #: src/studio/dock.rs
 msgid "The thread changes after this object"
@@ -3227,8 +3227,8 @@ msgid "The last object sewn"
 msgstr "El último objeto bordado"
 
 #: src/studio/dock.rs
-msgid "After this object: left to ZigZag"
-msgstr "Después de este objeto: lo decide ZigZag"
+msgid "After this object: left to Threadquarters"
+msgstr "Después de este objeto: lo decide Threadquarters"
 
 #: src/studio/dock.rs
 msgid "After this object"
@@ -3722,8 +3722,8 @@ msgid "Jump"
 msgstr "Salto"
 
 #: src/studio/dock.rs
-msgid "ZigZag decides: sewn across a short gap or one that's hidden, cut otherwise"
-msgstr "ZigZag decide: bordado sobre un hueco corto u oculto; si no, corte"
+msgid "Threadquarters decides: sewn across a short gap or one that's hidden, cut otherwise"
+msgstr "Threadquarters decide: bordado sobre un hueco corto u oculto; si no, corte"
 
 #: src/studio/dock.rs
 msgid "Never cut after this object: the needle is carried to the next one, leaving a loose thread (tied at both ends) to snip by hand"
@@ -4001,8 +4001,8 @@ msgid "{font} isn't on this computer"
 msgstr "{font} no está en este ordenador"
 
 #: src/studio/fonts.rs
-msgid "This design's lettering is set in {font}, which isn't installed here and isn't one ZigZag can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
-msgstr "Las letras de este diseño usan {font}, que no está instalada aquí y que ZigZag no puede descargar. Se muestran, y se bordarían, con una fuente sustituta. Instala {font} y vuelve a abrir el diseño para verlo como se hizo."
+msgid "This design's lettering is set in {font}, which isn't installed here and isn't one Threadquarters can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
+msgstr "Las letras de este diseño usan {font}, que no está instalada aquí y que Threadquarters no puede descargar. Se muestran, y se bordarían, con una fuente sustituta. Instala {font} y vuelve a abrir el diseño para verlo como se hizo."
 
 #: src/studio/fonts.rs
 msgid "Couldn't redraw the lettering: {error}"
@@ -4021,8 +4021,8 @@ msgid "Couldn't download {font}"
 msgstr "No se pudo descargar {font}"
 
 #: src/studio/fonts.rs
-msgid "This lettering is set in {font}, which ZigZag couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
-msgstr "Estas letras usan {font}, que ZigZag no ha podido descargar ({why}). Se muestran, y se bordarían, con una fuente sustituta hasta que {font} esté disponible."
+msgid "This lettering is set in {font}, which Threadquarters couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
+msgstr "Estas letras usan {font}, que Threadquarters no ha podido descargar ({why}). Se muestran, y se bordarían, con una fuente sustituta hasta que {font} esté disponible."
 
 #: src/studio/fonts.rs src/studio/sew.rs src/studio/update.rs
 msgid "Try Again"
@@ -4649,8 +4649,8 @@ msgid "Sign in to keep designs in the cloud."
 msgstr "Inicia sesión para guardar diseños en la nube."
 
 #: src/studio/library.rs
-msgid "Couldn't find ZigZag's folder to save it in."
-msgstr "No se encontró la carpeta de ZigZag para guardarlo."
+msgid "Couldn't find Threadquarters's folder to save it in."
+msgstr "No se encontró la carpeta de Threadquarters para guardarlo."
 
 #: src/studio/library.rs
 msgid "Saved here. Sign in to update it in the cloud too."
@@ -4785,8 +4785,8 @@ msgid "{file} is no longer in front: save it again there to choose."
 msgstr "{file} ya no está delante: guárdalo de nuevo allí para elegir."
 
 #: src/studio/link.rs
-msgid "That ZigZag link can't be opened: {why}."
-msgstr "No se puede abrir ese enlace de ZigZag: {why}."
+msgid "That Threadquarters link can't be opened: {why}."
+msgstr "No se puede abrir ese enlace de Threadquarters: {why}."
 
 #: src/studio/link.rs
 msgid "it's too long"
@@ -4801,8 +4801,8 @@ msgid "it isn't a zigzag:// link"
 msgstr "no es un enlace zigzag://"
 
 #: src/studio/link.rs
-msgid "ZigZag only knows zigzag://open"
-msgstr "ZigZag solo conoce zigzag://open"
+msgid "Threadquarters only knows zigzag://open"
+msgstr "Threadquarters solo conoce zigzag://open"
 
 #: src/studio/link.rs
 msgid "it isn't encoded properly"
@@ -4833,8 +4833,8 @@ msgid "the file's address has no host"
 msgstr "la dirección del archivo no tiene host"
 
 #: src/studio/link.rs
-msgid "the file isn't an SVG or a stitch file ZigZag reads"
-msgstr "el archivo no es un SVG ni un archivo de puntadas que ZigZag lea"
+msgid "the file isn't an SVG or a stitch file Threadquarters reads"
+msgstr "el archivo no es un SVG ni un archivo de puntadas que Threadquarters lea"
 
 #: src/studio/link.rs
 msgid "too many files with that name"
@@ -4845,8 +4845,8 @@ msgid "Couldn't open the shared design: {why}."
 msgstr "No se pudo abrir el diseño compartido: {why}."
 
 #: src/studio/link.rs
-msgid "Couldn't open the shared design: it isn't a {format} file ZigZag can read."
-msgstr "No se pudo abrir el diseño compartido: no es un archivo {format} que ZigZag pueda leer."
+msgid "Couldn't open the shared design: it isn't a {format} file Threadquarters can read."
+msgstr "No se pudo abrir el diseño compartido: no es un archivo {format} que Threadquarters pueda leer."
 
 #: src/studio/link.rs
 msgid "Couldn't save the shared design in {folder}: {error}"
@@ -4951,12 +4951,12 @@ msgid "Machine"
 msgstr "Máquina"
 
 #: src/studio/machines.rs
-msgid "{source} Sewn from ZigZag."
-msgstr "{source} Bordada desde ZigZag."
+msgid "{source} Sewn from Threadquarters."
+msgstr "{source} Bordada desde Threadquarters."
 
 #: src/studio/machines.rs
-msgid "{source} Not yet sewn from ZigZag."
-msgstr "{source} Aún no bordada desde ZigZag."
+msgid "{source} Not yet sewn from Threadquarters."
+msgstr "{source} Aún no bordada desde Threadquarters."
 
 #: src/studio/machines.rs
 msgid "One of your machines."
@@ -5139,8 +5139,8 @@ msgid "Services"
 msgstr "Servicios"
 
 #: src/studio/native_menu.rs
-msgid "Hide ZigZag"
-msgstr "Ocultar ZigZag"
+msgid "Hide Threadquarters"
+msgstr "Ocultar Threadquarters"
 
 #: src/studio/native_menu.rs
 msgid "Hide Others"
@@ -5783,12 +5783,12 @@ msgid "Default: {name}"
 msgstr "Predeterminada: {name}"
 
 #: src/studio/settings.rs
-msgid "ZigZag opens on this machine"
-msgstr "ZigZag se abre con esta máquina"
+msgid "Threadquarters opens on this machine"
+msgstr "Threadquarters se abre con esta máquina"
 
 #: src/studio/settings.rs
-msgid "Make it the default: ZigZag opens on it"
-msgstr "Hacerla predeterminada: ZigZag se abrirá con ella"
+msgid "Make it the default: Threadquarters opens on it"
+msgstr "Hacerla predeterminada: Threadquarters se abrirá con ella"
 
 #: src/studio/settings.rs
 msgid "Set as Default"
@@ -5851,8 +5851,8 @@ msgid "Add Machine…"
 msgstr "Añadir máquina…"
 
 #: src/studio/settings.rs
-msgid "Add a machine: one ZigZag knows, or one of your own"
-msgstr "Añade una máquina: una que ZigZag conozca, o una propia"
+msgid "Add a machine: one Threadquarters knows, or one of your own"
+msgstr "Añade una máquina: una que Threadquarters conozca, o una propia"
 
 #: src/studio/settings.rs
 msgid "Custom Machine…"
@@ -5863,8 +5863,8 @@ msgid "One of your own, starting with this document's hoop"
 msgstr "Una propia, empezando por el bastidor de este documento"
 
 #: src/studio/settings.rs
-msgid "Add your machine with +: one ZigZag knows, or one of your own."
-msgstr "Añade tu máquina con +: una que ZigZag conozca, o una propia."
+msgid "Add your machine with +: one Threadquarters knows, or one of your own."
+msgstr "Añade tu máquina con +: una que Threadquarters conozca, o una propia."
 
 #: src/studio/settings.rs
 msgid "Custom machine"
@@ -5895,8 +5895,8 @@ msgid "Connection"
 msgstr "Conexión"
 
 #: src/studio/settings.rs
-msgid "How a design gets to this machine. One ZigZag connects to has Send in the toolbar and the File menu; the rest take an exported file."
-msgstr "Cómo llega un diseño a esta máquina. Las que ZigZag puede conectar tienen Enviar en la barra de herramientas y en el menú Archivo; las demás usan un archivo exportado."
+msgid "How a design gets to this machine. One Threadquarters connects to has Send in the toolbar and the File menu; the rest take an exported file."
+msgstr "Cómo llega un diseño a esta máquina. Las que Threadquarters puede conectar tienen Enviar en la barra de herramientas y en el menú Archivo; las demás usan un archivo exportado."
 
 #: src/studio/settings.rs
 msgid "Hoops"
@@ -5987,8 +5987,8 @@ msgid "The language of the menus and panels"
 msgstr "El idioma de los menús y paneles"
 
 #: src/studio/settings.rs
-msgid "Translations are new: some panels are still in English. Agents, and the files ZigZag makes, use English."
-msgstr "Las traducciones son nuevas: algunos paneles siguen en inglés. Los agentes y los archivos que crea ZigZag usan el inglés."
+msgid "Translations are new: some panels are still in English. Agents, and the files Threadquarters makes, use English."
+msgstr "Las traducciones son nuevas: algunos paneles siguen en inglés. Los agentes y los archivos que crea Threadquarters usan el inglés."
 
 #: src/studio/settings.rs
 msgid "Measurements"
@@ -6071,32 +6071,32 @@ msgid "Automatic ({renderer})"
 msgstr "Automático ({renderer})"
 
 #: src/studio/settings.rs
-msgid "This build of ZigZag has OpenGL only."
-msgstr "Esta compilación de ZigZag solo tiene OpenGL."
+msgid "This build of Threadquarters has OpenGL only."
+msgstr "Esta compilación de Threadquarters solo tiene OpenGL."
 
 #: src/studio/settings.rs
-msgid "What draws ZigZag's window"
-msgstr "Lo que dibuja la ventana de ZigZag"
+msgid "What draws Threadquarters's window"
+msgstr "Lo que dibuja la ventana de Threadquarters"
 
 #: src/studio/settings.rs
-msgid "Drawn with {running} now; with {wanted} from the next time ZigZag opens."
-msgstr "Dibujado ahora con {running}; con {wanted} a partir de la próxima vez que se abra ZigZag."
+msgid "Drawn with {running} now; with {wanted} from the next time Threadquarters opens."
+msgstr "Dibujado ahora con {running}; con {wanted} a partir de la próxima vez que se abra Threadquarters."
 
 #: src/studio/settings.rs
-msgid "Drawn with {running}. A change takes effect the next time ZigZag opens; if it can't start, ZigZag opens with the other."
-msgstr "Dibujado con {running}. Un cambio se aplica la próxima vez que se abra ZigZag; si no puede iniciarse, ZigZag se abre con el otro."
+msgid "Drawn with {running}. A change takes effect the next time Threadquarters opens; if it can't start, Threadquarters opens with the other."
+msgstr "Dibujado con {running}. Un cambio se aplica la próxima vez que se abra Threadquarters; si no puede iniciarse, Threadquarters se abre con el otro."
 
 #: src/studio/settings.rs
 msgid "Updates"
 msgstr "Actualizaciones"
 
 #: src/studio/settings.rs
-msgid "Look for updates when ZigZag opens"
-msgstr "Buscar actualizaciones al abrir ZigZag"
+msgid "Look for updates when Threadquarters opens"
+msgstr "Buscar actualizaciones al abrir Threadquarters"
 
 #: src/studio/settings.rs
-msgid "Asks GitHub for ZigZag's latest release, when it opens and once a day. Nothing about you or your designs is sent."
-msgstr "Consulta a GitHub la última versión de ZigZag al abrirse y una vez al día. No se envía nada sobre ti ni sobre tus diseños."
+msgid "Asks GitHub for Threadquarters's latest release, when it opens and once a day. Nothing about you or your designs is sent."
+msgstr "Consulta a GitHub la última versión de Threadquarters al abrirse y una vez al día. No se envía nada sobre ti ni sobre tus diseños."
 
 #: src/studio/settings.rs
 msgid "Download updates so they're ready"
@@ -6167,8 +6167,8 @@ msgid "Forget every kept chat"
 msgstr "Olvidar todos los chats guardados"
 
 #: src/studio/settings.rs
-msgid "Each design's chats with the agent, kept in ZigZag's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
-msgstr "Los chats de cada diseño con el agente, guardados en la carpeta de ajustes de ZigZag (no en el archivo). El último chat de un diseño vuelve con él durante un día; los anteriores están bajo el reloj del panel Agente."
+msgid "Each design's chats with the agent, kept in Threadquarters's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
+msgstr "Los chats de cada diseño con el agente, guardados en la carpeta de ajustes de Threadquarters (no en el archivo). El último chat de un diseño vuelve con él durante un día; los anteriores están bajo el reloj del panel Agente."
 
 #: src/studio/settings.rs
 msgid "Agent Server"
@@ -6199,8 +6199,8 @@ msgid "Listening on port {port}"
 msgstr "Escuchando en el puerto {port}"
 
 #: src/studio/settings.rs
-msgid "A change to the server takes effect the next time ZigZag opens."
-msgstr "Un cambio en el servidor se aplica la próxima vez que se abra ZigZag."
+msgid "A change to the server takes effect the next time Threadquarters opens."
+msgstr "Un cambio en el servidor se aplica la próxima vez que se abra Threadquarters."
 
 #: src/studio/settings.rs
 msgid "Log"
@@ -6215,8 +6215,8 @@ msgid "Keep a log of what agents do"
 msgstr "Registrar lo que hacen los agentes"
 
 #: src/studio/settings.rs
-msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in ZigZag's settings folder."
-msgstr "Cada llamada a herramienta: cuándo, qué herramienta, qué se le pidió y qué respondió. Se guarda en este ordenador, en la carpeta de ajustes de ZigZag."
+msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in Threadquarters's settings folder."
+msgstr "Cada llamada a herramienta: cuándo, qué herramienta, qué se le pidió y qué respondió. Se guarda en este ordenador, en la carpeta de ajustes de Threadquarters."
 
 #: src/studio/sew.rs
 msgctxt "step"
@@ -6336,8 +6336,8 @@ msgid "Bluetooth Permission"
 msgstr "Permiso de Bluetooth"
 
 #: src/studio/sew.rs
-msgid "Check ZigZag is allowed to use Bluetooth"
-msgstr "Comprueba que ZigZag puede usar Bluetooth"
+msgid "Check Threadquarters is allowed to use Bluetooth"
+msgstr "Comprueba que Threadquarters puede usar Bluetooth"
 
 #: src/studio/sew.rs
 msgid "It won't show up in the Mac's Bluetooth settings: it pairs from here."
@@ -6789,8 +6789,8 @@ msgid "You've been signed out. Sign in again in Settings › Account to change y
 msgstr "Se ha cerrado tu sesión. Vuelve a iniciar sesión en Ajustes › Cuenta para cambiar lo que compartes."
 
 #: src/studio/share.rs
-msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in ZigZag's settings folder to share as someone new."
-msgstr "zigzag.diy ya no conoce lo que se compartió desde este ordenador, así que no se puede cambiar. Elimina shares.json de la carpeta de ajustes de ZigZag para compartir como alguien nuevo."
+msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in Threadquarters's settings folder to share as someone new."
+msgstr "zigzag.diy ya no conoce lo que se compartió desde este ordenador, así que no se puede cambiar. Elimina shares.json de la carpeta de ajustes de Threadquarters para compartir como alguien nuevo."
 
 #: src/studio/share.rs
 msgid "zigzag.diy didn't make a file for it."
@@ -6997,8 +6997,8 @@ msgid "What others can download"
 msgstr "Qué pueden descargar otros"
 
 #: src/studio/share.rs
-msgid "Recommended. Others can open it in ZigZag and change it, as well as sew it."
-msgstr "Recomendado. Otros pueden abrirlo en ZigZag y cambiarlo, además de bordarlo."
+msgid "Recommended. Others can open it in Threadquarters and change it, as well as sew it."
+msgstr "Recomendado. Otros pueden abrirlo en Threadquarters y cambiarlo, además de bordarlo."
 
 #: src/studio/share.rs
 msgid "Others can sew it, not change it."
@@ -7269,8 +7269,8 @@ msgid "Trim the fabric"
 msgstr "Recortar la tela"
 
 #: src/studio/support.rs
-msgid "Your message is on its way to ZigZag's support."
-msgstr "Tu mensaje va de camino al soporte de ZigZag."
+msgid "Your message is on its way to Threadquarters's support."
+msgstr "Tu mensaje va de camino al soporte de Threadquarters."
 
 #: src/studio/support.rs
 msgid "Thanks for writing"
@@ -7289,8 +7289,8 @@ msgid "Contact Support"
 msgstr "Contactar con soporte"
 
 #: src/studio/support.rs
-msgid "A message to the people who make ZigZag. Which version you have, and on what, goes with it."
-msgstr "Un mensaje para quienes hacen ZigZag. Se adjunta qué versión tienes y en qué equipo."
+msgid "A message to the people who make Threadquarters. Which version you have, and on what, goes with it."
+msgstr "Un mensaje para quienes hacen Threadquarters. Se adjunta qué versión tienes y en qué equipo."
 
 #: src/studio/support.rs
 msgctxt "message"
@@ -7469,8 +7469,8 @@ msgid "Save All"
 msgstr "Guardar todo"
 
 #: src/studio/tabs.rs
-msgid "If you don't, nothing is lost: they come back as they are the next time you open ZigZag. Their files stay as they were until you save."
-msgstr "Si no lo haces, no se pierde nada: vuelven tal como están la próxima vez que abras ZigZag. Sus archivos se quedan como estaban hasta que guardes."
+msgid "If you don't, nothing is lost: they come back as they are the next time you open Threadquarters. Their files stay as they were until you save."
+msgstr "Si no lo haces, no se pierde nada: vuelven tal como están la próxima vez que abras Threadquarters. Sus archivos se quedan como estaban hasta que guardes."
 
 #: src/studio/tabs.rs
 msgid "Don't Save"
@@ -7840,8 +7840,8 @@ msgid "GitHub's answer about the latest release couldn't be read."
 msgstr "No se pudo leer la respuesta de GitHub sobre la última versión."
 
 #: src/studio/update.rs
-msgid "The latest release on GitHub isn't one ZigZag can update to."
-msgstr "La última versión en GitHub no es una a la que ZigZag pueda actualizarse."
+msgid "The latest release on GitHub isn't one Threadquarters can update to."
+msgstr "La última versión en GitHub no es una a la que Threadquarters pueda actualizarse."
 
 #: src/studio/update.rs
 msgid "The update didn't pass its own check on this Mac, so it wasn't installed ({error}). Nothing was changed."
@@ -7856,12 +7856,12 @@ msgid "The update's signature isn't valid, so it wasn't installed ({error})."
 msgstr "La firma de la actualización no es válida, así que no se ha instalado ({error})."
 
 #: src/studio/update.rs
-msgid "The update isn't signed by ZigZag's developer, so it wasn't installed."
-msgstr "La actualización no está firmada por el desarrollador de ZigZag, así que no se ha instalado."
+msgid "The update isn't signed by Threadquarters's developer, so it wasn't installed."
+msgstr "La actualización no está firmada por el desarrollador de Threadquarters, así que no se ha instalado."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't tell where it's installed."
-msgstr "ZigZag no sabe dónde está instalado."
+msgid "Threadquarters couldn't tell where it's installed."
+msgstr "Threadquarters no sabe dónde está instalado."
 
 #: src/studio/update.rs
 msgid "The version before this one isn't kept on this Mac any more."
@@ -7872,36 +7872,36 @@ msgid "The version kept on this Mac couldn't be checked, so it wasn't put back."
 msgstr "La versión conservada en este Mac no se pudo comprobar, así que no se ha restaurado."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't move itself aside ({error}), so it can't replace itself."
-msgstr "ZigZag no pudo apartarse ({error}), así que no puede reemplazarse."
+msgid "Threadquarters couldn't move itself aside ({error}), so it can't replace itself."
+msgstr "Threadquarters no pudo apartarse ({error}), así que no puede reemplazarse."
 
 #: src/studio/update.rs
 msgid "Couldn't put the earlier version in place ({error}). Nothing was changed."
 msgstr "No se pudo poner la versión anterior en su sitio ({error}). No se ha cambiado nada."
 
 #: src/studio/update.rs
-msgid "Couldn't put the earlier version in place ({error}), and this ZigZag is now at {old}. Move it back to {app}."
-msgstr "No se pudo poner la versión anterior en su sitio ({error}), y este ZigZag está ahora en {old}. Devuélvelo a {app}."
+msgid "Couldn't put the earlier version in place ({error}), and this Threadquarters is now at {old}. Move it back to {app}."
+msgstr "No se pudo poner la versión anterior en su sitio ({error}), y este Threadquarters está ahora en {old}. Devuélvelo a {app}."
 
 #: src/studio/update.rs
-msgid "This release doesn't have a download ZigZag can install by itself."
-msgstr "Esta versión no tiene una descarga que ZigZag pueda instalar por sí mismo."
+msgid "This release doesn't have a download Threadquarters can install by itself."
+msgstr "Esta versión no tiene una descarga que Threadquarters pueda instalar por sí mismo."
 
 #: src/studio/update.rs
-msgid "ZigZag is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
-msgstr "ZigZag se está ejecutando desde donde se descargó, no desde Aplicaciones, así que no puede reemplazarse. Muévelo antes a Aplicaciones, o descárgalo desde GitHub."
+msgid "Threadquarters is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
+msgstr "Threadquarters se está ejecutando desde donde se descargó, no desde Aplicaciones, así que no puede reemplazarse. Muévelo antes a Aplicaciones, o descárgalo desde GitHub."
 
 #: src/studio/update.rs
-msgid "This copy of ZigZag wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
-msgstr "Esta copia de ZigZag no la firmó su desarrollador (se compiló desde el código fuente), así que no puede comprobar que una actualización sea auténtica."
+msgid "This copy of Threadquarters wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
+msgstr "Esta copia de Threadquarters no la firmó su desarrollador (se compiló desde el código fuente), así que no puede comprobar que una actualización sea auténtica."
 
 #: src/studio/update.rs
-msgid "Files from an earlier update are still at {folder}. Keep them until ZigZag has been recovered."
-msgstr "Los archivos de una actualización anterior siguen en {folder}. Consérvalos hasta que ZigZag se haya recuperado."
+msgid "Files from an earlier update are still at {folder}. Keep them until Threadquarters has been recovered."
+msgstr "Los archivos de una actualización anterior siguen en {folder}. Consérvalos hasta que Threadquarters se haya recuperado."
 
 #: src/studio/update.rs
-msgid "ZigZag can't write to {folder} ({error}), so it can't replace itself."
-msgstr "ZigZag no puede escribir en {folder} ({error}), así que no puede reemplazarse."
+msgid "Threadquarters can't write to {folder} ({error}), so it can't replace itself."
+msgstr "Threadquarters no puede escribir en {folder} ({error}), así que no puede reemplazarse."
 
 #: src/studio/update.rs
 msgid "Couldn't start the download ({error})."
@@ -7932,8 +7932,8 @@ msgid "Couldn't open the download ({error})."
 msgstr "No se pudo abrir la descarga ({error})."
 
 #: src/studio/update.rs
-msgid "The download isn't ZigZag {version}, so it wasn't installed."
-msgstr "La descarga no es ZigZag {version}, así que no se ha instalado."
+msgid "The download isn't Threadquarters {version}, so it wasn't installed."
+msgstr "La descarga no es Threadquarters {version}, así que no se ha instalado."
 
 #: src/studio/update.rs
 msgid "Couldn't copy the update into place ({error})."
@@ -7948,16 +7948,16 @@ msgid "Couldn't put the update in place ({error}). Nothing was changed."
 msgstr "No se pudo poner la actualización en su sitio ({error}). No se ha cambiado nada."
 
 #: src/studio/update.rs
-msgid "Couldn't put the update in place ({error}), and the old ZigZag is now at {old}. Move it back to {app}."
-msgstr "No se pudo poner la actualización en su sitio ({error}), y el ZigZag anterior está ahora en {old}. Devuélvelo a {app}."
+msgid "Couldn't put the update in place ({error}), and the old Threadquarters is now at {old}. Move it back to {app}."
+msgstr "No se pudo poner la actualización en su sitio ({error}), y el Threadquarters anterior está ahora en {old}. Devuélvelo a {app}."
 
 #: src/studio/update.rs
-msgid "The update is installed, but ZigZag couldn't reopen itself ({error}). Quit and open it again."
-msgstr "La actualización está instalada, pero ZigZag no pudo volver a abrirse ({error}). Sal y vuelve a abrirlo."
+msgid "The update is installed, but Threadquarters couldn't reopen itself ({error}). Quit and open it again."
+msgstr "La actualización está instalada, pero Threadquarters no pudo volver a abrirse ({error}). Sal y vuelve a abrirlo."
 
 #: src/studio/update.rs
-msgid "ZigZag isn't running as an app here, so it can't replace itself."
-msgstr "Aquí ZigZag no se está ejecutando como app, así que no puede reemplazarse."
+msgid "Threadquarters isn't running as an app here, so it can't replace itself."
+msgstr "Aquí Threadquarters no se está ejecutando como app, así que no puede reemplazarse."
 
 #: src/studio/update.rs
 msgid "{got} of {total} MB"
@@ -7968,8 +7968,8 @@ msgid "Update to {version}"
 msgstr "Actualizar a {version}"
 
 #: src/studio/update.rs
-msgid "Downloads it and checks it's ZigZag's. Nothing changes until you relaunch."
-msgstr "La descarga y comprueba que es de ZigZag. Nada cambia hasta que reabras."
+msgid "Downloads it and checks it's Threadquarters's. Nothing changes until you relaunch."
+msgstr "La descarga y comprueba que es de Threadquarters. Nada cambia hasta que reabras."
 
 #: src/studio/update.rs
 msgid "Opens the release on GitHub in your browser"
@@ -7980,32 +7980,32 @@ msgid "Downloading {percent}%"
 msgstr "Descargando {percent} %"
 
 #: src/studio/update.rs
-msgid "Downloading the update. ZigZag stays as it is until you relaunch."
-msgstr "Descargando la actualización. ZigZag sigue como está hasta que reabras."
+msgid "Downloading the update. Threadquarters stays as it is until you relaunch."
+msgstr "Descargando la actualización. Threadquarters sigue como está hasta que reabras."
 
 #: src/studio/update.rs
 msgid "Checking…"
 msgstr "Comprobando…"
 
 #: src/studio/update.rs
-msgid "Checking the update is ZigZag's and runs on this Mac"
-msgstr "Comprueba que la actualización es de ZigZag y funciona en este Mac"
+msgid "Checking the update is Threadquarters's and runs on this Mac"
+msgstr "Comprueba que la actualización es de Threadquarters y funciona en este Mac"
 
 #: src/studio/update.rs
 msgid "Relaunch to Update"
 msgstr "Reabrir para actualizar"
 
 #: src/studio/update.rs
-msgid "Puts the update in place and reopens ZigZag. Your open documents come back."
-msgstr "Pone la actualización en su lugar y reabre ZigZag. Tus documentos abiertos vuelven."
+msgid "Puts the update in place and reopens Threadquarters. Your open documents come back."
+msgstr "Pone la actualización en su lugar y reabre Threadquarters. Tus documentos abiertos vuelven."
 
 #: src/studio/update.rs
 msgid "Quit to Finish Updating"
 msgstr "Salir para terminar de actualizar"
 
 #: src/studio/update.rs
-msgid "The update is in place: quit ZigZag and open it again"
-msgstr "La actualización está en su lugar: sal de ZigZag y vuelve a abrirlo"
+msgid "The update is in place: quit Threadquarters and open it again"
+msgstr "La actualización está en su lugar: sal de Threadquarters y vuelve a abrirlo"
 
 #: src/studio/update.rs
 msgid "Update Failed"
@@ -8020,8 +8020,8 @@ msgid "Update menu"
 msgstr "Menú de actualización"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} (you have {current}): what's new, and more"
-msgstr "ZigZag {version} (tienes {current}): novedades y más"
+msgid "Threadquarters {version} (you have {current}): what's new, and more"
+msgstr "Threadquarters {version} (tienes {current}): novedades y más"
 
 #: src/studio/update.rs
 msgid "What's New in {version}…"
@@ -8056,8 +8056,8 @@ msgid "See what's new in this version"
 msgstr "Ver las novedades de esta versión"
 
 #: src/studio/update.rs
-msgid "What's new in ZigZag {version}"
-msgstr "Novedades de ZigZag {version}"
+msgid "What's new in Threadquarters {version}"
+msgstr "Novedades de Threadquarters {version}"
 
 #: src/studio/update.rs
 msgid "This version's changes are in the release notes."
@@ -8068,8 +8068,8 @@ msgid "All Release Notes"
 msgstr "Todas las notas de versión"
 
 #: src/studio/update.rs
-msgid "Opens ZigZag's releases on GitHub in your browser"
-msgstr "Abre las versiones de ZigZag en GitHub en tu navegador"
+msgid "Opens Threadquarters's releases on GitHub in your browser"
+msgstr "Abre las versiones de Threadquarters en GitHub en tu navegador"
 
 #: src/studio/update.rs
 msgid "Puts the version you had before back in place of this one and opens it. Your open documents come back."
@@ -8080,36 +8080,36 @@ msgid "Looking for updates…"
 msgstr "Buscando actualizaciones…"
 
 #: src/studio/update.rs
-msgid "Asking GitHub for ZigZag's latest release."
-msgstr "Consultando a GitHub la última versión de ZigZag."
+msgid "Asking GitHub for Threadquarters's latest release."
+msgstr "Consultando a GitHub la última versión de Threadquarters."
 
 #: src/studio/update.rs
-msgid "ZigZag is up to date"
-msgstr "ZigZag está actualizado"
+msgid "Threadquarters is up to date"
+msgstr "Threadquarters está actualizado"
 
 #: src/studio/update.rs
 msgid "{version} is the newest version."
 msgstr "{version} es la versión más reciente."
 
 #: src/studio/update.rs
-msgid "Going back to ZigZag {version}…"
-msgstr "Volviendo a ZigZag {version}…"
+msgid "Going back to Threadquarters {version}…"
+msgstr "Volviendo a Threadquarters {version}…"
 
 #: src/studio/update.rs
-msgid "Checking it and putting it in place. ZigZag will reopen."
-msgstr "Comprobándolo y poniéndolo en su sitio. ZigZag se volverá a abrir."
+msgid "Checking it and putting it in place. Threadquarters will reopen."
+msgstr "Comprobándolo y poniéndolo en su sitio. Threadquarters se volverá a abrir."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} didn't open"
-msgstr "ZigZag {version} no se abrió"
+msgid "Threadquarters {version} didn't open"
+msgstr "Threadquarters {version} no se abrió"
 
 #: src/studio/update.rs
-msgid "So ZigZag {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; ZigZag › Check for Updates still has it."
-msgstr "Así que se ha restaurado ZigZag {version}, y no se ha cambiado nada tuyo. La actualización no se volverá a ofrecer por sí sola; sigue en ZigZag › Buscar actualizaciones."
+msgid "So Threadquarters {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; Threadquarters › Check for Updates still has it."
+msgstr "Así que se ha restaurado Threadquarters {version}, y no se ha cambiado nada tuyo. La actualización no se volverá a ofrecer por sí sola; sigue en Threadquarters › Buscar actualizaciones."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is available"
-msgstr "ZigZag {version} está disponible"
+msgid "Threadquarters {version} is available"
+msgstr "Threadquarters {version} está disponible"
 
 #: src/studio/update.rs
 msgid "You have {version}."
@@ -8120,8 +8120,8 @@ msgid "Install and Relaunch"
 msgstr "Instalar y reabrir"
 
 #: src/studio/update.rs
-msgid "Downloads it, checks it's signed by ZigZag's developer, puts it in place of this one and opens it. Your open documents come back."
-msgstr "Lo descarga, comprueba que lo firma el desarrollador de ZigZag, lo pone en lugar de este y lo abre. Tus documentos abiertos vuelven."
+msgid "Downloads it, checks it's signed by Threadquarters's developer, puts it in place of this one and opens it. Your open documents come back."
+msgstr "Lo descarga, comprueba que lo firma el desarrollador de Threadquarters, lo pone en lugar de este y lo abre. Tus documentos abiertos vuelven."
 
 #: src/studio/update.rs
 msgid "Download"
@@ -8132,36 +8132,36 @@ msgid "Later"
 msgstr "Más tarde"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is ready"
-msgstr "ZigZag {version} está listo"
+msgid "Threadquarters {version} is ready"
+msgstr "Threadquarters {version} está listo"
 
 #: src/studio/update.rs
 msgid "You have {version}. The update is downloaded and checked."
 msgstr "Tienes {version}. La actualización está descargada y comprobada."
 
 #: src/studio/update.rs
-msgid "Downloading ZigZag {version}…"
-msgstr "Descargando ZigZag {version}…"
+msgid "Downloading Threadquarters {version}…"
+msgstr "Descargando Threadquarters {version}…"
 
 #: src/studio/update.rs
-msgid "Installing ZigZag {version}…"
-msgstr "Instalando ZigZag {version}…"
+msgid "Installing Threadquarters {version}…"
+msgstr "Instalando Threadquarters {version}…"
 
 #: src/studio/update.rs
-msgid "Reopening ZigZag…"
-msgstr "Volviendo a abrir ZigZag…"
+msgid "Reopening Threadquarters…"
+msgstr "Volviendo a abrir Threadquarters…"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is in place"
-msgstr "ZigZag {version} está en su lugar"
+msgid "Threadquarters {version} is in place"
+msgstr "Threadquarters {version} está en su lugar"
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
-msgstr "ZigZag no pudo reabrirse solo. Sal y vuelve a abrirlo para terminar: tus documentos abiertos vuelven."
+msgid "Threadquarters couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
+msgstr "Threadquarters no pudo reabrirse solo. Sal y vuelve a abrirlo para terminar: tus documentos abiertos vuelven."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} wasn't installed"
-msgstr "ZigZag {version} no se ha instalado"
+msgid "Threadquarters {version} wasn't installed"
+msgstr "Threadquarters {version} no se ha instalado"
 
 #: src/studio/update.rs
 msgid "Couldn't look for updates"
@@ -8352,8 +8352,8 @@ msgid "There's nothing to sew yet."
 msgstr "Aún no hay nada que bordar."
 
 #: src/studio/wlan.rs
-msgid "This document's machine isn't one ZigZag sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
-msgstr "La máquina de este documento no es una a la que ZigZag envíe por Wi-Fi o USB (elige una en el panel Documento, o define el archivo que lee en Ajustes › Máquinas)."
+msgid "This document's machine isn't one Threadquarters sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
+msgstr "La máquina de este documento no es una a la que Threadquarters envíe por Wi-Fi o USB (elige una en el panel Documento, o define el archivo que lee en Ajustes › Máquinas)."
 
 #: src/studio/wlan.rs
 msgid "Pick where to send it first."
@@ -8622,16 +8622,16 @@ msgid "Local Network"
 msgstr "Red local"
 
 #: src/studio/wlan.rs
-msgid "Turn ZigZag on. Then come back here and Refresh."
-msgstr "Activa ZigZag. Luego vuelve aquí y pulsa Actualizar."
+msgid "Turn Threadquarters on. Then come back here and Refresh."
+msgstr "Activa Threadquarters. Luego vuelve aquí y pulsa Actualizar."
 
 #: src/studio/wlan.rs
 msgid "Privacy & Security  ›  Local Network"
 msgstr "Privacidad y seguridad  ›  Red local"
 
 #: src/studio/wlan.rs
-msgid "Local Network: ZigZag's switch turned on"
-msgstr "Red local: el interruptor de ZigZag activado"
+msgid "Local Network: Threadquarters's switch turned on"
+msgstr "Red local: el interruptor de Threadquarters activado"
 
 #: src/studio/wlan.rs
 msgid "Sent"

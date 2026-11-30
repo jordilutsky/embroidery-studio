@@ -1,6 +1,6 @@
 //! File › Share…: a page for the design at zigzag.diy/share/:id, with its
 //! picture, stitch player and downloads (the share page, served by the
-//! zigzag-front Worker from what ZigZag's server keeps).
+//! zigzag-front Worker from what Threadquarters's server keeps).
 //!
 //! What the person chooses, as the server knows it (zigzag-server's
 //! `storage.ts` › Share page):
@@ -13,15 +13,15 @@
 //!   picture and machine files. On unless turned off.
 //!
 //! Sharing needs no account. The first share makes a guest on the server
-//! and keeps its secret in ZigZag's settings folder (`shares.json`, only
+//! and keeps its secret in Threadquarters's settings folder (`shares.json`, only
 //! this user may read it): whoever has the secret can change and delete
 //! what it shared, so it never leaves this computer except to the server,
 //! and the dialog says that a share can only be managed from here.
 //!
-//! A share uploads three things: the design as ZigZag saves it (its
+//! A share uploads three things: the design as Threadquarters saves it (its
 //! source, with every setting), its picture, and its stitch plan
 //! (`formats::plan`), from which the server writes machine files byte for
-//! byte as ZigZag would. Each design's share is remembered by the design's
+//! byte as Threadquarters would. Each design's share is remembered by the design's
 //! own id (the one its chats are kept under), so sharing it again updates
 //! the same page and link.
 
@@ -37,7 +37,7 @@ use crate::icons::Icon;
 use crate::theme::space;
 use zigzag::{i18n::tr, tr, trn};
 
-/// ZigZag's server. `ZIGZAG_SERVER` points the app at another one (the
+/// Threadquarters's server. `ZIGZAG_SERVER` points the app at another one (the
 /// dev deployment, or one running locally).
 pub const SERVER: &str = "https://api.zigzag.diy";
 
@@ -206,7 +206,7 @@ impl Settings {
 /// A design shared from this computer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
-    /// The design's id in ZigZag (`chats_id`), what it's remembered by.
+    /// The design's id in Threadquarters (`chats_id`), what it's remembered by.
     pub design: String,
     /// Its file on the server.
     pub asset: String,
@@ -490,7 +490,7 @@ impl Api {
             ])
             .args([
                 "--user-agent",
-                concat!("ZigZag/", env!("CARGO_PKG_VERSION")),
+                concat!("Threadquarters/", env!("CARGO_PKG_VERSION")),
             ])
             .args(["--write-out", "\n%{http_code}", "--config", "-"])
             .stdin(Stdio::piped())
@@ -672,7 +672,7 @@ impl UploadParts {
 
 /// What's uploaded: the design and what's made from it.
 pub struct Upload {
-    /// The design as ZigZag saves it.
+    /// The design as Threadquarters saves it.
     pub svg: String,
     /// Its picture (PNG), when it has stitches.
     pub picture: Option<Vec<u8>>,
@@ -722,7 +722,7 @@ pub fn run(base: &str, cred: Cred, job: Job, send: &dyn Fn(Msg)) {
             tr("You've been signed out. Sign in again in Settings › Account to change your shares.")
                 .to_string()
         } else if e.code == "guest" {
-            tr("This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in ZigZag's settings folder to share as someone new.").to_string()
+            tr("This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in Threadquarters's settings folder to share as someone new.").to_string()
         } else {
             e.say()
         };
@@ -1251,7 +1251,7 @@ impl Studio {
             return r.design.clone();
         }
         // One whose file isn't known yet (shared before it was saved, or
-        // by an older ZigZag) or isn't there any more: this is it, here now.
+        // by an older Threadquarters) or isn't there any more: this is it, here now.
         if let Some(r) = store.shares.iter_mut().find(|r| {
             same(r)
                 && r.file
@@ -1886,7 +1886,7 @@ impl Studio {
                                         ui,
                                         s.editable,
                                         tr("Editable design and machine files"),
-                                        tr("Recommended. Others can open it in ZigZag and change it, as well as sew it."),
+                                        tr("Recommended. Others can open it in Threadquarters and change it, as well as sew it."),
                                     ) && !s.editable
                                     {
                                         s.editable = true;

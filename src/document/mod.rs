@@ -3,7 +3,7 @@
 //! The SVG stays the source of truth: every drawable element gets a stable id,
 //! and stitch settings, thread colors and sewing order are saved back *into
 //! those ids* (which Illustrator shows as layer/object names), so a file can
-//! go Illustrator → ZigZag → Illustrator → ZigZag without losing
+//! go Illustrator → Threadquarters → Illustrator → Threadquarters without losing
 //! anything. Document-wide settings live in a `data-zigzag` attribute on
 //! the root `<svg>`. Everything else in the file is preserved byte for byte.
 
@@ -103,7 +103,7 @@ pub const DEFAULT_NARROW_SATIN_MM: f64 = 1.0;
 /// What the narrowest satin can be set to (mm; 0 never warns).
 pub const NARROW_SATIN_MM: std::ops::RangeInclusive<f64> = 0.0..=3.0;
 
-/// The shortest stitch when a design doesn't say, mm: what ZigZag has
+/// The shortest stitch when a design doesn't say, mm: what Threadquarters has
 /// always kept.
 pub const DEFAULT_MIN_STITCH_MM: f64 = 0.1;
 
@@ -388,11 +388,11 @@ impl Document {
             return Document::from_svg(&t.svg, &name, None);
         }
         // Anything else is taken for an SVG; what isn't even text is a
-        // kind of file ZigZag doesn't open (a PEN, say: written, not read).
+        // kind of file Threadquarters doesn't open (a PEN, say: written, not read).
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let Ok(xml) = String::from_utf8(bytes) else {
             bail!(
-                "{} isn't a file ZigZag can open: it opens SVG, images to trace, and {} machine files",
+                "{} isn't a file Threadquarters can open: it opens SVG, images to trace, and {} machine files",
                 path.file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
@@ -894,7 +894,7 @@ impl Document {
         } else {
             String::from_utf8(bytes).map_err(|_| {
                 anyhow!(
-                    "{} isn't a file ZigZag can place: it places SVG, images to trace, and {} machine files",
+                    "{} isn't a file Threadquarters can place: it places SVG, images to trace, and {} machine files",
                     path.display(),
                     crate::formats::READABLE_FORMATS.join("/").to_uppercase()
                 )
@@ -1203,7 +1203,7 @@ impl Document {
                 }
             },
         }
-        // ZigZag's own canvas is the hoop: it follows the hoop's size. (A
+        // Threadquarters's own canvas is the hoop: it follows the hoop's size. (A
         // drawing's own canvas, Illustrator's or Inkscape's, stays as it is.)
         let (hw, hh) = self.settings.hoop;
         if let Some((w, h)) = hoop_canvas(root)
@@ -1476,7 +1476,7 @@ pub(crate) fn apply_edits(
     out
 }
 
-/// The size (mm) of ZigZag's own canvas: a root `width`/`height` in mm
+/// The size (mm) of Threadquarters's own canvas: a root `width`/`height` in mm
 /// whose `viewBox` is the same size, centered on (0, 0), as a new document
 /// has. None for any other canvas (a drawing's own).
 pub(super) fn hoop_canvas(root: roxmltree::Node) -> Option<(f64, f64)> {
@@ -1606,7 +1606,7 @@ impl Document {
     }
 }
 
-/// The highest number among the ids ZigZag numbers (`tl-drawing-7`, `tl-7`,
+/// The highest number among the ids Threadquarters numbers (`tl-drawing-7`, `tl-7`,
 /// `drawing_7_fill`…) in a document. The ones it makes from here on come
 /// after it, so none is the id of something an earlier session left in
 /// the file: two things with one id are told apart by neither.
@@ -1631,7 +1631,7 @@ fn highest_numbered_id(xml: &str) -> usize {
 }
 
 /// The attribute a group's name is kept in when its id can't hold all of
-/// it. ZigZag's own: Illustrator writes `data-name`, with names that are
+/// it. Threadquarters's own: Illustrator writes `data-name`, with names that are
 /// the id's settings spelled out (`Face fill angle=45`), and those are left
 /// to the id.
 pub const GROUP_NAME_ATTR: &str = "data-zigzag-name";
@@ -2399,7 +2399,7 @@ mod tests {
         let g = d.shapes[0].groups[0].clone();
         assert_eq!(d.group_name(&g), None);
         assert_eq!(svg::name_words(&g), ["Face"]);
-        // And a placed file's name goes in ZigZag's own attribute.
+        // And a placed file's name goes in Threadquarters's own attribute.
         let mut d = Document::empty();
         d.place_stitch_file(&sample_pes(), "pes", "Red Cross Logo", Placement::default())
             .unwrap();
@@ -2618,7 +2618,7 @@ mod tests {
             saved.contains(r#"width="130mm" height="180mm" viewBox="-65 -90 130 180""#),
             "{saved}"
         );
-        // Still 20 mm right of and 30 mm above the hoop's middle: in ZigZag,
+        // Still 20 mm right of and 30 mm above the hoop's middle: in Threadquarters,
         // and as other apps draw the canvas (3.78 px a mm).
         let b = svg::shapes_bounds(&d.shapes[new[0]..=new[0]]);
         assert!(

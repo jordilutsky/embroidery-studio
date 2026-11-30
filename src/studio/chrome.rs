@@ -109,7 +109,7 @@ impl Studio {
                     self.run_action(Action::ToggleRightDock);
                 }
                 ui.add_space(6.0);
-                // (Only for a machine ZigZag sends to.)
+                // (Only for a machine Threadquarters sends to.)
                 if self.sends_direct() {
                     self.send_button(ui);
                 }
@@ -147,7 +147,7 @@ impl Studio {
                             self.request_fit();
                         }
                     });
-                // (To the left of the rest, when there's a newer ZigZag.)
+                // (To the left of the rest, when there's a newer Threadquarters.)
                 ui.add_space(crate::theme::space::XS);
                 self.update_button(ui);
             });

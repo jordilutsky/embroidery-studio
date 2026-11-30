@@ -2,7 +2,7 @@
 //! file and then works it on its own screen. It sends over the local
 //! network to a Brother or Baby Lock machine with Wireless LAN, or to a
 //! USB drive (a stick, or a machine plugged in by its cable that shows up
-//! as one) for any machine whose file ZigZag writes. Unlike the Skitch
+//! as one) for any machine whose file Threadquarters writes. Unlike the Skitch
 //! window there's no job to follow: find where to send, check the design
 //! fits, send, and say where it is.
 //!
@@ -852,7 +852,7 @@ fn couldnt_write(shown: bool, e: &impl std::fmt::Display) -> String {
 }
 
 /// The format to send: the machine profile's, if these machines read it
-/// and ZigZag writes it, else PES.
+/// and Threadquarters writes it, else PES.
 fn format_for(profile_format: Option<&str>) -> &'static str {
     match profile_format {
         Some("dst") => "dst",
@@ -1000,8 +1000,8 @@ impl Studio {
         if !self.sends_by_window() {
             return Err(said!(
                 shown,
-                tr("This document's machine isn't one ZigZag sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."),
-                "This document's machine isn't one ZigZag sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
+                tr("This document's machine isn't one Threadquarters sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."),
+                "This document's machine isn't one Threadquarters sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
             ));
         }
         // (The stitches as the design is now, before checking they fit.)
@@ -2323,7 +2323,7 @@ fn back_button(ui: &mut egui::Ui) -> egui::Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// ZigZag's own icon, as a texture: the app's, small (made from
+/// Threadquarters's own icon, as a texture: the app's, small (made from
 /// `packaging/macos/AppIcon.png` by `make-icons.sh`), light or dark as the
 /// app is.
 fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -2398,7 +2398,7 @@ const CARD_PAD: f32 = 14.0;
 
 /// Where the Local Network switch is, as System Settings shows it, in two
 /// steps: the Local Network row on the Privacy & Security page (pressed,
-/// again and again), then ZigZag's row there with its switch being turned
+/// again and again), then Threadquarters's row there with its switch being turned
 /// on. (Pictures to follow, not the real switch.)
 fn permission_mock(ui: &mut egui::Ui) {
     let p = pal_ui(ui);
@@ -2458,14 +2458,14 @@ fn permission_mock(ui: &mut egui::Ui) {
             },
         );
         ui.add_space(space::M + space::S);
-        step(ui, 2, tr("Turn ZigZag on. Then come back here and Refresh."));
+        step(ui, 2, tr("Turn Threadquarters on. Then come back here and Refresh."));
         settings_card(
             ui,
             tr("Privacy & Security  ›  Local Network"),
-            tr("Local Network: ZigZag's switch turned on"),
+            tr("Local Network: Threadquarters's switch turned on"),
             |painter, row| {
                 let cy = row.center().y;
-                // ZigZag's own icon, as System Settings shows it.
+                // Threadquarters's own icon, as System Settings shows it.
                 let icon = egui::Rect::from_center_size(
                     Pos2::new(row.left() + CARD_PAD + 13.0, cy),
                     Vec2::splat(26.0),
@@ -2482,7 +2482,7 @@ fn permission_mock(ui: &mut egui::Ui) {
                 painter.text(
                     Pos2::new(icon.right() + space::S, cy),
                     egui::Align2::LEFT_CENTER,
-                    "ZigZag",
+                    "Threadquarters",
                     egui::FontId::proportional(13.0),
                     strong,
                 );
@@ -3180,7 +3180,7 @@ mod tests {
         assert!(h.state().wlan.snapshot().found.is_empty());
         assert!(h.query_by_label("0 of 254 found").is_some());
         // The machine it's looking for is named, and the name is the menu
-        // to change it: the machines ZigZag connects to (Wi-Fi, a USB
+        // to change it: the machines Threadquarters connects to (Wi-Fi, a USB
         // cable, Bluetooth), not those that only take a file.
         assert!(h.query_by_label("No machine found").is_none());
         let name = h.state().machine_label().unwrap();
@@ -3241,10 +3241,10 @@ mod tests {
         // Where the Local Network switch is, once that link's been clicked.
         // Where the Local Network switch is: a page of its own, named in
         // the title bar, with Back to the window as it was.
-        assert!(h.query_by_label_contains("ZigZag's switch").is_none());
+        assert!(h.query_by_label_contains("Threadquarters's switch").is_none());
         h.state_mut().wlan.page = Page::Permission;
         h.run_steps(2);
-        assert!(h.query_by_label_contains("ZigZag's switch").is_some());
+        assert!(h.query_by_label_contains("Threadquarters's switch").is_some());
         assert!(h.query_by_label_contains(" of 254 found").is_none(), "its own page");
         h.get_by_label("Back").click();
         // (The click, the slide back, and the window in its place again.)
@@ -3389,7 +3389,7 @@ mod tests {
             Some(SIM_HOST),
             "connected"
         );
-        // A machine ZigZag doesn't send to has no chip; the Skitch, its own.
+        // A machine Threadquarters doesn't send to has no chip; the Skitch, its own.
         h.state_mut().choose_machine(Some("melco-summit"));
         h.run_steps(2);
         assert!(h.query_by_label("Wi-Fi machine status").is_none());

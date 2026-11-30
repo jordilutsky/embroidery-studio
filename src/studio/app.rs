@@ -355,7 +355,7 @@ pub struct Studio {
     pub(crate) tabs: crate::tabs::Tabs,
     /// The density map of the current plan (by plan number).
     pub(crate) density: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::density::DensityMap>)>>,
-    /// Files that later launches of ZigZag hand to this window (see
+    /// Files that later launches of Threadquarters hand to this window (see
     /// `instance.rs`).
     pub(crate) inbox: Option<crate::instance::Inbox>,
     /// Bring the window to the front again next frame (it may only just
@@ -465,7 +465,7 @@ impl Studio {
                 Ok("issues") => s.open_issues = true,
                 // (A selection box, part way through being dragged out.)
                 Ok("marquee") => s.marquee = Some((P::new(-220.0, -120.0), P::new(60.0, 90.0))),
-                // The windows about ZigZag itself.
+                // The windows about Threadquarters itself.
                 Ok("about") => s.about = true,
                 // The floating Agent panel with its menu open.
                 Ok("agent-menu") => {
@@ -680,7 +680,7 @@ impl Studio {
                             .unwrap_or_default(),
                         page: crate::update::DOWNLOAD_PAGE.into(),
                         asset: Some(crate::update::Asset {
-                            name: "ZigZag.dmg".into(),
+                            name: "Threadquarters.dmg".into(),
                             url: String::new(),
                             size: 25_000_000,
                         }),
@@ -2233,7 +2233,7 @@ impl Studio {
             || self.tabs.asking
     }
 
-    /// Open what later launches of ZigZag handed over, and the files the
+    /// Open what later launches of Threadquarters handed over, and the files the
     /// Mac asked to open (`open_documents`), each file in a tab, and bring
     /// the window to the front. False when they have to wait.
     pub(crate) fn take_handed_over(&mut self, ctx: &egui::Context) -> bool {
@@ -2274,7 +2274,7 @@ impl Studio {
     }
 
     /// What `zigzag://` links brought (see `link`): a downloaded design
-    /// opens in a tab, in front, like a file opened with ZigZag.
+    /// opens in a tab, in front, like a file opened with Threadquarters.
     pub(crate) fn take_links(&mut self, ctx: &egui::Context) {
         use crate::link::Event;
         let mut opened = false;
@@ -2617,7 +2617,7 @@ impl Studio {
         } else {
             &self.doc.name
         };
-        let title = format!("{}{} — ZigZag", if self.modified { "• " } else { "" }, name);
+        let title = format!("{}{} — Threadquarters", if self.modified { "• " } else { "" }, name);
         if title != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;

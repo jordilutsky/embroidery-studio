@@ -1,4 +1,4 @@
-# ZigZag in 한국어 (Korean).
+# Threadquarters in 한국어 (Korean).
 # First drafted by Claude, to be checked by someone whose language it is:
 # a translation that's been checked can lose this line.
 msgid ""
@@ -620,8 +620,8 @@ msgid "Help"
 msgstr "도움말"
 
 #: src/studio/commands.rs
-msgid "What's New in ZigZag"
-msgstr "ZigZag의 새로운 기능"
+msgid "What's New in Threadquarters"
+msgstr "Threadquarters의 새로운 기능"
 
 #: src/studio/commands.rs
 msgid "Getting Started"
@@ -632,8 +632,8 @@ msgid "Tools Glossary"
 msgstr "도구 용어집"
 
 #: src/studio/commands.rs
-msgid "ZigZag on GitHub"
-msgstr "GitHub의 ZigZag"
+msgid "Threadquarters on GitHub"
+msgstr "GitHub의 Threadquarters"
 
 #: src/studio/commands.rs
 msgid "Report an Issue…"
@@ -648,8 +648,8 @@ msgid "Show Crash Logs"
 msgstr "충돌 로그 보기"
 
 #: src/studio/commands.rs
-msgid "About ZigZag"
-msgstr "ZigZag에 관하여"
+msgid "About Threadquarters"
+msgstr "Threadquarters에 관하여"
 
 #: src/studio/commands.rs
 msgid "Check for Updates…"
@@ -660,8 +660,8 @@ msgid "Settings…"
 msgstr "설정…"
 
 #: src/studio/commands.rs src/studio/update.rs
-msgid "Quit ZigZag"
-msgstr "ZigZag 종료"
+msgid "Quit Threadquarters"
+msgstr "Threadquarters 종료"
 
 #: src/machine/profile.rs
 msgid "Bluetooth (Brother Skitch)"
@@ -756,8 +756,8 @@ msgid "Machine error"
 msgstr "자수기 오류"
 
 #: src/machine/protocol.rs
-msgid "The machine reported a problem ZigZag doesn't know."
-msgstr "자수기가 ZigZag에서 알 수 없는 문제를 보고했습니다."
+msgid "The machine reported a problem Threadquarters doesn't know."
+msgstr "자수기가 Threadquarters에서 알 수 없는 문제를 보고했습니다."
 
 #: src/machine/protocol.rs
 msgid "Check the machine's lights and the error code."
@@ -1649,8 +1649,8 @@ msgid "Something else"
 msgstr "기타"
 
 #: src/studio/support.rs
-msgid "ZigZag"
-msgstr "ZigZag"
+msgid "Threadquarters"
+msgstr "Threadquarters"
 
 #: src/studio/support.rs
 msgid "System"
@@ -1845,8 +1845,8 @@ msgid "{server} {tool} failed."
 msgstr "{server} {tool} 실패."
 
 #: src/studio/agent.rs
-msgid "Codex cancelled the edit: it wanted approval for ZigZag's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
-msgstr "Codex가 편집을 취소했습니다. ZigZag 도구에 대한 승인이 필요했지만 여기서 실행될 때는 승인을 요청할 수 없습니다. Codex를 업데이트하면(`npm i -g @openai/codex`) 해결됩니다."
+msgid "Codex cancelled the edit: it wanted approval for Threadquarters's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
+msgstr "Codex가 편집을 취소했습니다. Threadquarters 도구에 대한 승인이 필요했지만 여기서 실행될 때는 승인을 요청할 수 없습니다. Codex를 업데이트하면(`npm i -g @openai/codex`) 해결됩니다."
 
 #: src/studio/agent.rs
 msgid "{tool} failed."
@@ -2072,8 +2072,8 @@ msgid "{agent} is working on {name}: it works on one document at a time. Send th
 msgstr "{agent} 작업 중: {name}. 한 번에 한 문서만 작업합니다. 끝나면 보내거나 /stop을 입력하여 중지하십시오."
 
 #: src/studio/agent.rs
-msgid "couldn't start on port {port} ({error}): another copy of ZigZag may be using it. Quit that one, or pick another port in Settings and reopen ZigZag"
-msgstr "포트 {port}에서 시작할 수 없습니다({error}). 다른 ZigZag가 사용 중일 수 있습니다. 그쪽을 종료하거나 설정에서 다른 포트를 선택하고 ZigZag를 다시 여십시오"
+msgid "couldn't start on port {port} ({error}): another copy of Threadquarters may be using it. Quit that one, or pick another port in Settings and reopen Threadquarters"
+msgstr "포트 {port}에서 시작할 수 없습니다({error}). 다른 Threadquarters가 사용 중일 수 있습니다. 그쪽을 종료하거나 설정에서 다른 포트를 선택하고 Threadquarters를 다시 여십시오"
 
 #: src/studio/agent.rs
 msgid "couldn't start ({error})"
@@ -2145,8 +2145,8 @@ msgid "It works on your design while you watch."
 msgstr "지켜보는 동안 디자인 작업을 합니다."
 
 #: src/studio/agent.rs
-msgid "The installer finished, but ZigZag can't find `{program}` yet. Quit ZigZag and open it again."
-msgstr "설치 프로그램이 끝났지만 ZigZag에서 아직 `{program}`을(를) 찾을 수 없습니다. ZigZag를 종료하고 다시 여십시오."
+msgid "The installer finished, but Threadquarters can't find `{program}` yet. Quit Threadquarters and open it again."
+msgstr "설치 프로그램이 끝났지만 Threadquarters에서 아직 `{program}`을(를) 찾을 수 없습니다. Threadquarters를 종료하고 다시 여십시오."
 
 #: src/studio/agent.rs
 msgid "Install from a terminal instead"
@@ -2845,8 +2845,8 @@ msgid "There's no settings folder to keep crash logs in."
 msgstr "충돌 로그를 보관할 설정 폴더가 없습니다."
 
 #: src/studio/crash.rs
-msgid "ZigZag stopped unexpectedly last time"
-msgstr "지난번에 ZigZag가 예기치 않게 종료되었습니다"
+msgid "Threadquarters stopped unexpectedly last time"
+msgstr "지난번에 Threadquarters가 예기치 않게 종료되었습니다"
 
 #: src/studio/crash.rs
 msgid "It kept a short log of what went wrong. Reporting it helps get the problem fixed: a GitHub issue opens with the gist of the log already in it, and the log file is shown so you can attach it. Nothing is sent unless you post it."
@@ -3135,12 +3135,12 @@ msgid "The thread is sewn on to the next letter, uncut"
 msgstr "실을 자르지 않고 다음 글자까지 이어서 놓습니다"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this letter"
-msgstr "ZigZag가 이 글자 뒤에서 실을 자릅니다"
+msgid "Threadquarters cuts the thread after this letter"
+msgstr "Threadquarters가 이 글자 뒤에서 실을 자릅니다"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next letter"
-msgstr "ZigZag가 실을 다음 글자까지 이어서 놓습니다"
+msgid "Threadquarters sews the thread on to the next letter"
+msgstr "Threadquarters가 실을 다음 글자까지 이어서 놓습니다"
 
 #: src/studio/dock.rs
 msgid "After this letter"
@@ -3191,12 +3191,12 @@ msgid "The thread is cut after this object"
 msgstr "이 오브젝트 뒤에서 실을 자릅니다"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this object"
-msgstr "ZigZag가 이 오브젝트 뒤에서 실을 자릅니다"
+msgid "Threadquarters cuts the thread after this object"
+msgstr "Threadquarters가 이 오브젝트 뒤에서 실을 자릅니다"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next object"
-msgstr "ZigZag가 실을 다음 오브젝트까지 이어서 놓습니다"
+msgid "Threadquarters sews the thread on to the next object"
+msgstr "Threadquarters가 실을 다음 오브젝트까지 이어서 놓습니다"
 
 #: src/studio/dock.rs
 msgid "The thread changes after this object"
@@ -3207,8 +3207,8 @@ msgid "The last object sewn"
 msgstr "마지막으로 놓는 오브젝트"
 
 #: src/studio/dock.rs
-msgid "After this object: left to ZigZag"
-msgstr "이 오브젝트 뒤: ZigZag가 결정"
+msgid "After this object: left to Threadquarters"
+msgstr "이 오브젝트 뒤: Threadquarters가 결정"
 
 #: src/studio/dock.rs
 msgid "After this object"
@@ -3697,8 +3697,8 @@ msgid "Jump"
 msgstr "점프"
 
 #: src/studio/dock.rs
-msgid "ZigZag decides: sewn across a short gap or one that's hidden, cut otherwise"
-msgstr "ZigZag가 결정: 짧거나 가려진 간격은 이어서 놓고, 그 외에는 자릅니다"
+msgid "Threadquarters decides: sewn across a short gap or one that's hidden, cut otherwise"
+msgstr "Threadquarters가 결정: 짧거나 가려진 간격은 이어서 놓고, 그 외에는 자릅니다"
 
 #: src/studio/dock.rs
 msgid "Never cut after this object: the needle is carried to the next one, leaving a loose thread (tied at both ends) to snip by hand"
@@ -3969,8 +3969,8 @@ msgid "{font} isn't on this computer"
 msgstr "이 컴퓨터에 {font} 없음"
 
 #: src/studio/fonts.rs
-msgid "This design's lettering is set in {font}, which isn't installed here and isn't one ZigZag can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
-msgstr "이 디자인의 레터링은 {font} 서체로 되어 있지만, 여기에 설치되어 있지 않고 ZigZag에서 다운로드할 수도 없습니다. 대체 서체로 표시되며 수놓기도 대체 서체로 됩니다. 만든 그대로 보려면 {font}을(를) 설치하고 디자인을 다시 여십시오."
+msgid "This design's lettering is set in {font}, which isn't installed here and isn't one Threadquarters can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
+msgstr "이 디자인의 레터링은 {font} 서체로 되어 있지만, 여기에 설치되어 있지 않고 Threadquarters에서 다운로드할 수도 없습니다. 대체 서체로 표시되며 수놓기도 대체 서체로 됩니다. 만든 그대로 보려면 {font}을(를) 설치하고 디자인을 다시 여십시오."
 
 #: src/studio/fonts.rs
 msgid "Couldn't redraw the lettering: {error}"
@@ -3989,8 +3989,8 @@ msgid "Couldn't download {font}"
 msgstr "{font} 다운로드 불가"
 
 #: src/studio/fonts.rs
-msgid "This lettering is set in {font}, which ZigZag couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
-msgstr "이 레터링은 {font} 서체로 되어 있지만 ZigZag에서 다운로드할 수 없었습니다({why}). {font} 서체가 준비될 때까지 대체 서체로 표시되며 수놓기도 대체 서체로 됩니다."
+msgid "This lettering is set in {font}, which Threadquarters couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
+msgstr "이 레터링은 {font} 서체로 되어 있지만 Threadquarters에서 다운로드할 수 없었습니다({why}). {font} 서체가 준비될 때까지 대체 서체로 표시되며 수놓기도 대체 서체로 됩니다."
 
 #: src/studio/fonts.rs src/studio/sew.rs src/studio/update.rs
 msgid "Try Again"
@@ -4602,8 +4602,8 @@ msgid "Sign in to keep designs in the cloud."
 msgstr "디자인을 클라우드에 보관하려면 로그인하십시오."
 
 #: src/studio/library.rs
-msgid "Couldn't find ZigZag's folder to save it in."
-msgstr "저장할 ZigZag 폴더를 찾을 수 없습니다."
+msgid "Couldn't find Threadquarters's folder to save it in."
+msgstr "저장할 Threadquarters 폴더를 찾을 수 없습니다."
 
 #: src/studio/library.rs
 msgid "Saved here. Sign in to update it in the cloud too."
@@ -4738,8 +4738,8 @@ msgid "{file} is no longer in front: save it again there to choose."
 msgstr "{file}이(가) 더 이상 앞에 있지 않습니다. 선택하려면 거기서 다시 저장하세요."
 
 #: src/studio/link.rs
-msgid "That ZigZag link can't be opened: {why}."
-msgstr "ZigZag 링크를 열 수 없습니다: {why}."
+msgid "That Threadquarters link can't be opened: {why}."
+msgstr "Threadquarters 링크를 열 수 없습니다: {why}."
 
 #: src/studio/link.rs
 msgid "it's too long"
@@ -4754,8 +4754,8 @@ msgid "it isn't a zigzag:// link"
 msgstr "zigzag:// 링크가 아닙니다"
 
 #: src/studio/link.rs
-msgid "ZigZag only knows zigzag://open"
-msgstr "ZigZag는 zigzag://open만 지원합니다"
+msgid "Threadquarters only knows zigzag://open"
+msgstr "Threadquarters는 zigzag://open만 지원합니다"
 
 #: src/studio/link.rs
 msgid "it isn't encoded properly"
@@ -4786,8 +4786,8 @@ msgid "the file's address has no host"
 msgstr "파일 주소에 호스트가 없습니다"
 
 #: src/studio/link.rs
-msgid "the file isn't an SVG or a stitch file ZigZag reads"
-msgstr "SVG나 ZigZag가 읽을 수 있는 스티치 파일이 아닙니다"
+msgid "the file isn't an SVG or a stitch file Threadquarters reads"
+msgstr "SVG나 Threadquarters가 읽을 수 있는 스티치 파일이 아닙니다"
 
 #: src/studio/link.rs
 msgid "too many files with that name"
@@ -4798,8 +4798,8 @@ msgid "Couldn't open the shared design: {why}."
 msgstr "공유된 디자인을 열 수 없습니다: {why}."
 
 #: src/studio/link.rs
-msgid "Couldn't open the shared design: it isn't a {format} file ZigZag can read."
-msgstr "공유된 디자인을 열 수 없습니다: ZigZag가 읽을 수 있는 {format} 파일이 아닙니다."
+msgid "Couldn't open the shared design: it isn't a {format} file Threadquarters can read."
+msgstr "공유된 디자인을 열 수 없습니다: Threadquarters가 읽을 수 있는 {format} 파일이 아닙니다."
 
 #: src/studio/link.rs
 msgid "Couldn't save the shared design in {folder}: {error}"
@@ -4904,12 +4904,12 @@ msgid "Machine"
 msgstr "자수기"
 
 #: src/studio/machines.rs
-msgid "{source} Sewn from ZigZag."
-msgstr "{source} ZigZag에서 수놓음."
+msgid "{source} Sewn from Threadquarters."
+msgstr "{source} Threadquarters에서 수놓음."
 
 #: src/studio/machines.rs
-msgid "{source} Not yet sewn from ZigZag."
-msgstr "{source} 아직 ZigZag에서 수놓지 않음."
+msgid "{source} Not yet sewn from Threadquarters."
+msgstr "{source} 아직 Threadquarters에서 수놓지 않음."
 
 #: src/studio/machines.rs
 msgid "One of your machines."
@@ -5090,8 +5090,8 @@ msgid "Services"
 msgstr "서비스"
 
 #: src/studio/native_menu.rs
-msgid "Hide ZigZag"
-msgstr "ZigZag 가리기"
+msgid "Hide Threadquarters"
+msgstr "Threadquarters 가리기"
 
 #: src/studio/native_menu.rs
 msgid "Hide Others"
@@ -5710,12 +5710,12 @@ msgid "Default: {name}"
 msgstr "기본값: {name}"
 
 #: src/studio/settings.rs
-msgid "ZigZag opens on this machine"
-msgstr "ZigZag가 이 자수기로 열립니다"
+msgid "Threadquarters opens on this machine"
+msgstr "Threadquarters가 이 자수기로 열립니다"
 
 #: src/studio/settings.rs
-msgid "Make it the default: ZigZag opens on it"
-msgstr "기본값으로 설정: ZigZag가 이 자수기로 열립니다"
+msgid "Make it the default: Threadquarters opens on it"
+msgstr "기본값으로 설정: Threadquarters가 이 자수기로 열립니다"
 
 #: src/studio/settings.rs
 msgid "Set as Default"
@@ -5778,8 +5778,8 @@ msgid "Add Machine…"
 msgstr "자수기 추가…"
 
 #: src/studio/settings.rs
-msgid "Add a machine: one ZigZag knows, or one of your own"
-msgstr "자수기 추가: ZigZag가 아는 자수기 또는 직접 정의"
+msgid "Add a machine: one Threadquarters knows, or one of your own"
+msgstr "자수기 추가: Threadquarters가 아는 자수기 또는 직접 정의"
 
 #: src/studio/settings.rs
 msgid "Custom Machine…"
@@ -5790,8 +5790,8 @@ msgid "One of your own, starting with this document's hoop"
 msgstr "직접 정의, 이 문서의 자수틀로 시작"
 
 #: src/studio/settings.rs
-msgid "Add your machine with +: one ZigZag knows, or one of your own."
-msgstr "+로 자수기를 추가하십시오: ZigZag가 아는 자수기 또는 직접 정의."
+msgid "Add your machine with +: one Threadquarters knows, or one of your own."
+msgstr "+로 자수기를 추가하십시오: Threadquarters가 아는 자수기 또는 직접 정의."
 
 #: src/studio/settings.rs
 msgid "Custom machine"
@@ -5822,8 +5822,8 @@ msgid "Connection"
 msgstr "연결"
 
 #: src/studio/settings.rs
-msgid "How a design gets to this machine. One ZigZag connects to has Send in the toolbar and the File menu; the rest take an exported file."
-msgstr "디자인을 이 자수기에 전달하는 방법. ZigZag가 연결할 수 있는 자수기는 도구 막대와 파일 메뉴에 보내기가 있고, 나머지는 내보낸 파일을 사용합니다."
+msgid "How a design gets to this machine. One Threadquarters connects to has Send in the toolbar and the File menu; the rest take an exported file."
+msgstr "디자인을 이 자수기에 전달하는 방법. Threadquarters가 연결할 수 있는 자수기는 도구 막대와 파일 메뉴에 보내기가 있고, 나머지는 내보낸 파일을 사용합니다."
 
 #: src/studio/settings.rs
 msgid "Hoops"
@@ -5914,8 +5914,8 @@ msgid "The language of the menus and panels"
 msgstr "메뉴와 패널의 언어"
 
 #: src/studio/settings.rs
-msgid "Translations are new: some panels are still in English. Agents, and the files ZigZag makes, use English."
-msgstr "번역은 새로 추가되어 일부 패널은 아직 영어입니다. 에이전트와 ZigZag가 만드는 파일은 영어를 사용합니다."
+msgid "Translations are new: some panels are still in English. Agents, and the files Threadquarters makes, use English."
+msgstr "번역은 새로 추가되어 일부 패널은 아직 영어입니다. 에이전트와 Threadquarters가 만드는 파일은 영어를 사용합니다."
 
 #: src/studio/settings.rs
 msgid "Measurements"
@@ -5998,32 +5998,32 @@ msgid "Automatic ({renderer})"
 msgstr "자동({renderer})"
 
 #: src/studio/settings.rs
-msgid "This build of ZigZag has OpenGL only."
-msgstr "이 ZigZag 빌드에는 OpenGL만 있습니다."
+msgid "This build of Threadquarters has OpenGL only."
+msgstr "이 Threadquarters 빌드에는 OpenGL만 있습니다."
 
 #: src/studio/settings.rs
-msgid "What draws ZigZag's window"
-msgstr "ZigZag 윈도우를 그리는 방식"
+msgid "What draws Threadquarters's window"
+msgstr "Threadquarters 윈도우를 그리는 방식"
 
 #: src/studio/settings.rs
-msgid "Drawn with {running} now; with {wanted} from the next time ZigZag opens."
-msgstr "지금은 {running}(으)로 그리며, 다음에 ZigZag를 열 때부터 {wanted}(으)로 그립니다."
+msgid "Drawn with {running} now; with {wanted} from the next time Threadquarters opens."
+msgstr "지금은 {running}(으)로 그리며, 다음에 Threadquarters를 열 때부터 {wanted}(으)로 그립니다."
 
 #: src/studio/settings.rs
-msgid "Drawn with {running}. A change takes effect the next time ZigZag opens; if it can't start, ZigZag opens with the other."
-msgstr "{running}(으)로 그립니다. 변경 사항은 다음에 ZigZag를 열 때 적용되며, 시작할 수 없으면 다른 쪽으로 엽니다."
+msgid "Drawn with {running}. A change takes effect the next time Threadquarters opens; if it can't start, Threadquarters opens with the other."
+msgstr "{running}(으)로 그립니다. 변경 사항은 다음에 Threadquarters를 열 때 적용되며, 시작할 수 없으면 다른 쪽으로 엽니다."
 
 #: src/studio/settings.rs
 msgid "Updates"
 msgstr "업데이트"
 
 #: src/studio/settings.rs
-msgid "Look for updates when ZigZag opens"
-msgstr "ZigZag를 열 때 업데이트 확인"
+msgid "Look for updates when Threadquarters opens"
+msgstr "Threadquarters를 열 때 업데이트 확인"
 
 #: src/studio/settings.rs
-msgid "Asks GitHub for ZigZag's latest release, when it opens and once a day. Nothing about you or your designs is sent."
-msgstr "ZigZag를 열 때와 하루에 한 번 GitHub에 최신 릴리스를 확인합니다. 사용자나 디자인에 관한 정보는 전송되지 않습니다."
+msgid "Asks GitHub for Threadquarters's latest release, when it opens and once a day. Nothing about you or your designs is sent."
+msgstr "Threadquarters를 열 때와 하루에 한 번 GitHub에 최신 릴리스를 확인합니다. 사용자나 디자인에 관한 정보는 전송되지 않습니다."
 
 #: src/studio/settings.rs
 msgid "Download updates so they're ready"
@@ -6094,8 +6094,8 @@ msgid "Forget every kept chat"
 msgstr "보관된 채팅 모두 지우기"
 
 #: src/studio/settings.rs
-msgid "Each design's chats with the agent, kept in ZigZag's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
-msgstr "각 디자인의 에이전트 채팅은 파일이 아니라 ZigZag 설정 폴더에 보관됩니다. 디자인의 마지막 채팅은 하루 동안 디자인과 함께 다시 열리며, 이전 채팅은 에이전트 패널의 시계 아래에 있습니다."
+msgid "Each design's chats with the agent, kept in Threadquarters's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
+msgstr "각 디자인의 에이전트 채팅은 파일이 아니라 Threadquarters 설정 폴더에 보관됩니다. 디자인의 마지막 채팅은 하루 동안 디자인과 함께 다시 열리며, 이전 채팅은 에이전트 패널의 시계 아래에 있습니다."
 
 #: src/studio/settings.rs
 msgid "Agent Server"
@@ -6126,8 +6126,8 @@ msgid "Listening on port {port}"
 msgstr "포트 {port}에서 수신 대기 중"
 
 #: src/studio/settings.rs
-msgid "A change to the server takes effect the next time ZigZag opens."
-msgstr "서버 변경 사항은 다음에 ZigZag를 열 때 적용됩니다."
+msgid "A change to the server takes effect the next time Threadquarters opens."
+msgstr "서버 변경 사항은 다음에 Threadquarters를 열 때 적용됩니다."
 
 #: src/studio/settings.rs
 msgid "Log"
@@ -6142,8 +6142,8 @@ msgid "Keep a log of what agents do"
 msgstr "에이전트가 하는 일을 로그로 남기기"
 
 #: src/studio/settings.rs
-msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in ZigZag's settings folder."
-msgstr "모든 도구 호출: 시간, 도구, 요청 내용, 응답 내용. 이 컴퓨터의 ZigZag 설정 폴더에 보관됩니다."
+msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in Threadquarters's settings folder."
+msgstr "모든 도구 호출: 시간, 도구, 요청 내용, 응답 내용. 이 컴퓨터의 Threadquarters 설정 폴더에 보관됩니다."
 
 #: src/studio/sew.rs
 msgctxt "step"
@@ -6263,8 +6263,8 @@ msgid "Bluetooth Permission"
 msgstr "Bluetooth 권한"
 
 #: src/studio/sew.rs
-msgid "Check ZigZag is allowed to use Bluetooth"
-msgstr "ZigZag의 Bluetooth 사용이 허용되었는지 확인하십시오"
+msgid "Check Threadquarters is allowed to use Bluetooth"
+msgstr "Threadquarters의 Bluetooth 사용이 허용되었는지 확인하십시오"
 
 #: src/studio/sew.rs
 msgid "It won't show up in the Mac's Bluetooth settings: it pairs from here."
@@ -6712,8 +6712,8 @@ msgid "You've been signed out. Sign in again in Settings › Account to change y
 msgstr "로그아웃되었습니다. 공유를 변경하려면 설정 › 계정에서 다시 로그인하십시오."
 
 #: src/studio/share.rs
-msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in ZigZag's settings folder to share as someone new."
-msgstr "zigzag.diy에서 이 컴퓨터의 공유를 더 이상 알지 못해 변경할 수 없습니다. 새 사용자로 공유하려면 ZigZag 설정 폴더의 shares.json을 삭제하십시오."
+msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in Threadquarters's settings folder to share as someone new."
+msgstr "zigzag.diy에서 이 컴퓨터의 공유를 더 이상 알지 못해 변경할 수 없습니다. 새 사용자로 공유하려면 Threadquarters 설정 폴더의 shares.json을 삭제하십시오."
 
 #: src/studio/share.rs
 msgid "zigzag.diy didn't make a file for it."
@@ -6918,8 +6918,8 @@ msgid "What others can download"
 msgstr "다른 사람이 다운로드할 수 있는 것"
 
 #: src/studio/share.rs
-msgid "Recommended. Others can open it in ZigZag and change it, as well as sew it."
-msgstr "권장. 다른 사람이 ZigZag에서 열어 변경하고 수놓을 수도 있습니다."
+msgid "Recommended. Others can open it in Threadquarters and change it, as well as sew it."
+msgstr "권장. 다른 사람이 Threadquarters에서 열어 변경하고 수놓을 수도 있습니다."
 
 #: src/studio/share.rs
 msgid "Others can sew it, not change it."
@@ -7186,8 +7186,8 @@ msgid "Trim the fabric"
 msgstr "원단 자르기"
 
 #: src/studio/support.rs
-msgid "Your message is on its way to ZigZag's support."
-msgstr "메시지를 ZigZag 지원팀에 보내는 중입니다."
+msgid "Your message is on its way to Threadquarters's support."
+msgstr "메시지를 Threadquarters 지원팀에 보내는 중입니다."
 
 #: src/studio/support.rs
 msgid "Thanks for writing"
@@ -7206,8 +7206,8 @@ msgid "Contact Support"
 msgstr "지원 문의"
 
 #: src/studio/support.rs
-msgid "A message to the people who make ZigZag. Which version you have, and on what, goes with it."
-msgstr "ZigZag를 만드는 사람들에게 보내는 메시지입니다. 사용 중인 버전과 환경이 함께 전송됩니다."
+msgid "A message to the people who make Threadquarters. Which version you have, and on what, goes with it."
+msgstr "Threadquarters를 만드는 사람들에게 보내는 메시지입니다. 사용 중인 버전과 환경이 함께 전송됩니다."
 
 #: src/studio/support.rs
 msgctxt "message"
@@ -7383,8 +7383,8 @@ msgid "Save All"
 msgstr "모두 저장"
 
 #: src/studio/tabs.rs
-msgid "If you don't, nothing is lost: they come back as they are the next time you open ZigZag. Their files stay as they were until you save."
-msgstr "저장하지 않아도 잃어버리는 것은 없습니다. 다음에 ZigZag를 열 때 그대로 돌아옵니다. 파일은 저장할 때까지 원래대로 유지됩니다."
+msgid "If you don't, nothing is lost: they come back as they are the next time you open Threadquarters. Their files stay as they were until you save."
+msgstr "저장하지 않아도 잃어버리는 것은 없습니다. 다음에 Threadquarters를 열 때 그대로 돌아옵니다. 파일은 저장할 때까지 원래대로 유지됩니다."
 
 #: src/studio/tabs.rs
 msgid "Don't Save"
@@ -7748,8 +7748,8 @@ msgid "GitHub's answer about the latest release couldn't be read."
 msgstr "최신 릴리스에 대한 GitHub의 응답을 읽을 수 없습니다."
 
 #: src/studio/update.rs
-msgid "The latest release on GitHub isn't one ZigZag can update to."
-msgstr "GitHub의 최신 릴리스는 ZigZag에서 업데이트할 수 있는 것이 아닙니다."
+msgid "The latest release on GitHub isn't one Threadquarters can update to."
+msgstr "GitHub의 최신 릴리스는 Threadquarters에서 업데이트할 수 있는 것이 아닙니다."
 
 #: src/studio/update.rs
 msgid "The update didn't pass its own check on this Mac, so it wasn't installed ({error}). Nothing was changed."
@@ -7764,12 +7764,12 @@ msgid "The update's signature isn't valid, so it wasn't installed ({error})."
 msgstr "업데이트의 서명이 유효하지 않아 설치하지 않았습니다({error})."
 
 #: src/studio/update.rs
-msgid "The update isn't signed by ZigZag's developer, so it wasn't installed."
-msgstr "업데이트가 ZigZag 개발자의 서명을 받지 않아 설치하지 않았습니다."
+msgid "The update isn't signed by Threadquarters's developer, so it wasn't installed."
+msgstr "업데이트가 Threadquarters 개발자의 서명을 받지 않아 설치하지 않았습니다."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't tell where it's installed."
-msgstr "ZigZag가 설치된 위치를 알 수 없습니다."
+msgid "Threadquarters couldn't tell where it's installed."
+msgstr "Threadquarters가 설치된 위치를 알 수 없습니다."
 
 #: src/studio/update.rs
 msgid "The version before this one isn't kept on this Mac any more."
@@ -7780,36 +7780,36 @@ msgid "The version kept on this Mac couldn't be checked, so it wasn't put back."
 msgstr "이 Mac에 보관된 버전을 확인할 수 없어 되돌리지 않았습니다."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't move itself aside ({error}), so it can't replace itself."
-msgstr "ZigZag가 자신을 옆으로 옮길 수 없어({error}) 스스로를 교체할 수 없습니다."
+msgid "Threadquarters couldn't move itself aside ({error}), so it can't replace itself."
+msgstr "Threadquarters가 자신을 옆으로 옮길 수 없어({error}) 스스로를 교체할 수 없습니다."
 
 #: src/studio/update.rs
 msgid "Couldn't put the earlier version in place ({error}). Nothing was changed."
 msgstr "이전 버전을 제자리에 놓을 수 없습니다({error}). 아무것도 변경되지 않았습니다."
 
 #: src/studio/update.rs
-msgid "Couldn't put the earlier version in place ({error}), and this ZigZag is now at {old}. Move it back to {app}."
-msgstr "이전 버전을 제자리에 놓을 수 없었고({error}), 이 ZigZag는 현재 {old}에 있습니다. {app}(으)로 다시 옮기십시오."
+msgid "Couldn't put the earlier version in place ({error}), and this Threadquarters is now at {old}. Move it back to {app}."
+msgstr "이전 버전을 제자리에 놓을 수 없었고({error}), 이 Threadquarters는 현재 {old}에 있습니다. {app}(으)로 다시 옮기십시오."
 
 #: src/studio/update.rs
-msgid "This release doesn't have a download ZigZag can install by itself."
-msgstr "이 릴리스에는 ZigZag가 직접 설치할 수 있는 다운로드가 없습니다."
+msgid "This release doesn't have a download Threadquarters can install by itself."
+msgstr "이 릴리스에는 Threadquarters가 직접 설치할 수 있는 다운로드가 없습니다."
 
 #: src/studio/update.rs
-msgid "ZigZag is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
-msgstr "ZigZag가 응용 프로그램 폴더가 아니라 다운로드한 위치에서 실행 중이라 스스로를 교체할 수 없습니다. 먼저 응용 프로그램으로 옮기거나 대신 GitHub에서 다운로드하십시오."
+msgid "Threadquarters is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
+msgstr "Threadquarters가 응용 프로그램 폴더가 아니라 다운로드한 위치에서 실행 중이라 스스로를 교체할 수 없습니다. 먼저 응용 프로그램으로 옮기거나 대신 GitHub에서 다운로드하십시오."
 
 #: src/studio/update.rs
-msgid "This copy of ZigZag wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
-msgstr "이 ZigZag 사본은 개발자가 서명하지 않았으므로(소스에서 빌드됨) 업데이트가 진짜인지 확인할 수 없습니다."
+msgid "This copy of Threadquarters wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
+msgstr "이 Threadquarters 사본은 개발자가 서명하지 않았으므로(소스에서 빌드됨) 업데이트가 진짜인지 확인할 수 없습니다."
 
 #: src/studio/update.rs
-msgid "Files from an earlier update are still at {folder}. Keep them until ZigZag has been recovered."
-msgstr "이전 업데이트의 파일이 아직 {folder}에 있습니다. ZigZag가 복구될 때까지 보관하십시오."
+msgid "Files from an earlier update are still at {folder}. Keep them until Threadquarters has been recovered."
+msgstr "이전 업데이트의 파일이 아직 {folder}에 있습니다. Threadquarters가 복구될 때까지 보관하십시오."
 
 #: src/studio/update.rs
-msgid "ZigZag can't write to {folder} ({error}), so it can't replace itself."
-msgstr "ZigZag가 {folder}에 쓸 수 없어({error}) 스스로를 교체할 수 없습니다."
+msgid "Threadquarters can't write to {folder} ({error}), so it can't replace itself."
+msgstr "Threadquarters가 {folder}에 쓸 수 없어({error}) 스스로를 교체할 수 없습니다."
 
 #: src/studio/update.rs
 msgid "Couldn't start the download ({error})."
@@ -7840,8 +7840,8 @@ msgid "Couldn't open the download ({error})."
 msgstr "다운로드를 열 수 없습니다({error})."
 
 #: src/studio/update.rs
-msgid "The download isn't ZigZag {version}, so it wasn't installed."
-msgstr "다운로드가 ZigZag {version}이 아니어서 설치하지 않았습니다."
+msgid "The download isn't Threadquarters {version}, so it wasn't installed."
+msgstr "다운로드가 Threadquarters {version}이 아니어서 설치하지 않았습니다."
 
 #: src/studio/update.rs
 msgid "Couldn't copy the update into place ({error})."
@@ -7856,16 +7856,16 @@ msgid "Couldn't put the update in place ({error}). Nothing was changed."
 msgstr "업데이트를 제자리에 놓을 수 없습니다({error}). 아무것도 변경되지 않았습니다."
 
 #: src/studio/update.rs
-msgid "Couldn't put the update in place ({error}), and the old ZigZag is now at {old}. Move it back to {app}."
-msgstr "업데이트를 제자리에 놓을 수 없었고({error}), 이전 ZigZag는 현재 {old}에 있습니다. {app}(으)로 다시 옮기십시오."
+msgid "Couldn't put the update in place ({error}), and the old Threadquarters is now at {old}. Move it back to {app}."
+msgstr "업데이트를 제자리에 놓을 수 없었고({error}), 이전 Threadquarters는 현재 {old}에 있습니다. {app}(으)로 다시 옮기십시오."
 
 #: src/studio/update.rs
-msgid "The update is installed, but ZigZag couldn't reopen itself ({error}). Quit and open it again."
-msgstr "업데이트는 설치되었지만 ZigZag를 다시 열 수 없습니다({error}). 종료한 다음 다시 여십시오."
+msgid "The update is installed, but Threadquarters couldn't reopen itself ({error}). Quit and open it again."
+msgstr "업데이트는 설치되었지만 Threadquarters를 다시 열 수 없습니다({error}). 종료한 다음 다시 여십시오."
 
 #: src/studio/update.rs
-msgid "ZigZag isn't running as an app here, so it can't replace itself."
-msgstr "여기서는 ZigZag가 앱으로 실행되고 있지 않아 스스로를 교체할 수 없습니다."
+msgid "Threadquarters isn't running as an app here, so it can't replace itself."
+msgstr "여기서는 Threadquarters가 앱으로 실행되고 있지 않아 스스로를 교체할 수 없습니다."
 
 #: src/studio/update.rs
 msgid "{got} of {total} MB"
@@ -7876,8 +7876,8 @@ msgid "Update to {version}"
 msgstr "{version}(으)로 업데이트"
 
 #: src/studio/update.rs
-msgid "Downloads it and checks it's ZigZag's. Nothing changes until you relaunch."
-msgstr "다운로드하고 ZigZag의 것인지 확인합니다. 다시 열기 전에는 아무것도 바뀌지 않습니다."
+msgid "Downloads it and checks it's Threadquarters's. Nothing changes until you relaunch."
+msgstr "다운로드하고 Threadquarters의 것인지 확인합니다. 다시 열기 전에는 아무것도 바뀌지 않습니다."
 
 #: src/studio/update.rs
 msgid "Opens the release on GitHub in your browser"
@@ -7888,32 +7888,32 @@ msgid "Downloading {percent}%"
 msgstr "다운로드 중 {percent}%"
 
 #: src/studio/update.rs
-msgid "Downloading the update. ZigZag stays as it is until you relaunch."
-msgstr "업데이트를 다운로드하는 중입니다. 다시 열기 전까지 ZigZag는 그대로입니다."
+msgid "Downloading the update. Threadquarters stays as it is until you relaunch."
+msgstr "업데이트를 다운로드하는 중입니다. 다시 열기 전까지 Threadquarters는 그대로입니다."
 
 #: src/studio/update.rs
 msgid "Checking…"
 msgstr "확인 중…"
 
 #: src/studio/update.rs
-msgid "Checking the update is ZigZag's and runs on this Mac"
-msgstr "업데이트가 ZigZag의 것이고 이 Mac에서 실행되는지 확인하는 중"
+msgid "Checking the update is Threadquarters's and runs on this Mac"
+msgstr "업데이트가 Threadquarters의 것이고 이 Mac에서 실행되는지 확인하는 중"
 
 #: src/studio/update.rs
 msgid "Relaunch to Update"
 msgstr "다시 열어 업데이트"
 
 #: src/studio/update.rs
-msgid "Puts the update in place and reopens ZigZag. Your open documents come back."
-msgstr "업데이트를 적용하고 ZigZag를 다시 엽니다. 열려 있던 문서는 다시 돌아옵니다."
+msgid "Puts the update in place and reopens Threadquarters. Your open documents come back."
+msgstr "업데이트를 적용하고 Threadquarters를 다시 엽니다. 열려 있던 문서는 다시 돌아옵니다."
 
 #: src/studio/update.rs
 msgid "Quit to Finish Updating"
 msgstr "종료하여 업데이트 완료"
 
 #: src/studio/update.rs
-msgid "The update is in place: quit ZigZag and open it again"
-msgstr "업데이트가 적용되었습니다. ZigZag를 종료하고 다시 여세요"
+msgid "The update is in place: quit Threadquarters and open it again"
+msgstr "업데이트가 적용되었습니다. Threadquarters를 종료하고 다시 여세요"
 
 #: src/studio/update.rs
 msgid "Update Failed"
@@ -7928,8 +7928,8 @@ msgid "Update menu"
 msgstr "업데이트 메뉴"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} (you have {current}): what's new, and more"
-msgstr "ZigZag {version}(현재 {current}): 새로운 기능 등"
+msgid "Threadquarters {version} (you have {current}): what's new, and more"
+msgstr "Threadquarters {version}(현재 {current}): 새로운 기능 등"
 
 #: src/studio/update.rs
 msgid "What's New in {version}…"
@@ -7964,8 +7964,8 @@ msgid "See what's new in this version"
 msgstr "이 버전의 새로운 기능 보기"
 
 #: src/studio/update.rs
-msgid "What's new in ZigZag {version}"
-msgstr "ZigZag {version}의 새로운 기능"
+msgid "What's new in Threadquarters {version}"
+msgstr "Threadquarters {version}의 새로운 기능"
 
 #: src/studio/update.rs
 msgid "This version's changes are in the release notes."
@@ -7976,8 +7976,8 @@ msgid "All Release Notes"
 msgstr "모든 릴리스 노트"
 
 #: src/studio/update.rs
-msgid "Opens ZigZag's releases on GitHub in your browser"
-msgstr "GitHub의 ZigZag 릴리스를 브라우저에서 엽니다"
+msgid "Opens Threadquarters's releases on GitHub in your browser"
+msgstr "GitHub의 Threadquarters 릴리스를 브라우저에서 엽니다"
 
 #: src/studio/update.rs
 msgid "Puts the version you had before back in place of this one and opens it. Your open documents come back."
@@ -7988,36 +7988,36 @@ msgid "Looking for updates…"
 msgstr "업데이트 확인 중…"
 
 #: src/studio/update.rs
-msgid "Asking GitHub for ZigZag's latest release."
-msgstr "GitHub에 ZigZag 최신 릴리스를 확인하는 중입니다."
+msgid "Asking GitHub for Threadquarters's latest release."
+msgstr "GitHub에 Threadquarters 최신 릴리스를 확인하는 중입니다."
 
 #: src/studio/update.rs
-msgid "ZigZag is up to date"
-msgstr "ZigZag가 최신 상태입니다"
+msgid "Threadquarters is up to date"
+msgstr "Threadquarters가 최신 상태입니다"
 
 #: src/studio/update.rs
 msgid "{version} is the newest version."
 msgstr "{version}: 최신 버전입니다."
 
 #: src/studio/update.rs
-msgid "Going back to ZigZag {version}…"
-msgstr "ZigZag {version}(으)로 돌아가는 중…"
+msgid "Going back to Threadquarters {version}…"
+msgstr "Threadquarters {version}(으)로 돌아가는 중…"
 
 #: src/studio/update.rs
-msgid "Checking it and putting it in place. ZigZag will reopen."
-msgstr "확인하고 제자리에 놓는 중입니다. ZigZag가 다시 열립니다."
+msgid "Checking it and putting it in place. Threadquarters will reopen."
+msgstr "확인하고 제자리에 놓는 중입니다. Threadquarters가 다시 열립니다."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} didn't open"
-msgstr "ZigZag {version}이(가) 열리지 않음"
+msgid "Threadquarters {version} didn't open"
+msgstr "Threadquarters {version}이(가) 열리지 않음"
 
 #: src/studio/update.rs
-msgid "So ZigZag {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; ZigZag › Check for Updates still has it."
-msgstr "그래서 ZigZag {version}(으)로 되돌렸으며, 사용자의 데이터는 변경되지 않았습니다. 이 업데이트는 자동으로 다시 제안되지 않으며, ZigZag › 업데이트 확인에서 계속 받을 수 있습니다."
+msgid "So Threadquarters {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; Threadquarters › Check for Updates still has it."
+msgstr "그래서 Threadquarters {version}(으)로 되돌렸으며, 사용자의 데이터는 변경되지 않았습니다. 이 업데이트는 자동으로 다시 제안되지 않으며, Threadquarters › 업데이트 확인에서 계속 받을 수 있습니다."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is available"
-msgstr "ZigZag {version} 사용 가능"
+msgid "Threadquarters {version} is available"
+msgstr "Threadquarters {version} 사용 가능"
 
 #: src/studio/update.rs
 msgid "You have {version}."
@@ -8028,8 +8028,8 @@ msgid "Install and Relaunch"
 msgstr "설치 후 다시 열기"
 
 #: src/studio/update.rs
-msgid "Downloads it, checks it's signed by ZigZag's developer, puts it in place of this one and opens it. Your open documents come back."
-msgstr "다운로드하고, ZigZag 개발자의 서명을 확인하고, 현재 버전을 교체한 다음 엽니다. 열려 있던 문서는 다시 열립니다."
+msgid "Downloads it, checks it's signed by Threadquarters's developer, puts it in place of this one and opens it. Your open documents come back."
+msgstr "다운로드하고, Threadquarters 개발자의 서명을 확인하고, 현재 버전을 교체한 다음 엽니다. 열려 있던 문서는 다시 열립니다."
 
 #: src/studio/update.rs
 msgid "Download"
@@ -8040,36 +8040,36 @@ msgid "Later"
 msgstr "나중에"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is ready"
-msgstr "ZigZag {version} 준비 완료"
+msgid "Threadquarters {version} is ready"
+msgstr "Threadquarters {version} 준비 완료"
 
 #: src/studio/update.rs
 msgid "You have {version}. The update is downloaded and checked."
 msgstr "현재 버전: {version}. 업데이트를 다운로드하고 확인했습니다."
 
 #: src/studio/update.rs
-msgid "Downloading ZigZag {version}…"
-msgstr "ZigZag {version} 다운로드 중…"
+msgid "Downloading Threadquarters {version}…"
+msgstr "Threadquarters {version} 다운로드 중…"
 
 #: src/studio/update.rs
-msgid "Installing ZigZag {version}…"
-msgstr "ZigZag {version} 설치 중…"
+msgid "Installing Threadquarters {version}…"
+msgstr "Threadquarters {version} 설치 중…"
 
 #: src/studio/update.rs
-msgid "Reopening ZigZag…"
-msgstr "ZigZag 다시 여는 중…"
+msgid "Reopening Threadquarters…"
+msgstr "Threadquarters 다시 여는 중…"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is in place"
-msgstr "ZigZag {version}이(가) 적용되었습니다"
+msgid "Threadquarters {version} is in place"
+msgstr "Threadquarters {version}이(가) 적용되었습니다"
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
-msgstr "ZigZag가 스스로 다시 열리지 못했습니다. 종료한 뒤 다시 열면 완료됩니다. 열려 있던 문서는 다시 돌아옵니다."
+msgid "Threadquarters couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
+msgstr "Threadquarters가 스스로 다시 열리지 못했습니다. 종료한 뒤 다시 열면 완료됩니다. 열려 있던 문서는 다시 돌아옵니다."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} wasn't installed"
-msgstr "ZigZag {version} 설치 안 됨"
+msgid "Threadquarters {version} wasn't installed"
+msgstr "Threadquarters {version} 설치 안 됨"
 
 #: src/studio/update.rs
 msgid "Couldn't look for updates"
@@ -8260,8 +8260,8 @@ msgid "There's nothing to sew yet."
 msgstr "아직 수놓을 것이 없습니다."
 
 #: src/studio/wlan.rs
-msgid "This document's machine isn't one ZigZag sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
-msgstr "이 문서의 자수기는 ZigZag가 Wi-Fi나 USB로 보낼 수 있는 자수기가 아닙니다(문서 패널에서 선택하거나 설정 › 자수기에서 읽는 파일 형식을 설정하십시오)."
+msgid "This document's machine isn't one Threadquarters sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
+msgstr "이 문서의 자수기는 Threadquarters가 Wi-Fi나 USB로 보낼 수 있는 자수기가 아닙니다(문서 패널에서 선택하거나 설정 › 자수기에서 읽는 파일 형식을 설정하십시오)."
 
 #: src/studio/wlan.rs
 msgid "Pick where to send it first."
@@ -8529,16 +8529,16 @@ msgid "Local Network"
 msgstr "로컬 네트워크"
 
 #: src/studio/wlan.rs
-msgid "Turn ZigZag on. Then come back here and Refresh."
-msgstr "ZigZag를 켜십시오. 그런 다음 여기로 돌아와 새로 고침을 누르십시오."
+msgid "Turn Threadquarters on. Then come back here and Refresh."
+msgstr "Threadquarters를 켜십시오. 그런 다음 여기로 돌아와 새로 고침을 누르십시오."
 
 #: src/studio/wlan.rs
 msgid "Privacy & Security  ›  Local Network"
 msgstr "개인정보 보호 및 보안  ›  로컬 네트워크"
 
 #: src/studio/wlan.rs
-msgid "Local Network: ZigZag's switch turned on"
-msgstr "로컬 네트워크: ZigZag 스위치 켜짐"
+msgid "Local Network: Threadquarters's switch turned on"
+msgstr "로컬 네트워크: Threadquarters 스위치 켜짐"
 
 #: src/studio/wlan.rs
 msgid "Sent"

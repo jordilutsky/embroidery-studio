@@ -986,9 +986,9 @@ const IDEAS_ROOM: f32 = 300.0;
 const SHOWN_TURNS: usize = 3;
 
 /// Extra instructions for the agent, on top of the MCP server's own.
-const BRIEF: &str = "You are the design agent inside ZigZag, a machine-embroidery editor. \
+const BRIEF: &str = "You are the design agent inside Threadquarters, a machine-embroidery editor. \
 The person is watching the canvas while you work. Make the design they ask for on the open document \
-using the ZigZag MCP tools (get_design first; add_svg for artwork you write as SVG, add_text for lettering, \
+using the Threadquarters MCP tools (get_design first; add_svg for artwork you write as SVG, add_text for lettering, \
 transform_objects to size and place, set_object for stitch types and thread colors). Keep everything inside the hoop. \
 Draw with as much detail as the subject needs and the size allows: thread sets minimums, not a style. \
 A filled detail needs to be at least about 1.5 mm across and a satin column 1 to 7 mm wide; finer lines \
@@ -1621,7 +1621,7 @@ impl AgentState {
         self.lookup = None;
     }
 
-    /// Once, when ZigZag first knows which agents are here: the panel opens
+    /// Once, when Threadquarters first knows which agents are here: the panel opens
     /// on the agent last used (saved in agent.json), or, when that one isn't
     /// installed, the first that is (and remembers it). Setup shows only
     /// when none is. (Only then: an agent picked later shows its own setup.)
@@ -1697,10 +1697,10 @@ impl AgentState {
                 for p in &self.sending_images {
                     cmd.arg(format!("--image={}", p.display()));
                 }
-                // Only ZigZag's tools, as Claude Code is given: none of the
+                // Only Threadquarters's tools, as Claude Code is given: none of the
                 // person's own plugins, apps or tool servers (a browser, a
                 // JS runner…), which go off looking for things on the web
-                // and fail in ways that read as ZigZag's. (A setting this
+                // and fail in ways that read as Threadquarters's. (A setting this
                 // Codex doesn't know is ignored.)
                 for f in ["plugins", "apps", "browser_use", "computer_use"] {
                     cmd.arg("-c").arg(format!("features.{f}=false"));
@@ -1781,7 +1781,7 @@ impl AgentState {
         cmd
     }
 
-    /// The folder the agent runs in: one of ZigZag's own, beside its
+    /// The folder the agent runs in: one of Threadquarters's own, beside its
     /// settings. Antigravity has one inside it, for the files that set
     /// it up (Codex would read its AGENTS.md too).
     fn work_dir(&self) -> PathBuf {
@@ -2263,7 +2263,7 @@ fn claude_event(v: &Value, session: &mut Option<String>) -> Vec<(Option<String>,
 /// What to say when one of Codex's tool calls (to MCP server `server`)
 /// failed with `message`.
 fn codex_tool_error(server: &str, tool: &str, message: &str) -> String {
-    // Only ZigZag's tools are approved here: another server's failure (a
+    // Only Threadquarters's tools are approved here: another server's failure (a
     // tool of Codex's own, from the person's plugins) is said as it is,
     // its first line, under its server's name. (Its words may well mention
     // cancelling without being about approval.)
@@ -2292,7 +2292,7 @@ fn codex_tool_error(server: &str, tool: &str, message: &str) -> String {
         // Approval needed, and nobody to ask: Codex's exec refuses the call
         // ("user cancelled…" or "…requires approval, but approval policy is
         // never", by version).
-        return tr("Codex cancelled the edit: it wanted approval for ZigZag's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it.").into();
+        return tr("Codex cancelled the edit: it wanted approval for Threadquarters's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it.").into();
     }
     if message.is_empty() {
         tr!("{tool} failed.", tool = tool)
@@ -2409,10 +2409,10 @@ fn codex_event(v: &Value, session: &mut Option<String>) -> Vec<(Option<String>, 
     out
 }
 
-/// Antigravity's run settings (`--settings`, never saved): only ZigZag's
+/// Antigravity's run settings (`--settings`, never saved): only Threadquarters's
 /// tools. Its shell, file writes and the web are refused outright; reading
 /// a file is let through only for the images going with the prompt and
-/// for the descriptions it keeps of ZigZag's tools (under `home`). Anything
+/// for the descriptions it keeps of Threadquarters's tools (under `home`). Anything
 /// else it would ask about, and run like this there's nobody to ask, so
 /// it's refused too. `agentMode` "" is its default mode: `auto` (its usual
 /// for `-p`) would approve things by itself.
@@ -2444,11 +2444,11 @@ fn agy_settings(home: &str, images: &[PathBuf]) -> Value {
     })
 }
 
-/// Set up Antigravity's folder for a run: its MCP servers (just ZigZag's,
+/// Set up Antigravity's folder for a run: its MCP servers (just Threadquarters's,
 /// at `mcp_url`: the port can change from one launch to the next) in
-/// `.agents/mcp_config.json`, and ZigZag's brief as the folder's
+/// `.agents/mcp_config.json`, and Threadquarters's brief as the folder's
 /// `AGENTS.md`, which it reads as standing instructions. It has no flags
-/// for either. ZigZag's tools are loaded up front ("eager"), so it calls
+/// for either. Threadquarters's tools are loaded up front ("eager"), so it calls
 /// them by name rather than looking each one up first.
 fn write_agy_workspace(dir: &std::path::Path, mcp_url: &str, brief: &str) {
     let tools: serde_json::Map<String, Value> = crate::tools::tool_specs()
@@ -2510,7 +2510,7 @@ impl AgyStream {
     }
 }
 
-/// A tool's name as Antigravity gives it, as ZigZag's (`mcp_zigzag_add_svg`
+/// A tool's name as Antigravity gives it, as Threadquarters's (`mcp_zigzag_add_svg`
 /// is `add_svg`).
 fn agy_tool_name(n: &str) -> String {
     tool_name(n.trim_start_matches("mcp_zigzag_"))
@@ -3938,7 +3938,7 @@ impl Studio {
         // (The end of a sentence: "…the studio's MCP server, which {why}.")
         self.agent.mcp_off = addr.is_none().then(|| match (&self.mcp_ui.start_error, self.mcp_ui.port) {
             (Some(e), Some(port)) => tr!(
-                "couldn't start on port {port} ({error}): another copy of ZigZag may be using it. Quit that one, or pick another port in Settings and reopen ZigZag",
+                "couldn't start on port {port} ({error}): another copy of Threadquarters may be using it. Quit that one, or pick another port in Settings and reopen Threadquarters",
                 port = port,
                 error = e
             ),
@@ -4645,7 +4645,7 @@ fn guide_row(ui: &mut egui::Ui) {
     }
 }
 
-/// No agent to run yet: each one ZigZag works with, to install (or use, if
+/// No agent to run yet: each one Threadquarters works with, to install (or use, if
 /// it's here already), with how to do it in a terminal folded away.
 fn install_steps(ui: &mut egui::Ui, a: &mut AgentState) {
     use crate::agent_setup::Step;
@@ -4695,7 +4695,7 @@ fn install_steps(ui: &mut egui::Ui, a: &mut AgentState) {
             p.warning,
             Icon::Warning,
             &tr!(
-                "The installer finished, but ZigZag can't find `{program}` yet. Quit ZigZag and open it again.",
+                "The installer finished, but Threadquarters can't find `{program}` yet. Quit Threadquarters and open it again.",
                 program = a.kind.program()
             ),
         );
@@ -5755,7 +5755,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_refuses_a_codex_call_says_why_in_its_own_words() {
-        // ZigZag's answer to a call it can't do comes back as the call's
+        // Threadquarters's answer to a call it can't do comes back as the call's
         // result, marked failed, with no error of Codex's own.
         let l = json!({"type":"item.completed","item":{"id":"1","type":"mcp_tool_call","server":"zigzag","tool":"set_object","status":"failed","error":null,
             "result":{"content":[{"type":"text","text":"no object named 'Face_mask'. Objects: Face mask, Mouth"}],"structured_content":null}}});
@@ -6785,13 +6785,13 @@ mod tests {
             args.iter().any(|x| x == "features.plugins=false"),
             "{args:?}"
         );
-        // A tool that isn't ours, failing, isn't blamed on ZigZag.
+        // A tool that isn't ours, failing, isn't blamed on Threadquarters.
         let v = json!({"type": "item.completed", "item": {"id": "item_1", "type": "mcp_tool_call",
             "server": "node_repl", "tool": "js", "status": "failed",
             "error": {"message": "fetch failed"}}});
         let said = codex_event(&v, &mut None);
         assert!(
-            matches!(&said[1].1, Entry::Error(m) if m.contains("node_repl") && m.contains("fetch failed") && !m.contains("ZigZag")),
+            matches!(&said[1].1, Entry::Error(m) if m.contains("node_repl") && m.contains("fetch failed") && !m.contains("Threadquarters")),
             "{said:?}"
         );
     }
@@ -7068,7 +7068,7 @@ mod tests {
         for d in ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)"] {
             assert!(deny.contains(d), "{d} refused: {deny}");
         }
-        // Its folder: ZigZag's server on this launch's port, and the brief.
+        // Its folder: Threadquarters's server on this launch's port, and the brief.
         let work = dir.join("agent").join("antigravity");
         let config: Value = serde_json::from_str(
             &std::fs::read_to_string(work.join(".agents/mcp_config.json")).unwrap(),

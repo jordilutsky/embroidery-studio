@@ -17,7 +17,7 @@ on:
 
 jobs:
   build:
-    name: Build ZigZag.app (Apple Silicon)
+    name: Build Threadquarters.app (Apple Silicon)
     runs-on: macos-latest   # Apple Silicon, same as Jordi's Mac
     timeout-minutes: 120
 
@@ -44,7 +44,7 @@ jobs:
       - name: Upload the DMG to download
         uses: actions/upload-artifact@v4
         with:
-          name: ZigZag-mac-dmg
+          name: Threadquarters-mac-dmg
           path: dist/*.dmg
           if-no-files-found: error
           retention-days: 90
@@ -53,7 +53,7 @@ jobs:
       - name: Upload the app on its own
         uses: actions/upload-artifact@v4
         with:
-          name: ZigZag-mac-app
-          path: dist/ZigZag.app
+          name: Threadquarters-mac-app
+          path: dist/Threadquarters.app
           if-no-files-found: error
           retention-days: 90

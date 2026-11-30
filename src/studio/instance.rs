@@ -1,4 +1,4 @@
-//! One ZigZag at a time. A file opened with ZigZag while it's already
+//! One Threadquarters at a time. A file opened with Threadquarters while it's already
 //! running (Open With, a drop on the app's icon, the command line) opens
 //! as a tab in the window that's there, which comes to the front, and the
 //! new launch ends. Two windows would bring back the same session and then
@@ -17,7 +17,7 @@
 //!
 //! The address is only on this computer (127.0.0.1), and the token is in
 //! the user's own settings folder (on Unix in a file only they can read),
-//! so another user's program can't ask this ZigZag to open files.
+//! so another user's program can't ask this Threadquarters to open files.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// Held by the ZigZag that's running.
+/// Held by the Threadquarters that's running.
 const LOCK: &str = "instance.lock";
 /// Where it listens, and the token it wants: `{"port", "token", "pid"}`.
 const ADDRESS: &str = "instance.json";
@@ -49,7 +49,7 @@ pub enum Start {
     /// This launch is the one: open the window, and take what later
     /// launches send.
     First(Inbox),
-    /// The ZigZag that's running took the files: nothing left to do.
+    /// The Threadquarters that's running took the files: nothing left to do.
     HandedOver,
     /// Neither (no settings folder, no lock, or the one running never
     /// answered): open a window regardless.
@@ -58,7 +58,7 @@ pub enum Start {
 
 /// Where the requests of later launches arrive.
 pub struct Inbox {
-    /// Held for as long as this ZigZag runs.
+    /// Held for as long as this Threadquarters runs.
     _lock: std::fs::File,
     rx: mpsc::Receiver<Request>,
     wake: Arc<Mutex<Option<Box<dyn Fn() + Send>>>>,
@@ -101,7 +101,7 @@ impl Drop for Inbox {
     }
 }
 
-/// At launch, in ZigZag's settings folder.
+/// At launch, in Threadquarters's settings folder.
 pub fn claim_in_config(request: &Request) -> Start {
     match crate::dock::config_file(LOCK).and_then(|f| Some(f.parent()?.to_path_buf())) {
         Some(dir) => claim(&dir, request),
@@ -109,7 +109,7 @@ pub fn claim_in_config(request: &Request) -> Start {
     }
 }
 
-/// Be the one ZigZag kept in `dir`, or hand `request` to the one that is.
+/// Be the one Threadquarters kept in `dir`, or hand `request` to the one that is.
 pub fn claim(dir: &Path, request: &Request) -> Start {
     let _ = std::fs::create_dir_all(dir);
     let Ok(lock) = std::fs::OpenOptions::new()
@@ -229,7 +229,7 @@ fn answer(
     (&conn).write_all(b"ok\n")
 }
 
-/// Send `request` to the ZigZag listening in `dir`. Ok once it's taken.
+/// Send `request` to the Threadquarters listening in `dir`. Ok once it's taken.
 fn hand_over(dir: &Path, request: &Request) -> std::io::Result<()> {
     let refused = || std::io::Error::other("not taken");
     let address: serde_json::Value =

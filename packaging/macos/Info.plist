@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>ZigZag</string>
+	<string>Threadquarters</string>
 	<key>CFBundleDisplayName</key>
-	<string>ZigZag</string>
+	<string>Threadquarters</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.zigzag.studio</string>
+	<string>com.threadquarters.studio</string>
 	<key>CFBundleExecutable</key>
 	<string>zigzag-studio</string>
 	<key>CFBundleDevelopmentRegion</key>

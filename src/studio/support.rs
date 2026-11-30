@@ -1,7 +1,7 @@
-//! Help › Contact Support…: a message to the people who make ZigZag, sent
+//! Help › Contact Support…: a message to the people who make Threadquarters, sent
 //! through zigzag.diy (`POST /v1/support`), which emails it on. What it's
 //! about, the message, and an address to reply to (the account's, when this
-//! computer is signed in). Which ZigZag, on what, goes with it.
+//! computer is signed in). Which Threadquarters, on what, goes with it.
 
 use crate::app::Studio;
 use crate::share::Api;
@@ -38,7 +38,7 @@ pub struct SupportUi {
     pub error: Option<String>,
 }
 
-/// Which ZigZag this is, on what.
+/// Which Threadquarters this is, on what.
 pub fn this_app() -> String {
     let os = match std::env::consts::OS {
         "macos" => "macOS",
@@ -47,7 +47,7 @@ pub fn this_app() -> String {
         other => other,
     };
     format!(
-        "ZigZag {} on {os} ({})",
+        "Threadquarters {} on {os} ({})",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH
     )
@@ -102,11 +102,11 @@ fn hardware() -> (Option<String>, Option<String>) {
     (sysctl("hw.model"), mem)
 }
 
-/// About this computer and this ZigZag, sent with the message (and shown
+/// About this computer and this Threadquarters, sent with the message (and shown
 /// in the window before it is): nothing that says who someone is (no
 /// computer or user name, no files), only what helps make sense of a bug.
 pub fn details(studio: &Studio, ctx: Option<&egui::Context>) -> Vec<(&'static str, String)> {
-    let mut d = vec![("ZigZag", env!("CARGO_PKG_VERSION").to_string())];
+    let mut d = vec![("Threadquarters", env!("CARGO_PKG_VERSION").to_string())];
     // (Asked of the system once: it's a program run each time, and the
     // window shouldn't wait on that every time it opens.)
     type System = (Option<String>, (Option<String>, Option<String>));
@@ -234,7 +234,7 @@ impl Studio {
                 Ok(()) => {
                     self.support.sent = true;
                     self.support.message.clear();
-                    self.status = tr("Your message is on its way to ZigZag's support.").into();
+                    self.status = tr("Your message is on its way to Threadquarters's support.").into();
                 }
                 Err(e) => self.support.error = Some(e),
             }
@@ -274,14 +274,14 @@ impl Studio {
                 dialog::heading(ui, tr("Contact Support"));
                 dialog::body(
                     ui,
-                    tr("A message to the people who make ZigZag. Which version you have, and on what, goes with it."),
+                    tr("A message to the people who make Threadquarters. Which version you have, and on what, goes with it."),
                 );
                 ui.add_space(crate::theme::space::M);
                 let w = ui.available_width().max(dialog::MIN_W);
                 let label = |ui: &mut egui::Ui, t: &str| {
                     ui.label(egui::RichText::new(t).size(12.0).color(p.secondary))
                 };
-                // (What the message is about: not "About ZigZag".)
+                // (What the message is about: not "About Threadquarters".)
                 let about = label(ui, trc("message", "About"));
                 egui::ComboBox::from_id_salt("support-topic")
                     .selected_text(tr(TOPICS[s.topic].1))
@@ -363,12 +363,12 @@ mod tests {
 
     #[test]
     fn what_is_sent_says_the_topic_the_message_and_which_zigzag() {
-        let b = request(2, "  Let's talk.\n ", "", &[("ZigZag", "0.1.11".into()), ("Cores", "8".into())]);
-        assert_eq!(b["system"], json!({ "ZigZag": "0.1.11", "Cores": "8" }));
+        let b = request(2, "  Let's talk.\n ", "", &[("Threadquarters", "0.1.11".into()), ("Cores", "8".into())]);
+        assert_eq!(b["system"], json!({ "Threadquarters": "0.1.11", "Cores": "8" }));
         assert_eq!(b["topic"], "business");
         assert_eq!(b["message"], "Let's talk.");
         assert!(b.get("email").is_none(), "no address, none sent");
-        assert!(b["app"].as_str().unwrap().starts_with(&format!("ZigZag {} on ", env!("CARGO_PKG_VERSION"))));
+        assert!(b["app"].as_str().unwrap().starts_with(&format!("Threadquarters {} on ", env!("CARGO_PKG_VERSION"))));
         let b = request(0, "It crashed", " me@example.com ", &[]);
         assert_eq!((b["topic"].as_str(), b["email"].as_str()), (Some("bug"), Some("me@example.com")));
         // The topics are among the server's (src/support.ts in zigzag-server;
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(body["email"], "me@example.com");
         // About this computer, nothing about who's at it.
         let sys = body["system"].as_object().unwrap();
-        assert_eq!(sys["ZigZag"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(sys["Threadquarters"], env!("CARGO_PKG_VERSION"));
         assert!(sys.contains_key("System") && sys.contains_key("Chip") && sys.contains_key("Cores"));
         let all = body.to_string();
         if let Ok(user) = std::env::var("USER") {

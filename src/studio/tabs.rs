@@ -877,7 +877,7 @@ impl Studio {
             .collect()
     }
 
-    /// Quit ZigZag (⌘Q, the menu): at once when every document is saved;
+    /// Quit Threadquarters (⌘Q, the menu): at once when every document is saved;
     /// otherwise the question comes first (see [`Studio::quit_prompt`]).
     pub fn request_quit(&mut self) {
         // What's being typed is part of what there is to save.
@@ -976,7 +976,7 @@ impl Studio {
                 dialog::heading(ui, &heading);
                 dialog::body(
                     ui,
-                    tr("If you don't, nothing is lost: they come back as they are the next time you open ZigZag. Their files stay as they were until you save."),
+                    tr("If you don't, nothing is lost: they come back as they are the next time you open Threadquarters. Their files stay as they were until you save."),
                 );
                 dialog::buttons(ui, |ui| {
                     if dialog::primary(ui, save, true).clicked() {

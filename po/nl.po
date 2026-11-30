@@ -1,4 +1,4 @@
-# ZigZag in Nederlands (Dutch).
+# Threadquarters in Nederlands (Dutch).
 # First drafted by Claude, to be checked by someone whose language it is:
 # a translation that's been checked can lose this line.
 msgid ""
@@ -620,8 +620,8 @@ msgid "Help"
 msgstr "Help"
 
 #: src/studio/commands.rs
-msgid "What's New in ZigZag"
-msgstr "Nieuw in ZigZag"
+msgid "What's New in Threadquarters"
+msgstr "Nieuw in Threadquarters"
 
 #: src/studio/commands.rs
 msgid "Getting Started"
@@ -632,8 +632,8 @@ msgid "Tools Glossary"
 msgstr "Gereedschapsoverzicht"
 
 #: src/studio/commands.rs
-msgid "ZigZag on GitHub"
-msgstr "ZigZag op GitHub"
+msgid "Threadquarters on GitHub"
+msgstr "Threadquarters op GitHub"
 
 #: src/studio/commands.rs
 msgid "Report an Issue…"
@@ -648,8 +648,8 @@ msgid "Show Crash Logs"
 msgstr "Toon crashlogs"
 
 #: src/studio/commands.rs
-msgid "About ZigZag"
-msgstr "Over ZigZag"
+msgid "About Threadquarters"
+msgstr "Over Threadquarters"
 
 #: src/studio/commands.rs
 msgid "Check for Updates…"
@@ -660,8 +660,8 @@ msgid "Settings…"
 msgstr "Instellingen…"
 
 #: src/studio/commands.rs src/studio/update.rs
-msgid "Quit ZigZag"
-msgstr "Stop ZigZag"
+msgid "Quit Threadquarters"
+msgstr "Stop Threadquarters"
 
 #: src/machine/profile.rs
 msgid "Bluetooth (Brother Skitch)"
@@ -756,8 +756,8 @@ msgid "Machine error"
 msgstr "Machinefout"
 
 #: src/machine/protocol.rs
-msgid "The machine reported a problem ZigZag doesn't know."
-msgstr "De machine meldt een probleem dat ZigZag niet kent."
+msgid "The machine reported a problem Threadquarters doesn't know."
+msgstr "De machine meldt een probleem dat Threadquarters niet kent."
 
 #: src/machine/protocol.rs
 msgid "Check the machine's lights and the error code."
@@ -1649,8 +1649,8 @@ msgid "Something else"
 msgstr "Iets anders"
 
 #: src/studio/support.rs
-msgid "ZigZag"
-msgstr "ZigZag"
+msgid "Threadquarters"
+msgstr "Threadquarters"
 
 #: src/studio/support.rs
 msgid "System"
@@ -1845,8 +1845,8 @@ msgid "{server} {tool} failed."
 msgstr "{server} {tool} mislukt."
 
 #: src/studio/agent.rs
-msgid "Codex cancelled the edit: it wanted approval for ZigZag's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
-msgstr "Codex heeft de bewerking geannuleerd: het wilde toestemming voor de gereedschappen van ZigZag, en daar kan het niet om vragen als het hiervandaan draait. Codex bijwerken (`npm i -g @openai/codex`) zou dit moeten oplossen."
+msgid "Codex cancelled the edit: it wanted approval for Threadquarters's tools, which it can't ask for when run from here. Updating Codex (`npm i -g @openai/codex`) should fix it."
+msgstr "Codex heeft de bewerking geannuleerd: het wilde toestemming voor de gereedschappen van Threadquarters, en daar kan het niet om vragen als het hiervandaan draait. Codex bijwerken (`npm i -g @openai/codex`) zou dit moeten oplossen."
 
 #: src/studio/agent.rs
 msgid "{tool} failed."
@@ -2074,8 +2074,8 @@ msgid "{agent} is working on {name}: it works on one document at a time. Send th
 msgstr "{agent} werkt aan {name}: hij werkt aan één document tegelijk. Stuur dit als hij klaar is, of typ /stop om hem te stoppen."
 
 #: src/studio/agent.rs
-msgid "couldn't start on port {port} ({error}): another copy of ZigZag may be using it. Quit that one, or pick another port in Settings and reopen ZigZag"
-msgstr "kan niet starten op poort {port} ({error}): misschien gebruikt een andere ZigZag dat. Stop die, of kies een andere poort in Instellingen en open ZigZag opnieuw"
+msgid "couldn't start on port {port} ({error}): another copy of Threadquarters may be using it. Quit that one, or pick another port in Settings and reopen Threadquarters"
+msgstr "kan niet starten op poort {port} ({error}): misschien gebruikt een andere Threadquarters dat. Stop die, of kies een andere poort in Instellingen en open Threadquarters opnieuw"
 
 #: src/studio/agent.rs
 msgid "couldn't start ({error})"
@@ -2148,8 +2148,8 @@ msgid "It works on your design while you watch."
 msgstr "Hij werkt aan je ontwerp terwijl je kijkt."
 
 #: src/studio/agent.rs
-msgid "The installer finished, but ZigZag can't find `{program}` yet. Quit ZigZag and open it again."
-msgstr "Het installatieprogramma is klaar, maar ZigZag kan `{program}` nog niet vinden. Stop ZigZag en open het opnieuw."
+msgid "The installer finished, but Threadquarters can't find `{program}` yet. Quit Threadquarters and open it again."
+msgstr "Het installatieprogramma is klaar, maar Threadquarters kan `{program}` nog niet vinden. Stop Threadquarters en open het opnieuw."
 
 #: src/studio/agent.rs
 msgid "Install from a terminal instead"
@@ -2859,8 +2859,8 @@ msgid "There's no settings folder to keep crash logs in."
 msgstr "Er is geen instellingenmap om crashlogs in te bewaren."
 
 #: src/studio/crash.rs
-msgid "ZigZag stopped unexpectedly last time"
-msgstr "ZigZag is de vorige keer onverwacht gestopt"
+msgid "Threadquarters stopped unexpectedly last time"
+msgstr "Threadquarters is de vorige keer onverwacht gestopt"
 
 #: src/studio/crash.rs
 msgid "It kept a short log of what went wrong. Reporting it helps get the problem fixed: a GitHub issue opens with the gist of the log already in it, and the log file is shown so you can attach it. Nothing is sent unless you post it."
@@ -3155,12 +3155,12 @@ msgid "The thread is sewn on to the next letter, uncut"
 msgstr "De draad wordt ongeknipt doorgestikt naar de volgende letter"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this letter"
-msgstr "ZigZag knipt de draad na deze letter"
+msgid "Threadquarters cuts the thread after this letter"
+msgstr "Threadquarters knipt de draad na deze letter"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next letter"
-msgstr "ZigZag stikt de draad door naar de volgende letter"
+msgid "Threadquarters sews the thread on to the next letter"
+msgstr "Threadquarters stikt de draad door naar de volgende letter"
 
 #: src/studio/dock.rs
 msgid "After this letter"
@@ -3211,12 +3211,12 @@ msgid "The thread is cut after this object"
 msgstr "De draad wordt na dit object geknipt"
 
 #: src/studio/dock.rs
-msgid "ZigZag cuts the thread after this object"
-msgstr "ZigZag knipt de draad na dit object"
+msgid "Threadquarters cuts the thread after this object"
+msgstr "Threadquarters knipt de draad na dit object"
 
 #: src/studio/dock.rs
-msgid "ZigZag sews the thread on to the next object"
-msgstr "ZigZag stikt de draad door naar het volgende object"
+msgid "Threadquarters sews the thread on to the next object"
+msgstr "Threadquarters stikt de draad door naar het volgende object"
 
 #: src/studio/dock.rs
 msgid "The thread changes after this object"
@@ -3227,8 +3227,8 @@ msgid "The last object sewn"
 msgstr "Het laatst geborduurde object"
 
 #: src/studio/dock.rs
-msgid "After this object: left to ZigZag"
-msgstr "Na dit object: ZigZag beslist"
+msgid "After this object: left to Threadquarters"
+msgstr "Na dit object: Threadquarters beslist"
 
 #: src/studio/dock.rs
 msgid "After this object"
@@ -3722,8 +3722,8 @@ msgid "Jump"
 msgstr "Sprong"
 
 #: src/studio/dock.rs
-msgid "ZigZag decides: sewn across a short gap or one that's hidden, cut otherwise"
-msgstr "ZigZag beslist: gestikt over een korte of verborgen opening, anders geknipt"
+msgid "Threadquarters decides: sewn across a short gap or one that's hidden, cut otherwise"
+msgstr "Threadquarters beslist: gestikt over een korte of verborgen opening, anders geknipt"
 
 #: src/studio/dock.rs
 msgid "Never cut after this object: the needle is carried to the next one, leaving a loose thread (tied at both ends) to snip by hand"
@@ -4001,8 +4001,8 @@ msgid "{font} isn't on this computer"
 msgstr "{font} staat niet op deze computer"
 
 #: src/studio/fonts.rs
-msgid "This design's lettering is set in {font}, which isn't installed here and isn't one ZigZag can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
-msgstr "De belettering van dit ontwerp staat in {font}, dat hier niet geïnstalleerd is en dat ZigZag niet kan downloaden. Het wordt getoond, en zou worden geborduurd, in een vervangend lettertype. Installeer {font} en open het ontwerp opnieuw om het te zien zoals het gemaakt is."
+msgid "This design's lettering is set in {font}, which isn't installed here and isn't one Threadquarters can download. It's shown, and would sew, in a stand-in font. Install {font} and open the design again to see it as it was made."
+msgstr "De belettering van dit ontwerp staat in {font}, dat hier niet geïnstalleerd is en dat Threadquarters niet kan downloaden. Het wordt getoond, en zou worden geborduurd, in een vervangend lettertype. Installeer {font} en open het ontwerp opnieuw om het te zien zoals het gemaakt is."
 
 #: src/studio/fonts.rs
 msgid "Couldn't redraw the lettering: {error}"
@@ -4021,8 +4021,8 @@ msgid "Couldn't download {font}"
 msgstr "Kan {font} niet downloaden"
 
 #: src/studio/fonts.rs
-msgid "This lettering is set in {font}, which ZigZag couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
-msgstr "Deze belettering staat in {font}, dat ZigZag niet kon downloaden ({why}). Het wordt getoond, en zou worden geborduurd, in een vervangend lettertype tot {font} er is."
+msgid "This lettering is set in {font}, which Threadquarters couldn't download ({why}). It's shown, and would sew, in a stand-in font until {font} is here."
+msgstr "Deze belettering staat in {font}, dat Threadquarters niet kon downloaden ({why}). Het wordt getoond, en zou worden geborduurd, in een vervangend lettertype tot {font} er is."
 
 #: src/studio/fonts.rs src/studio/sew.rs src/studio/update.rs
 msgid "Try Again"
@@ -4649,8 +4649,8 @@ msgid "Sign in to keep designs in the cloud."
 msgstr "Log in om ontwerpen in de cloud te bewaren."
 
 #: src/studio/library.rs
-msgid "Couldn't find ZigZag's folder to save it in."
-msgstr "Kon de map van ZigZag om het in te bewaren niet vinden."
+msgid "Couldn't find Threadquarters's folder to save it in."
+msgstr "Kon de map van Threadquarters om het in te bewaren niet vinden."
 
 #: src/studio/library.rs
 msgid "Saved here. Sign in to update it in the cloud too."
@@ -4785,8 +4785,8 @@ msgid "{file} is no longer in front: save it again there to choose."
 msgstr "{file} staat niet meer vooraan: bewaar het daar opnieuw om te kiezen."
 
 #: src/studio/link.rs
-msgid "That ZigZag link can't be opened: {why}."
-msgstr "Die ZigZag-link kan niet worden geopend: {why}."
+msgid "That Threadquarters link can't be opened: {why}."
+msgstr "Die Threadquarters-link kan niet worden geopend: {why}."
 
 #: src/studio/link.rs
 msgid "it's too long"
@@ -4801,8 +4801,8 @@ msgid "it isn't a zigzag:// link"
 msgstr "het is geen zigzag://-link"
 
 #: src/studio/link.rs
-msgid "ZigZag only knows zigzag://open"
-msgstr "ZigZag kent alleen zigzag://open"
+msgid "Threadquarters only knows zigzag://open"
+msgstr "Threadquarters kent alleen zigzag://open"
 
 #: src/studio/link.rs
 msgid "it isn't encoded properly"
@@ -4833,8 +4833,8 @@ msgid "the file's address has no host"
 msgstr "het adres van het bestand heeft geen host"
 
 #: src/studio/link.rs
-msgid "the file isn't an SVG or a stitch file ZigZag reads"
-msgstr "het bestand is geen SVG of steekbestand dat ZigZag leest"
+msgid "the file isn't an SVG or a stitch file Threadquarters reads"
+msgstr "het bestand is geen SVG of steekbestand dat Threadquarters leest"
 
 #: src/studio/link.rs
 msgid "too many files with that name"
@@ -4845,8 +4845,8 @@ msgid "Couldn't open the shared design: {why}."
 msgstr "Kan het gedeelde ontwerp niet openen: {why}."
 
 #: src/studio/link.rs
-msgid "Couldn't open the shared design: it isn't a {format} file ZigZag can read."
-msgstr "Kan het gedeelde ontwerp niet openen: het is geen {format}-bestand dat ZigZag kan lezen."
+msgid "Couldn't open the shared design: it isn't a {format} file Threadquarters can read."
+msgstr "Kan het gedeelde ontwerp niet openen: het is geen {format}-bestand dat Threadquarters kan lezen."
 
 #: src/studio/link.rs
 msgid "Couldn't save the shared design in {folder}: {error}"
@@ -4951,12 +4951,12 @@ msgid "Machine"
 msgstr "Machine"
 
 #: src/studio/machines.rs
-msgid "{source} Sewn from ZigZag."
-msgstr "{source} Geborduurd vanuit ZigZag."
+msgid "{source} Sewn from Threadquarters."
+msgstr "{source} Geborduurd vanuit Threadquarters."
 
 #: src/studio/machines.rs
-msgid "{source} Not yet sewn from ZigZag."
-msgstr "{source} Nog niet geborduurd vanuit ZigZag."
+msgid "{source} Not yet sewn from Threadquarters."
+msgstr "{source} Nog niet geborduurd vanuit Threadquarters."
 
 #: src/studio/machines.rs
 msgid "One of your machines."
@@ -5139,8 +5139,8 @@ msgid "Services"
 msgstr "Voorzieningen"
 
 #: src/studio/native_menu.rs
-msgid "Hide ZigZag"
-msgstr "Verberg ZigZag"
+msgid "Hide Threadquarters"
+msgstr "Verberg Threadquarters"
 
 #: src/studio/native_menu.rs
 msgid "Hide Others"
@@ -5783,12 +5783,12 @@ msgid "Default: {name}"
 msgstr "Standaard: {name}"
 
 #: src/studio/settings.rs
-msgid "ZigZag opens on this machine"
-msgstr "ZigZag opent met deze machine"
+msgid "Threadquarters opens on this machine"
+msgstr "Threadquarters opent met deze machine"
 
 #: src/studio/settings.rs
-msgid "Make it the default: ZigZag opens on it"
-msgstr "Maak standaard: ZigZag opent met deze machine"
+msgid "Make it the default: Threadquarters opens on it"
+msgstr "Maak standaard: Threadquarters opent met deze machine"
 
 #: src/studio/settings.rs
 msgid "Set as Default"
@@ -5851,8 +5851,8 @@ msgid "Add Machine…"
 msgstr "Voeg machine toe…"
 
 #: src/studio/settings.rs
-msgid "Add a machine: one ZigZag knows, or one of your own"
-msgstr "Voeg een machine toe: een die ZigZag kent, of een eigen machine"
+msgid "Add a machine: one Threadquarters knows, or one of your own"
+msgstr "Voeg een machine toe: een die Threadquarters kent, of een eigen machine"
 
 #: src/studio/settings.rs
 msgid "Custom Machine…"
@@ -5863,8 +5863,8 @@ msgid "One of your own, starting with this document's hoop"
 msgstr "Een eigen machine, te beginnen met het raam van dit document"
 
 #: src/studio/settings.rs
-msgid "Add your machine with +: one ZigZag knows, or one of your own."
-msgstr "Voeg je machine toe met +: een die ZigZag kent, of een eigen machine."
+msgid "Add your machine with +: one Threadquarters knows, or one of your own."
+msgstr "Voeg je machine toe met +: een die Threadquarters kent, of een eigen machine."
 
 #: src/studio/settings.rs
 msgid "Custom machine"
@@ -5895,8 +5895,8 @@ msgid "Connection"
 msgstr "Verbinding"
 
 #: src/studio/settings.rs
-msgid "How a design gets to this machine. One ZigZag connects to has Send in the toolbar and the File menu; the rest take an exported file."
-msgstr "Hoe een ontwerp bij deze machine komt. Een machine waarmee ZigZag verbinding maakt heeft Stuur in de knoppenbalk en het menu Archief; de rest gebruikt een geëxporteerd bestand."
+msgid "How a design gets to this machine. One Threadquarters connects to has Send in the toolbar and the File menu; the rest take an exported file."
+msgstr "Hoe een ontwerp bij deze machine komt. Een machine waarmee Threadquarters verbinding maakt heeft Stuur in de knoppenbalk en het menu Archief; de rest gebruikt een geëxporteerd bestand."
 
 #: src/studio/settings.rs
 msgid "Hoops"
@@ -5987,8 +5987,8 @@ msgid "The language of the menus and panels"
 msgstr "De taal van de menu's en panelen"
 
 #: src/studio/settings.rs
-msgid "Translations are new: some panels are still in English. Agents, and the files ZigZag makes, use English."
-msgstr "Vertalingen zijn nieuw: sommige panelen zijn nog in het Engels. Agents, en de bestanden die ZigZag maakt, gebruiken Engels."
+msgid "Translations are new: some panels are still in English. Agents, and the files Threadquarters makes, use English."
+msgstr "Vertalingen zijn nieuw: sommige panelen zijn nog in het Engels. Agents, en de bestanden die Threadquarters maakt, gebruiken Engels."
 
 #: src/studio/settings.rs
 msgid "Measurements"
@@ -6071,32 +6071,32 @@ msgid "Automatic ({renderer})"
 msgstr "Automatisch ({renderer})"
 
 #: src/studio/settings.rs
-msgid "This build of ZigZag has OpenGL only."
-msgstr "Deze build van ZigZag heeft alleen OpenGL."
+msgid "This build of Threadquarters has OpenGL only."
+msgstr "Deze build van Threadquarters heeft alleen OpenGL."
 
 #: src/studio/settings.rs
-msgid "What draws ZigZag's window"
-msgstr "Wat het venster van ZigZag tekent"
+msgid "What draws Threadquarters's window"
+msgstr "Wat het venster van Threadquarters tekent"
 
 #: src/studio/settings.rs
-msgid "Drawn with {running} now; with {wanted} from the next time ZigZag opens."
-msgstr "Nu getekend met {running}; met {wanted} vanaf de volgende keer dat ZigZag opent."
+msgid "Drawn with {running} now; with {wanted} from the next time Threadquarters opens."
+msgstr "Nu getekend met {running}; met {wanted} vanaf de volgende keer dat Threadquarters opent."
 
 #: src/studio/settings.rs
-msgid "Drawn with {running}. A change takes effect the next time ZigZag opens; if it can't start, ZigZag opens with the other."
-msgstr "Getekend met {running}. Een wijziging werkt vanaf de volgende keer dat ZigZag opent; als die niet kan starten, opent ZigZag met de andere."
+msgid "Drawn with {running}. A change takes effect the next time Threadquarters opens; if it can't start, Threadquarters opens with the other."
+msgstr "Getekend met {running}. Een wijziging werkt vanaf de volgende keer dat Threadquarters opent; als die niet kan starten, opent Threadquarters met de andere."
 
 #: src/studio/settings.rs
 msgid "Updates"
 msgstr "Updates"
 
 #: src/studio/settings.rs
-msgid "Look for updates when ZigZag opens"
-msgstr "Zoek naar updates als ZigZag opent"
+msgid "Look for updates when Threadquarters opens"
+msgstr "Zoek naar updates als Threadquarters opent"
 
 #: src/studio/settings.rs
-msgid "Asks GitHub for ZigZag's latest release, when it opens and once a day. Nothing about you or your designs is sent."
-msgstr "Vraagt GitHub naar de nieuwste versie van ZigZag, bij het openen en eens per dag. Er wordt niets over jou of je ontwerpen verstuurd."
+msgid "Asks GitHub for Threadquarters's latest release, when it opens and once a day. Nothing about you or your designs is sent."
+msgstr "Vraagt GitHub naar de nieuwste versie van Threadquarters, bij het openen en eens per dag. Er wordt niets over jou of je ontwerpen verstuurd."
 
 #: src/studio/settings.rs
 msgid "Download updates so they're ready"
@@ -6167,8 +6167,8 @@ msgid "Forget every kept chat"
 msgstr "Vergeet alle bewaarde chats"
 
 #: src/studio/settings.rs
-msgid "Each design's chats with the agent, kept in ZigZag's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
-msgstr "De chats met de agent over elk ontwerp, bewaard in de instellingenmap van ZigZag (niet in het bestand). De laatste chat van een ontwerp komt een dag lang mee terug; oudere staan onder de klok in het agentpaneel."
+msgid "Each design's chats with the agent, kept in Threadquarters's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."
+msgstr "De chats met de agent over elk ontwerp, bewaard in de instellingenmap van Threadquarters (niet in het bestand). De laatste chat van een ontwerp komt een dag lang mee terug; oudere staan onder de klok in het agentpaneel."
 
 #: src/studio/settings.rs
 msgid "Agent Server"
@@ -6199,8 +6199,8 @@ msgid "Listening on port {port}"
 msgstr "Luistert op poort {port}"
 
 #: src/studio/settings.rs
-msgid "A change to the server takes effect the next time ZigZag opens."
-msgstr "Een wijziging aan de server werkt vanaf de volgende keer dat ZigZag opent."
+msgid "A change to the server takes effect the next time Threadquarters opens."
+msgstr "Een wijziging aan de server werkt vanaf de volgende keer dat Threadquarters opent."
 
 #: src/studio/settings.rs
 msgid "Log"
@@ -6215,8 +6215,8 @@ msgid "Keep a log of what agents do"
 msgstr "Houd een log bij van wat agents doen"
 
 #: src/studio/settings.rs
-msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in ZigZag's settings folder."
-msgstr "Elke gereedschapsaanroep: wanneer, welk gereedschap, wat er gevraagd werd en wat het antwoordde. Bewaard op deze computer, in de instellingenmap van ZigZag."
+msgid "Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in Threadquarters's settings folder."
+msgstr "Elke gereedschapsaanroep: wanneer, welk gereedschap, wat er gevraagd werd en wat het antwoordde. Bewaard op deze computer, in de instellingenmap van Threadquarters."
 
 #: src/studio/sew.rs
 msgctxt "step"
@@ -6336,8 +6336,8 @@ msgid "Bluetooth Permission"
 msgstr "Bluetooth-toestemming"
 
 #: src/studio/sew.rs
-msgid "Check ZigZag is allowed to use Bluetooth"
-msgstr "Controleer of ZigZag Bluetooth mag gebruiken"
+msgid "Check Threadquarters is allowed to use Bluetooth"
+msgstr "Controleer of Threadquarters Bluetooth mag gebruiken"
 
 #: src/studio/sew.rs
 msgid "It won't show up in the Mac's Bluetooth settings: it pairs from here."
@@ -6789,8 +6789,8 @@ msgid "You've been signed out. Sign in again in Settings › Account to change y
 msgstr "Je bent uitgelogd. Log opnieuw in via Instellingen › Account om je gedeelde ontwerpen te wijzigen."
 
 #: src/studio/share.rs
-msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in ZigZag's settings folder to share as someone new."
-msgstr "zigzag.diy kent de gedeelde ontwerpen van deze computer niet meer, dus ze kunnen niet worden gewijzigd. Verwijder shares.json in de instellingenmap van ZigZag om als iemand nieuws te delen."
+msgid "This computer's shares aren't known to zigzag.diy any more, so they can't be changed. Delete shares.json in Threadquarters's settings folder to share as someone new."
+msgstr "zigzag.diy kent de gedeelde ontwerpen van deze computer niet meer, dus ze kunnen niet worden gewijzigd. Verwijder shares.json in de instellingenmap van Threadquarters om als iemand nieuws te delen."
 
 #: src/studio/share.rs
 msgid "zigzag.diy didn't make a file for it."
@@ -6997,8 +6997,8 @@ msgid "What others can download"
 msgstr "Wat anderen kunnen downloaden"
 
 #: src/studio/share.rs
-msgid "Recommended. Others can open it in ZigZag and change it, as well as sew it."
-msgstr "Aanbevolen. Anderen kunnen het openen in ZigZag en het wijzigen, en het ook borduren."
+msgid "Recommended. Others can open it in Threadquarters and change it, as well as sew it."
+msgstr "Aanbevolen. Anderen kunnen het openen in Threadquarters en het wijzigen, en het ook borduren."
 
 #: src/studio/share.rs
 msgid "Others can sew it, not change it."
@@ -7269,8 +7269,8 @@ msgid "Trim the fabric"
 msgstr "Stof bijknippen"
 
 #: src/studio/support.rs
-msgid "Your message is on its way to ZigZag's support."
-msgstr "Je bericht is onderweg naar de support van ZigZag."
+msgid "Your message is on its way to Threadquarters's support."
+msgstr "Je bericht is onderweg naar de support van Threadquarters."
 
 #: src/studio/support.rs
 msgid "Thanks for writing"
@@ -7289,8 +7289,8 @@ msgid "Contact Support"
 msgstr "Neem contact op"
 
 #: src/studio/support.rs
-msgid "A message to the people who make ZigZag. Which version you have, and on what, goes with it."
-msgstr "Een bericht aan de mensen die ZigZag maken. Welke versie je hebt, en waarop, gaat mee."
+msgid "A message to the people who make Threadquarters. Which version you have, and on what, goes with it."
+msgstr "Een bericht aan de mensen die Threadquarters maken. Welke versie je hebt, en waarop, gaat mee."
 
 #: src/studio/support.rs
 msgctxt "message"
@@ -7469,8 +7469,8 @@ msgid "Save All"
 msgstr "Bewaar alles"
 
 #: src/studio/tabs.rs
-msgid "If you don't, nothing is lost: they come back as they are the next time you open ZigZag. Their files stay as they were until you save."
-msgstr "Doe je dat niet, dan gaat er niets verloren: ze komen terug zoals ze zijn als je ZigZag de volgende keer opent. De bestanden blijven zoals ze waren tot je bewaart."
+msgid "If you don't, nothing is lost: they come back as they are the next time you open Threadquarters. Their files stay as they were until you save."
+msgstr "Doe je dat niet, dan gaat er niets verloren: ze komen terug zoals ze zijn als je Threadquarters de volgende keer opent. De bestanden blijven zoals ze waren tot je bewaart."
 
 #: src/studio/tabs.rs
 msgid "Don't Save"
@@ -7840,8 +7840,8 @@ msgid "GitHub's answer about the latest release couldn't be read."
 msgstr "Het antwoord van GitHub over de nieuwste versie kan niet worden gelezen."
 
 #: src/studio/update.rs
-msgid "The latest release on GitHub isn't one ZigZag can update to."
-msgstr "De nieuwste versie op GitHub is er geen waarnaar ZigZag kan bijwerken."
+msgid "The latest release on GitHub isn't one Threadquarters can update to."
+msgstr "De nieuwste versie op GitHub is er geen waarnaar Threadquarters kan bijwerken."
 
 #: src/studio/update.rs
 msgid "The update didn't pass its own check on this Mac, so it wasn't installed ({error}). Nothing was changed."
@@ -7856,12 +7856,12 @@ msgid "The update's signature isn't valid, so it wasn't installed ({error})."
 msgstr "De handtekening van de update is ongeldig, dus hij is niet geïnstalleerd ({error})."
 
 #: src/studio/update.rs
-msgid "The update isn't signed by ZigZag's developer, so it wasn't installed."
-msgstr "De update is niet ondertekend door de ontwikkelaar van ZigZag, dus hij is niet geïnstalleerd."
+msgid "The update isn't signed by Threadquarters's developer, so it wasn't installed."
+msgstr "De update is niet ondertekend door de ontwikkelaar van Threadquarters, dus hij is niet geïnstalleerd."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't tell where it's installed."
-msgstr "ZigZag kan niet bepalen waar het geïnstalleerd is."
+msgid "Threadquarters couldn't tell where it's installed."
+msgstr "Threadquarters kan niet bepalen waar het geïnstalleerd is."
 
 #: src/studio/update.rs
 msgid "The version before this one isn't kept on this Mac any more."
@@ -7872,36 +7872,36 @@ msgid "The version kept on this Mac couldn't be checked, so it wasn't put back."
 msgstr "De versie die op deze Mac is bewaard kon niet worden gecontroleerd, dus ze is niet teruggezet."
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't move itself aside ({error}), so it can't replace itself."
-msgstr "ZigZag kan zichzelf niet opzij zetten ({error}), dus het kan zichzelf niet vervangen."
+msgid "Threadquarters couldn't move itself aside ({error}), so it can't replace itself."
+msgstr "Threadquarters kan zichzelf niet opzij zetten ({error}), dus het kan zichzelf niet vervangen."
 
 #: src/studio/update.rs
 msgid "Couldn't put the earlier version in place ({error}). Nothing was changed."
 msgstr "Kan de eerdere versie niet op zijn plaats zetten ({error}). Er is niets gewijzigd."
 
 #: src/studio/update.rs
-msgid "Couldn't put the earlier version in place ({error}), and this ZigZag is now at {old}. Move it back to {app}."
-msgstr "Kan de eerdere versie niet op zijn plaats zetten ({error}), en deze ZigZag staat nu in {old}. Zet hem terug naar {app}."
+msgid "Couldn't put the earlier version in place ({error}), and this Threadquarters is now at {old}. Move it back to {app}."
+msgstr "Kan de eerdere versie niet op zijn plaats zetten ({error}), en deze Threadquarters staat nu in {old}. Zet hem terug naar {app}."
 
 #: src/studio/update.rs
-msgid "This release doesn't have a download ZigZag can install by itself."
-msgstr "Deze versie heeft geen download die ZigZag zelf kan installeren."
+msgid "This release doesn't have a download Threadquarters can install by itself."
+msgstr "Deze versie heeft geen download die Threadquarters zelf kan installeren."
 
 #: src/studio/update.rs
-msgid "ZigZag is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
-msgstr "ZigZag draait vanaf de plek waar het is gedownload, niet vanuit Apps, dus het kan zichzelf niet vervangen. Zet het eerst in Apps, of download het liever van GitHub."
+msgid "Threadquarters is running from where it was downloaded, not from Applications, so it can't replace itself. Move it to Applications first, or download it from GitHub instead."
+msgstr "Threadquarters draait vanaf de plek waar het is gedownload, niet vanuit Apps, dus het kan zichzelf niet vervangen. Zet het eerst in Apps, of download het liever van GitHub."
 
 #: src/studio/update.rs
-msgid "This copy of ZigZag wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
-msgstr "Deze kopie van ZigZag is niet door de ontwikkelaar ondertekend (ze is gebouwd uit de broncode), dus ze kan niet controleren of een update echt is."
+msgid "This copy of Threadquarters wasn't signed by its developer (it was built from source), so it can't check that an update is the real thing."
+msgstr "Deze kopie van Threadquarters is niet door de ontwikkelaar ondertekend (ze is gebouwd uit de broncode), dus ze kan niet controleren of een update echt is."
 
 #: src/studio/update.rs
-msgid "Files from an earlier update are still at {folder}. Keep them until ZigZag has been recovered."
-msgstr "Bestanden van een eerdere update staan nog in {folder}. Bewaar ze tot ZigZag is hersteld."
+msgid "Files from an earlier update are still at {folder}. Keep them until Threadquarters has been recovered."
+msgstr "Bestanden van een eerdere update staan nog in {folder}. Bewaar ze tot Threadquarters is hersteld."
 
 #: src/studio/update.rs
-msgid "ZigZag can't write to {folder} ({error}), so it can't replace itself."
-msgstr "ZigZag kan niet schrijven naar {folder} ({error}), dus het kan zichzelf niet vervangen."
+msgid "Threadquarters can't write to {folder} ({error}), so it can't replace itself."
+msgstr "Threadquarters kan niet schrijven naar {folder} ({error}), dus het kan zichzelf niet vervangen."
 
 #: src/studio/update.rs
 msgid "Couldn't start the download ({error})."
@@ -7932,8 +7932,8 @@ msgid "Couldn't open the download ({error})."
 msgstr "Kan de download niet openen ({error})."
 
 #: src/studio/update.rs
-msgid "The download isn't ZigZag {version}, so it wasn't installed."
-msgstr "De download is niet ZigZag {version}, dus hij is niet geïnstalleerd."
+msgid "The download isn't Threadquarters {version}, so it wasn't installed."
+msgstr "De download is niet Threadquarters {version}, dus hij is niet geïnstalleerd."
 
 #: src/studio/update.rs
 msgid "Couldn't copy the update into place ({error})."
@@ -7948,16 +7948,16 @@ msgid "Couldn't put the update in place ({error}). Nothing was changed."
 msgstr "Kan de update niet op zijn plaats zetten ({error}). Er is niets gewijzigd."
 
 #: src/studio/update.rs
-msgid "Couldn't put the update in place ({error}), and the old ZigZag is now at {old}. Move it back to {app}."
-msgstr "Kan de update niet op zijn plaats zetten ({error}), en de oude ZigZag staat nu in {old}. Zet hem terug naar {app}."
+msgid "Couldn't put the update in place ({error}), and the old Threadquarters is now at {old}. Move it back to {app}."
+msgstr "Kan de update niet op zijn plaats zetten ({error}), en de oude Threadquarters staat nu in {old}. Zet hem terug naar {app}."
 
 #: src/studio/update.rs
-msgid "The update is installed, but ZigZag couldn't reopen itself ({error}). Quit and open it again."
-msgstr "De update is geïnstalleerd, maar ZigZag kan zichzelf niet opnieuw openen ({error}). Stop het en open het opnieuw."
+msgid "The update is installed, but Threadquarters couldn't reopen itself ({error}). Quit and open it again."
+msgstr "De update is geïnstalleerd, maar Threadquarters kan zichzelf niet opnieuw openen ({error}). Stop het en open het opnieuw."
 
 #: src/studio/update.rs
-msgid "ZigZag isn't running as an app here, so it can't replace itself."
-msgstr "ZigZag draait hier niet als app, dus het kan zichzelf niet vervangen."
+msgid "Threadquarters isn't running as an app here, so it can't replace itself."
+msgstr "Threadquarters draait hier niet als app, dus het kan zichzelf niet vervangen."
 
 #: src/studio/update.rs
 msgid "{got} of {total} MB"
@@ -7968,8 +7968,8 @@ msgid "Update to {version}"
 msgstr "Update naar {version}"
 
 #: src/studio/update.rs
-msgid "Downloads it and checks it's ZigZag's. Nothing changes until you relaunch."
-msgstr "Downloadt de update en controleert dat die van ZigZag is. Er verandert niets tot je herstart."
+msgid "Downloads it and checks it's Threadquarters's. Nothing changes until you relaunch."
+msgstr "Downloadt de update en controleert dat die van Threadquarters is. Er verandert niets tot je herstart."
 
 #: src/studio/update.rs
 msgid "Opens the release on GitHub in your browser"
@@ -7980,32 +7980,32 @@ msgid "Downloading {percent}%"
 msgstr "Downloaden {percent}%"
 
 #: src/studio/update.rs
-msgid "Downloading the update. ZigZag stays as it is until you relaunch."
-msgstr "De update wordt gedownload. ZigZag blijft zoals het is tot je herstart."
+msgid "Downloading the update. Threadquarters stays as it is until you relaunch."
+msgstr "De update wordt gedownload. Threadquarters blijft zoals het is tot je herstart."
 
 #: src/studio/update.rs
 msgid "Checking…"
 msgstr "Controleren…"
 
 #: src/studio/update.rs
-msgid "Checking the update is ZigZag's and runs on this Mac"
-msgstr "Controleert dat de update van ZigZag is en op deze Mac werkt"
+msgid "Checking the update is Threadquarters's and runs on this Mac"
+msgstr "Controleert dat de update van Threadquarters is en op deze Mac werkt"
 
 #: src/studio/update.rs
 msgid "Relaunch to Update"
 msgstr "Herstart voor update"
 
 #: src/studio/update.rs
-msgid "Puts the update in place and reopens ZigZag. Your open documents come back."
-msgstr "Zet de update op zijn plaats en opent ZigZag opnieuw. Je open documenten komen terug."
+msgid "Puts the update in place and reopens Threadquarters. Your open documents come back."
+msgstr "Zet de update op zijn plaats en opent Threadquarters opnieuw. Je open documenten komen terug."
 
 #: src/studio/update.rs
 msgid "Quit to Finish Updating"
 msgstr "Stop om de update af te ronden"
 
 #: src/studio/update.rs
-msgid "The update is in place: quit ZigZag and open it again"
-msgstr "De update staat op zijn plaats: stop ZigZag en open het opnieuw"
+msgid "The update is in place: quit Threadquarters and open it again"
+msgstr "De update staat op zijn plaats: stop Threadquarters en open het opnieuw"
 
 #: src/studio/update.rs
 msgid "Update Failed"
@@ -8020,8 +8020,8 @@ msgid "Update menu"
 msgstr "Updatemenu"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} (you have {current}): what's new, and more"
-msgstr "ZigZag {version} (je hebt {current}): wat er nieuw is en meer"
+msgid "Threadquarters {version} (you have {current}): what's new, and more"
+msgstr "Threadquarters {version} (je hebt {current}): wat er nieuw is en meer"
 
 #: src/studio/update.rs
 msgid "What's New in {version}…"
@@ -8056,8 +8056,8 @@ msgid "See what's new in this version"
 msgstr "Bekijk wat er nieuw is in deze versie"
 
 #: src/studio/update.rs
-msgid "What's new in ZigZag {version}"
-msgstr "Nieuw in ZigZag {version}"
+msgid "What's new in Threadquarters {version}"
+msgstr "Nieuw in Threadquarters {version}"
 
 #: src/studio/update.rs
 msgid "This version's changes are in the release notes."
@@ -8068,8 +8068,8 @@ msgid "All Release Notes"
 msgstr "Alle release-opmerkingen"
 
 #: src/studio/update.rs
-msgid "Opens ZigZag's releases on GitHub in your browser"
-msgstr "Opent de releases van ZigZag op GitHub in je browser"
+msgid "Opens Threadquarters's releases on GitHub in your browser"
+msgstr "Opent de releases van Threadquarters op GitHub in je browser"
 
 #: src/studio/update.rs
 msgid "Puts the version you had before back in place of this one and opens it. Your open documents come back."
@@ -8080,36 +8080,36 @@ msgid "Looking for updates…"
 msgstr "Zoeken naar updates…"
 
 #: src/studio/update.rs
-msgid "Asking GitHub for ZigZag's latest release."
-msgstr "GitHub wordt gevraagd naar de nieuwste versie van ZigZag."
+msgid "Asking GitHub for Threadquarters's latest release."
+msgstr "GitHub wordt gevraagd naar de nieuwste versie van Threadquarters."
 
 #: src/studio/update.rs
-msgid "ZigZag is up to date"
-msgstr "ZigZag is bijgewerkt"
+msgid "Threadquarters is up to date"
+msgstr "Threadquarters is bijgewerkt"
 
 #: src/studio/update.rs
 msgid "{version} is the newest version."
 msgstr "{version} is de nieuwste versie."
 
 #: src/studio/update.rs
-msgid "Going back to ZigZag {version}…"
-msgstr "Terug naar ZigZag {version}…"
+msgid "Going back to Threadquarters {version}…"
+msgstr "Terug naar Threadquarters {version}…"
 
 #: src/studio/update.rs
-msgid "Checking it and putting it in place. ZigZag will reopen."
-msgstr "Wordt gecontroleerd en op zijn plaats gezet. ZigZag opent opnieuw."
+msgid "Checking it and putting it in place. Threadquarters will reopen."
+msgstr "Wordt gecontroleerd en op zijn plaats gezet. Threadquarters opent opnieuw."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} didn't open"
-msgstr "ZigZag {version} ging niet open"
+msgid "Threadquarters {version} didn't open"
+msgstr "Threadquarters {version} ging niet open"
 
 #: src/studio/update.rs
-msgid "So ZigZag {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; ZigZag › Check for Updates still has it."
-msgstr "Daarom is ZigZag {version} teruggezet, en er is niets van jou gewijzigd. De update wordt niet vanzelf opnieuw aangeboden; via ZigZag › Zoek naar updates is hij er nog."
+msgid "So Threadquarters {version} was put back, and nothing of yours was changed. The update won't be offered again by itself; Threadquarters › Check for Updates still has it."
+msgstr "Daarom is Threadquarters {version} teruggezet, en er is niets van jou gewijzigd. De update wordt niet vanzelf opnieuw aangeboden; via Threadquarters › Zoek naar updates is hij er nog."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is available"
-msgstr "ZigZag {version} is beschikbaar"
+msgid "Threadquarters {version} is available"
+msgstr "Threadquarters {version} is beschikbaar"
 
 #: src/studio/update.rs
 msgid "You have {version}."
@@ -8120,8 +8120,8 @@ msgid "Install and Relaunch"
 msgstr "Installeer en herstart"
 
 #: src/studio/update.rs
-msgid "Downloads it, checks it's signed by ZigZag's developer, puts it in place of this one and opens it. Your open documents come back."
-msgstr "Downloadt het, controleert of het door de ontwikkelaar van ZigZag is ondertekend, zet het in de plaats van deze versie en opent het. Je geopende documenten komen terug."
+msgid "Downloads it, checks it's signed by Threadquarters's developer, puts it in place of this one and opens it. Your open documents come back."
+msgstr "Downloadt het, controleert of het door de ontwikkelaar van Threadquarters is ondertekend, zet het in de plaats van deze versie en opent het. Je geopende documenten komen terug."
 
 #: src/studio/update.rs
 msgid "Download"
@@ -8132,36 +8132,36 @@ msgid "Later"
 msgstr "Later"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is ready"
-msgstr "ZigZag {version} staat klaar"
+msgid "Threadquarters {version} is ready"
+msgstr "Threadquarters {version} staat klaar"
 
 #: src/studio/update.rs
 msgid "You have {version}. The update is downloaded and checked."
 msgstr "Je hebt {version}. De update is gedownload en gecontroleerd."
 
 #: src/studio/update.rs
-msgid "Downloading ZigZag {version}…"
-msgstr "ZigZag {version} wordt gedownload…"
+msgid "Downloading Threadquarters {version}…"
+msgstr "Threadquarters {version} wordt gedownload…"
 
 #: src/studio/update.rs
-msgid "Installing ZigZag {version}…"
-msgstr "ZigZag {version} wordt geïnstalleerd…"
+msgid "Installing Threadquarters {version}…"
+msgstr "Threadquarters {version} wordt geïnstalleerd…"
 
 #: src/studio/update.rs
-msgid "Reopening ZigZag…"
-msgstr "ZigZag wordt opnieuw geopend…"
+msgid "Reopening Threadquarters…"
+msgstr "Threadquarters wordt opnieuw geopend…"
 
 #: src/studio/update.rs
-msgid "ZigZag {version} is in place"
-msgstr "ZigZag {version} staat op zijn plaats"
+msgid "Threadquarters {version} is in place"
+msgstr "Threadquarters {version} staat op zijn plaats"
 
 #: src/studio/update.rs
-msgid "ZigZag couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
-msgstr "ZigZag kon zichzelf niet opnieuw openen. Stop het en open het opnieuw om af te ronden: je open documenten komen terug."
+msgid "Threadquarters couldn't reopen itself. Quit it and open it again to finish: your open documents come back."
+msgstr "Threadquarters kon zichzelf niet opnieuw openen. Stop het en open het opnieuw om af te ronden: je open documenten komen terug."
 
 #: src/studio/update.rs
-msgid "ZigZag {version} wasn't installed"
-msgstr "ZigZag {version} is niet geïnstalleerd"
+msgid "Threadquarters {version} wasn't installed"
+msgstr "Threadquarters {version} is niet geïnstalleerd"
 
 #: src/studio/update.rs
 msgid "Couldn't look for updates"
@@ -8352,8 +8352,8 @@ msgid "There's nothing to sew yet."
 msgstr "Er is nog niets om te borduren."
 
 #: src/studio/wlan.rs
-msgid "This document's machine isn't one ZigZag sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
-msgstr "De machine van dit document is er geen waar ZigZag via wifi of USB naar stuurt (kies er een in het paneel Document, of stel het bestand dat hij leest in via Instellingen › Machines)."
+msgid "This document's machine isn't one Threadquarters sends to over Wi-Fi or by USB (choose one in the Document panel, or set the file it reads in Settings › Machines)."
+msgstr "De machine van dit document is er geen waar Threadquarters via wifi of USB naar stuurt (kies er een in het paneel Document, of stel het bestand dat hij leest in via Instellingen › Machines)."
 
 #: src/studio/wlan.rs
 msgid "Pick where to send it first."
@@ -8622,16 +8622,16 @@ msgid "Local Network"
 msgstr "Lokaal netwerk"
 
 #: src/studio/wlan.rs
-msgid "Turn ZigZag on. Then come back here and Refresh."
-msgstr "Zet ZigZag aan. Kom dan hier terug en kies Vernieuw."
+msgid "Turn Threadquarters on. Then come back here and Refresh."
+msgstr "Zet Threadquarters aan. Kom dan hier terug en kies Vernieuw."
 
 #: src/studio/wlan.rs
 msgid "Privacy & Security  ›  Local Network"
 msgstr "Privacy en beveiliging  ›  Lokaal netwerk"
 
 #: src/studio/wlan.rs
-msgid "Local Network: ZigZag's switch turned on"
-msgstr "Lokaal netwerk: de schakelaar van ZigZag staat aan"
+msgid "Local Network: Threadquarters's switch turned on"
+msgstr "Lokaal netwerk: de schakelaar van Threadquarters staat aan"
 
 #: src/studio/wlan.rs
 msgid "Sent"

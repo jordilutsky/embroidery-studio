@@ -446,7 +446,7 @@ fn write_output(doc: &Document, d: &Design, path: &Path, hoop: (f64, f64)) -> Re
         eprintln!("wrote {}", p.display());
     }
     for p in kept {
-        eprintln!("kept {} as it was (not ZigZag's)", p.display());
+        eprintln!("kept {} as it was (not Threadquarters's)", p.display());
     }
     Ok(())
 }
@@ -500,7 +500,7 @@ fn machine_lines(p: &zigzag::machine::profile::Profile) -> String {
         min_stitch,
         lock,
         link,
-        if p.tested { "; sewn from ZigZag" } else { "" }
+        if p.tested { "; sewn from Threadquarters" } else { "" }
     )
 }
 
@@ -877,7 +877,7 @@ mod tests {
         assert!(!s.contains("min stitch"));
         assert!(!s.contains("lock"));
         assert!(!s.contains("sends over"));
-        assert!(!s.contains("sewn from ZigZag"));
+        assert!(!s.contains("sewn from Threadquarters"));
     }
 
     #[test]
@@ -896,7 +896,7 @@ mod tests {
         let p = zigzag::machine::profile::builtin_named("brother-skitch").unwrap();
         let s = machine_lines(p);
         assert!(s.contains("; sends over Bluetooth (Brother Skitch)"), "{s}");
-        assert!(s.contains("; sewn from ZigZag"), "{s}");
+        assert!(s.contains("; sewn from Threadquarters"), "{s}");
     }
 
     #[test]

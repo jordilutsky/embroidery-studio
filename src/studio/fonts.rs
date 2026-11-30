@@ -1,6 +1,6 @@
 //! Lettering fonts beyond the computer's own: a few that come with the app
 //! (in a `fonts` folder beside it), and the rest of zigzag.diy's catalogue,
-//! downloaded the first time they're wanted and kept in ZigZag's settings
+//! downloaded the first time they're wanted and kept in Threadquarters's settings
 //! folder after that.
 //!
 //! The catalogue (`GET /v1/fonts`) lists each family's files at addresses
@@ -278,7 +278,7 @@ fn curl_get(url: &str) -> Result<Vec<u8>, String> {
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--proto", "=https,http", "--connect-timeout", "20"])
         .args(["--max-time", "120", "--max-filesize", "40000000"])
-        .args(["--user-agent", concat!("ZigZag/", env!("CARGO_PKG_VERSION"))])
+        .args(["--user-agent", concat!("Threadquarters/", env!("CARGO_PKG_VERSION"))])
         .arg(url)
         .output()
         .map_err(|e| format!("curl: {e}"))?;
@@ -582,7 +582,7 @@ impl FontStore {
 }
 
 /// Of the lettering fonts `named`, those another device can't get: neither
-/// bundled with ZigZag nor in zigzag.diy's catalogue (fonts this computer
+/// bundled with Threadquarters nor in zigzag.diy's catalogue (fonts this computer
 /// has of its own, which aren't ours to pass on). Nothing is said while the
 /// catalogue isn't known (offline, at first), rather than guess.
 pub fn only_here(named: &[String], bundled: &[String], catalogue: &[CatFont], known: bool) -> Vec<String> {
@@ -789,7 +789,7 @@ impl crate::app::Studio {
             title: tr!("{font} isn't on this computer", font = font),
             body: tr!(
                 "This design's lettering is set in {font}, which isn't installed here and \
-                 isn't one ZigZag can download. It's shown, and would sew, in a stand-in \
+                 isn't one Threadquarters can download. It's shown, and would sew, in a stand-in \
                  font. Install {font} and open the design again to see it as it was made.",
                 font = font
             ),
@@ -904,7 +904,7 @@ impl crate::app::Studio {
                     family: f.clone(),
                     title: tr!("Couldn't download {font}", font = f),
                     body: tr!(
-                        "This lettering is set in {font}, which ZigZag couldn't download ({why}). \
+                        "This lettering is set in {font}, which Threadquarters couldn't download ({why}). \
                          It's shown, and would sew, in a stand-in font until {font} is here.",
                         font = f,
                         why = why

@@ -249,7 +249,7 @@ impl Typing {
 
 /// What a font menu lists: a search field (the keyboard's when the menu
 /// opens, so typing narrows the list straight away) and the fonts: those
-/// on this computer, and the rest of ZigZag's catalogue greyed out with a
+/// on this computer, and the rest of Threadquarters's catalogue greyed out with a
 /// download mark (picking one downloads it). Fonts made for embroidery
 /// carry a stitch mark. ↑ and ↓ step through the fonts listed that are
 /// here (not the catalogue's, which a click picks: each stepped past would
@@ -2199,7 +2199,7 @@ mod tests {
         s.update_lettering(0, &spec).unwrap();
         assert_eq!(s.new_text_spec().font, other, "in this session");
         assert_eq!(s.prefs.last_font.as_deref(), Some(other.as_str()));
-        // And the next time ZigZag opens, by the font alone.
+        // And the next time Threadquarters opens, by the font alone.
         let mut fresh = Studio::with_file(None, None);
         fresh.prefs.last_font = Some(other.clone());
         assert_eq!(fresh.new_text_spec().font, other, "next session");

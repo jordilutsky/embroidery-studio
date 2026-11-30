@@ -301,7 +301,7 @@ pub struct Params {
     /// `join=jump`, `join=run` in an id.
     pub join: Option<Join>,
     /// The cut, stop or join said of this object was set by an agent,
-    /// not by hand: the lists show it as they show what ZigZag decides
+    /// not by hand: the lists show it as they show what Threadquarters decides
     /// (an agent's choices are automatic ones, made for the person).
     /// Cleared when any of them is set by hand. `set=agent` in an id.
     pub agent_set: Option<bool>,

@@ -7,12 +7,12 @@
 //! choose (Settings › General › Layout), whose default is the only part
 //! that goes by the device (see [`COMPACT_FIRST`]).
 
-/// Whether other programs can be run and reach ZigZag: agents beside it
+/// Whether other programs can be run and reach Threadquarters: agents beside it
 /// (Claude Code, Codex) and the MCP server they call. Not on an iPad,
 /// which runs apps and nothing else.
 pub const PROGRAMS: bool = !cfg!(target_os = "ios");
 
-/// Whether ZigZag looks for its own updates and says how to get them. (An
+/// Whether Threadquarters looks for its own updates and says how to get them. (An
 /// iPad's come from the App Store.)
 pub const UPDATES: bool = !cfg!(target_os = "ios");
 

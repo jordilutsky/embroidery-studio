@@ -1,4 +1,4 @@
-//! Settings (ZigZag › Settings…, ⌘,): what's set once for this computer and
+//! Settings (Threadquarters › Settings…, ⌘,): what's set once for this computer and
 //! then left alone. Your machines and which one new documents start on;
 //! units, appearance and how stitches are drawn; which agent the Agent
 //! panel runs and the server other agents connect to. What changes from
@@ -55,7 +55,7 @@ impl Appearance {
 }
 
 /// What draws the window (Settings › General › Performance), read when
-/// ZigZag opens: eframe picks its renderer once, at launch.
+/// Threadquarters opens: eframe picks its renderer once, at launch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RendererChoice {
     /// The one that's best on this computer ([`crate::automatic_renderer`]).
@@ -87,7 +87,7 @@ impl RendererChoice {
 }
 
 /// The settings that aren't kept anywhere else (`settings.json` in
-/// ZigZag's settings folder). Machines, units and the agent keep their own
+/// Threadquarters's settings folder). Machines, units and the agent keep their own
 /// files, as before there was a Settings window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prefs {
@@ -124,12 +124,12 @@ pub struct Prefs {
     /// Keep each document's chats with the agent on this computer (see
     /// `history`).
     pub agent_history: bool,
-    /// Look for a newer ZigZag when it opens (and once a day).
+    /// Look for a newer Threadquarters when it opens (and once a day).
     pub auto_update: bool,
     /// Download an update that's found, and check it, so it's ready to
     /// go in (with `auto_update`).
     pub auto_download: bool,
-    /// The version of ZigZag that last opened here: another one opening
+    /// The version of Threadquarters that last opened here: another one opening
     /// says it's been updated (empty: none has said).
     pub seen_version: String,
     /// The font text was last set in: what new text starts in.
@@ -517,9 +517,9 @@ fn machine_row(
         egui::WidgetInfo::selected(egui::Role::CheckBox, true, default, tr!("Default: {name}", name = name))
     });
     let check = check.on_hover_text(if default {
-        tr("ZigZag opens on this machine")
+        tr("Threadquarters opens on this machine")
     } else {
-        tr("Make it the default: ZigZag opens on it")
+        tr("Make it the default: Threadquarters opens on it")
     });
     let row_over = resp.hovered() || check.hovered();
     if on {
@@ -766,7 +766,7 @@ pub(crate) fn note(ui: &mut egui::Ui, text: &str) {
     });
 }
 
-/// A value that's shown, not changed (one of ZigZag's machines).
+/// A value that's shown, not changed (one of Threadquarters's machines).
 fn value(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let p = pal_ui(ui);
     ui.label(egui::RichText::new(text).color(p.text))
@@ -942,7 +942,7 @@ impl Studio {
     }
 
     /// Machines: your machines, each with how it's reached; + adds one
-    /// (from ZigZag's catalogue, or one of your own), − takes one off. The
+    /// (from Threadquarters's catalogue, or one of your own), − takes one off. The
     /// one chosen, under a rule, with everything about it.
     fn settings_machines(&mut self, ui: &mut egui::Ui) {
         let top = ui.cursor().top();
@@ -981,7 +981,7 @@ impl Studio {
                     })
                     .inner;
                 let plus = icon_button(ui, Icon::Plus, tr("Add Machine…"), false, ROW_H)
-                    .on_hover_text(tr("Add a machine: one ZigZag knows, or one of your own"));
+                    .on_hover_text(tr("Add a machine: one Threadquarters knows, or one of your own"));
                 egui::Popup::menu(&plus)
                     // (Opening a brand doesn't close the list: choosing does.)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -1012,7 +1012,7 @@ impl Studio {
         if yours.is_empty() {
             caption(
                 ui,
-                tr("Add your machine with +: one ZigZag knows, or one of your own."),
+                tr("Add your machine with +: one Threadquarters knows, or one of your own."),
             );
         }
         // Your machines, a row each: its name, and its model.
@@ -1026,7 +1026,7 @@ impl Studio {
                 let default = self.machines.default_machine().map(str::to_string);
                 for m in &yours {
                     let on = selected.as_deref() == Some(m.id.as_str());
-                    // Its name, then what it is (ZigZag's model: two of the
+                    // Its name, then what it is (Threadquarters's model: two of the
                     // same are named apart). How it's reached is on its page.
                     let line = self
                         .machines
@@ -1051,7 +1051,7 @@ impl Studio {
                 }
             });
         // Its name clicked: typed in place; kept, a name of yours (one of
-        // ZigZag's first made yours, as its pencil does).
+        // Threadquarters's first made yours, as its pencil does).
         if let Some((id, name)) = rename {
             self.settings_ui.machine = Some(id.clone());
             self.settings_ui.renaming = Some((id, name));
@@ -1070,7 +1070,7 @@ impl Studio {
                 }
             }
         }
-        // The check on a row: that machine is the default (ZigZag opens on
+        // The check on a row: that machine is the default (Threadquarters opens on
         // it, and it's the one in use from now, for new documents too);
         // on the default, back to Automatic. (Your only machine is the
         // default anyway.)
@@ -1105,7 +1105,7 @@ impl Studio {
             self.settings_ui.edit = None;
         }
         match adding {
-            // One of ZigZag's (another of one you have: yours, numbered).
+            // One of Threadquarters's (another of one you have: yours, numbered).
             Some(Some(id)) => {
                 if let Some(id) = self.machines.add_model(&id) {
                     self.settings_ui.machine = Some(id);
@@ -1180,7 +1180,7 @@ impl Studio {
                 value(ui, &format_name(p.format)).labelled_by(lid);
             }
         });
-        // How a design gets to it: by a file, or straight from ZigZag
+        // How a design gets to it: by a file, or straight from Threadquarters
         // (which is what puts Send in the toolbar and the File menu).
         let link_name = |l: Option<&'static str>| {
             l.and_then(|l| profile::LINKS.iter().find(|k| k.0 == l))
@@ -1199,7 +1199,7 @@ impl Studio {
                     })
                     .response
                     .labelled_by(lid)
-                    .on_hover_text(tr("How a design gets to this machine. One ZigZag connects to has Send in the toolbar and the File menu; the rest take an exported file."));
+                    .on_hover_text(tr("How a design gets to this machine. One Threadquarters connects to has Send in the toolbar and the File menu; the rest take an exported file."));
             } else {
                 value(ui, link_name(p.link)).labelled_by(lid);
             }
@@ -1360,7 +1360,7 @@ impl Studio {
         }
 
         // Machines sent to over Wi-Fi: those found or added, for one that
-        // ZigZag sends to that way.
+        // Threadquarters sends to that way.
         if p.link == Some("brother-wlan") {
             group(ui, tr("Connections"), false);
             if std::mem::take(&mut self.settings_ui.to_connections) {
@@ -1378,7 +1378,7 @@ impl Studio {
         if mine && p != was {
             self.update_machine(p);
         }
-        // A pencil: change that part (one of ZigZag's machines first made
+        // A pencil: change that part (one of Threadquarters's machines first made
         // yours to change, under the same name); Done: it's kept.
         if let Some(part) = toggle {
             let now = self.settings_ui.edit.as_ref().map(|(_, x)| *x);
@@ -1422,7 +1422,7 @@ impl Studio {
         note(
             ui,
             tr(
-                "Translations are new: some panels are still in English. Agents, and the files ZigZag makes, use English.",
+                "Translations are new: some panels are still in English. Agents, and the files Threadquarters makes, use English.",
             ),
         );
 
@@ -1540,25 +1540,25 @@ impl Studio {
                                 |ui| ui.selectable_value(&mut prefs.renderer, r, label(r)),
                             )
                             .response
-                            .on_disabled_hover_text(tr("This build of ZigZag has OpenGL only."));
+                            .on_disabled_hover_text(tr("This build of Threadquarters has OpenGL only."));
                         }
                     })
                     .response
                     .labelled_by(lid)
-                    .on_hover_text(tr("What draws ZigZag's window"));
+                    .on_hover_text(tr("What draws Threadquarters's window"));
             });
             let wanted = crate::gpu::resolve(prefs.renderer);
             note(
                 ui,
                 &if wanted != running {
                     tr!(
-                        "Drawn with {running} now; with {wanted} from the next time ZigZag opens.",
+                        "Drawn with {running} now; with {wanted} from the next time Threadquarters opens.",
                         running = crate::gpu::label(running),
                         wanted = crate::gpu::label(wanted)
                     )
                 } else {
                     tr!(
-                        "Drawn with {running}. A change takes effect the next time ZigZag opens; if it can't start, ZigZag opens with the other.",
+                        "Drawn with {running}. A change takes effect the next time Threadquarters opens; if it can't start, Threadquarters opens with the other.",
                         running = crate::gpu::label(running)
                     )
                 },
@@ -1569,8 +1569,8 @@ impl Studio {
             group(ui, tr("Updates"), false);
             let mut check = false;
             row(ui, tr("Automatic"), |ui, _| {
-                ui.checkbox(&mut prefs.auto_update, tr("Look for updates when ZigZag opens"))
-                    .on_hover_text(tr("Asks GitHub for ZigZag's latest release, when it opens and once a day. Nothing about you or your designs is sent."));
+                ui.checkbox(&mut prefs.auto_update, tr("Look for updates when Threadquarters opens"))
+                    .on_hover_text(tr("Asks GitHub for Threadquarters's latest release, when it opens and once a day. Nothing about you or your designs is sent."));
             });
             row(ui, "", |ui, _| {
                 ui.add_enabled(
@@ -1679,7 +1679,7 @@ impl Studio {
         });
         note(
             ui,
-            tr("Each design's chats with the agent, kept in ZigZag's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."),
+            tr("Each design's chats with the agent, kept in Threadquarters's settings folder (not in the file). A design's last chat comes back with it for a day; older ones are under the clock in the Agent panel."),
         );
         if clear {
             self.agent.store.clear();
@@ -1725,7 +1725,7 @@ impl Studio {
         });
         note(
             ui,
-            tr("A change to the server takes effect the next time ZigZag opens."),
+            tr("A change to the server takes effect the next time Threadquarters opens."),
         );
 
         group(ui, tr("Log"), false);
@@ -1740,7 +1740,7 @@ impl Studio {
         });
         note(
             ui,
-            tr("Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in ZigZag's settings folder."),
+            tr("Every tool call: when, which tool, what it was asked and what it answered. Kept on this computer, in Threadquarters's settings folder."),
         );
         if show && let Some(file) = self.agent_log.file() {
             crate::agent_log::open_text(file);
@@ -1855,7 +1855,7 @@ mod tests {
         p.default_hoop = p.hoops[0];
         s.update_machine(p);
         assert_eq!(s.doc.settings.hoop, (300.0, 200.0));
-        // A document on another machine is left alone; and ZigZag's own
+        // A document on another machine is left alone; and Threadquarters's own
         // machines aren't changed from here.
         s.choose_machine(Some("brother-5x7"));
         let mut p = s.machines.find(&id).unwrap().clone();
@@ -1869,7 +1869,7 @@ mod tests {
             s.machines.find("melco-summit").unwrap().min_stitch_mm,
             Some(0.4)
         );
-        // A copy of one of ZigZag's is yours to change.
+        // A copy of one of Threadquarters's is yours to change.
         let copy = s.machines.duplicate("melco-summit").unwrap();
         assert!(s.machines.is_mine(&copy));
         let c = s.machines.find(&copy).unwrap();

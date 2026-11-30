@@ -12,7 +12,7 @@ use zigzag::geom::{Bounds, P};
 use zigzag::params::{FABRICS, Kind, Params, parse_hex, underlay};
 use zigzag::svg::{Geometry, Part};
 
-pub const INSTRUCTIONS: &str = "ZigZag is a machine-embroidery editor showing live documents on a hoop, one per tab; the tools work on the one in front (list_documents, switch_document, new_document). \
+pub const INSTRUCTIONS: &str = "Threadquarters is a machine-embroidery editor showing live documents on a hoop, one per tab; the tools work on the one in front (list_documents, switch_document, new_document). \
 Coordinates are millimetres from the hoop center (+x right, +y down). The person watching sees every change, and each tool call is one undo step. \
 Typical flow: get_design → add_svg (any SVG artwork) and add_text (lettering) → transform_objects to size and place → set_object to choose stitch types → render_preview to look at the stitches (artwork: true shows the drawing itself; region or object zooms in on details) → review_design (cost to sew and clarity, with what to fix) → check_design. Changes that are the person's to decide (how it looks against what it costs to sew) go to them as offer_choices, a question they answer with a click → save, or export (machine file or html worksheet). \
 Where a tool takes `objects` as one name or a list, \"all\" is every object; set_object takes `objects` too, to change several the same way at once (delete_object takes a list). combine_shapes is Illustrator's Pathfinder: it merges or cuts filled shapes (unite, minus_front, intersect, exclude, minus_back) or divides, trims, merges, crops or outlines them, so overlapping shapes aren't sewn twice or under one another. get_design's `selected` is what the person has selected on the canvas: what they mean by \"this\". \
@@ -593,7 +593,7 @@ pub fn tool_specs() -> Value {
         }),
         json!({
             "name": "list_machines",
-            "description": "The machines a document can be set up for (set_document's machine): ZigZag's and the user's own. Each has its hoops (width by height in mm), the hoop a new design starts in, the file format it reads if known, the shortest stitch and locks it asks for if any, its link if ZigZag sends designs straight to it (skitch: Bluetooth, brother-wlan: Wi-Fi, both with send_to_machine; the rest take an exported file), whether it has been sewn on from ZigZag, whether it's one of the user's machines (yours: added from ZigZag's or made_by_you), and whether the user made or changed it. Also the document's machine and the one new documents start with.",
+            "description": "The machines a document can be set up for (set_document's machine): Threadquarters's and the user's own. Each has its hoops (width by height in mm), the hoop a new design starts in, the file format it reads if known, the shortest stitch and locks it asks for if any, its link if Threadquarters sends designs straight to it (skitch: Bluetooth, brother-wlan: Wi-Fi, both with send_to_machine; the rest take an exported file), whether it has been sewn on from Threadquarters, whether it's one of the user's machines (yours: added from Threadquarters's or made_by_you), and whether the user made or changed it. Also the document's machine and the one new documents start with.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         }),
@@ -797,7 +797,7 @@ pub fn tool_specs() -> Value {
         }),
         json!({
             "name": "break_into_columns",
-            "description": "Break filled shapes sewn in satin into the columns they're sewn as, to see and adjust the route: each column becomes a two-rail satin object (its rails and rungs as paths), all in a group in the order ZigZag sews them. Satin columns one after another in one group, in the same thread and with the same settings, are sewn as one satin: in the order and direction they're in, the thread travelling on under the columns still to come and each column lapped under the one it ends against, so breaking a shape doesn't change how it's sewn. Afterwards reorder them with move_object, reshape their rails, or give one a trim with set_object to cut after it (the columns up to it are still one satin; a column with other settings of its own is sewn on its own). Text must be turned into shapes first.",
+            "description": "Break filled shapes sewn in satin into the columns they're sewn as, to see and adjust the route: each column becomes a two-rail satin object (its rails and rungs as paths), all in a group in the order Threadquarters sews them. Satin columns one after another in one group, in the same thread and with the same settings, are sewn as one satin: in the order and direction they're in, the thread travelling on under the columns still to come and each column lapped under the one it ends against, so breaking a shape doesn't change how it's sewn. Afterwards reorder them with move_object, reshape their rails, or give one a trim with set_object to cut after it (the columns up to it are still one satin; a column with other settings of its own is sewn on its own). Text must be turned into shapes first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -985,7 +985,7 @@ pub fn tool_specs() -> Value {
     }));
     tools.push(json!({
         "name": "send_to_machine",
-        "description": "Send the design straight to the document's machine, however ZigZag reaches it: a Brother Skitch over Bluetooth (as send_to_skitch); a Brother or Baby Lock machine with Wireless LAN over the network (link brother-wlan in list_machines), which gets the file in its Wi-Fi pocket; or a Brother or Baby Lock machine plugged into the computer by its USB cable (link brother-usb, and brother-wlan machines too), where it shows up as a drive and gets the file in its format. (A USB stick isn't sent to: use export.) The studio's Send to Machine window finds the machines and drives; pass `host` or `drive` to pick one (machine_status lists them), else the one chosen or the only one there. Check the design and get the person's go-ahead first.",
+        "description": "Send the design straight to the document's machine, however Threadquarters reaches it: a Brother Skitch over Bluetooth (as send_to_skitch); a Brother or Baby Lock machine with Wireless LAN over the network (link brother-wlan in list_machines), which gets the file in its Wi-Fi pocket; or a Brother or Baby Lock machine plugged into the computer by its USB cable (link brother-usb, and brother-wlan machines too), where it shows up as a drive and gets the file in its format. (A USB stick isn't sent to: use export.) The studio's Send to Machine window finds the machines and drives; pass `host` or `drive` to pick one (machine_status lists them), else the one chosen or the only one there. Check the design and get the person's go-ahead first.",
         "inputSchema": { "type": "object", "properties": {
             "host": { "type": "string", "description": "A machine on the network: its address, as machine_status lists it." },
             "drive": { "type": "string", "description": "A machine on its USB cable: its drive's name or path, as machine_status lists it." }
@@ -4124,7 +4124,7 @@ impl Studio {
             Some(_) => return Err("color must look like #rrggbb".into()),
         }
         // A cut, a stop or a join set by an agent: marked as its (the
-        // lists show it as they show ZigZag's own), and the object's
+        // lists show it as they show Threadquarters's own), and the object's
         // block kept in the order it was listed, so what's sewn after it
         // is what the agent saw there (see `Studio::block_pin`). In a
         // batch: at its end, since its later steps name objects by where
@@ -6365,7 +6365,7 @@ impl Studio {
         // (A document set up for a machine that takes a file isn't sent.)
         if !self.sends_direct() {
             return Err(format!(
-                "This document is set up for {}, which ZigZag doesn't send to: export a file for it instead (or change the document's machine with set_document).",
+                "This document is set up for {}, which Threadquarters doesn't send to: export a file for it instead (or change the document's machine with set_document).",
                 self.machine_label()
                     .or_else(|| self
                         .machines
@@ -6998,7 +6998,7 @@ mod tests {
             s
         };
         // One call: c runs on to d, as the agent saw them listed; marked
-        // as an agent's (the lists show it as they show ZigZag's own).
+        // as an agent's (the lists show it as they show Threadquarters's own).
         let mut s = fresh();
         let was = sewn(&s);
         assert_eq!(was, ["a", "c", "d", "b"]);
@@ -8701,7 +8701,7 @@ mod tests {
     #[test]
     fn an_object_answers_to_the_id_an_agent_gave_it() {
         // An agent that drew the design knows its objects by the ids it
-        // wrote; ZigZag shows those with spaces, and without the settings.
+        // wrote; Threadquarters shows those with spaces, and without the settings.
         let mut s = Studio::with_file(None, None);
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" viewBox="0 0 60 40">
             <rect id="Face_mask_fill_a=-45" x="5" y="5" width="30" height="30" fill="#777e84"/>
@@ -8937,7 +8937,7 @@ mod tests {
         ok(s.run_tool("export", &json!({ "path": at("x.pen"), "format": "pen" })));
         no(
             s.run_tool("open_file", &json!({ "path": at("x.pen") })),
-            "isn't a file ZigZag can open",
+            "isn't a file Threadquarters can open",
         );
         ok(s.run_tool("export", &json!({ "path": at("x.vp3"), "format": "vp3" })));
         ok(s.run_tool("open_file", &json!({ "path": at("x.vp3") })));

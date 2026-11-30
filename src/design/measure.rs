@@ -282,7 +282,7 @@ pub fn drawn_column(s: &Shape) -> Option<Rails> {
         .flatten()
 }
 
-/// Letters set as satins, each planned on its own as ZigZag plans it.
+/// Letters set as satins, each planned on its own as Threadquarters plans it.
 pub fn lettered(shapes: &[Shape]) -> Lettered {
     measured(shapes, &[], &PlanOptions::default())
 }

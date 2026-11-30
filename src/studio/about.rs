@@ -1,13 +1,13 @@
-//! About ZigZag: which version this is and where it lives.
-//! (ZigZag's own window rather than the system's About panel, whose text
+//! About Threadquarters: which version this is and where it lives.
+//! (Threadquarters's own window rather than the system's About panel, whose text
 //! can't carry links.)
 
 use crate::app::Studio;
 use eframe::egui;
 use zigzag::{i18n::tr, tr};
 
-/// ZigZag's home: the source, the releases and the issues.
-pub const GITHUB_URL: &str = "https://github.com/simpsoka/zigzag";
+/// Threadquarters's home: the source, the releases and the issues.
+pub const GITHUB_URL: &str = "https://github.com/jordilutsky/embroidery-studio";
 /// Help › Getting Started: the beginner's guide.
 pub const GETTING_STARTED_URL: &str = "https://zigzag.diy/guides/getting-started/";
 /// Help › Tools Glossary: every tool and stitch type, and how to use them.
@@ -26,7 +26,7 @@ impl Studio {
             egui::Id::unique("about"),
             dialog::Place::Center,
             |ui| {
-                dialog::heading(ui, "ZigZag");
+                dialog::heading(ui, "Threadquarters");
                 dialog::body(
                     ui,
                     &tr!(
@@ -36,7 +36,7 @@ impl Studio {
                 );
                 ui.add_space(crate::theme::space::S);
                 if ui
-                    .link(egui::RichText::new("github.com/simpsoka/zigzag").size(13.0))
+                    .link(egui::RichText::new("github.com/jordilutsky/embroidery-studio").size(13.0))
                     .on_hover_text(GITHUB_URL)
                     .clicked()
                 {

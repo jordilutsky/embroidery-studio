@@ -536,7 +536,7 @@ mod tests {
 
     #[test]
     fn a_prompt_says_why_the_server_is_off() {
-        // Another ZigZag holding the port isn't `--no-mcp`: the agent says which.
+        // Another Threadquarters holding the port isn't `--no-mcp`: the agent says which.
         let mut s = Studio::with_file(None, None);
         s.mcp_ui.port = Some(7878);
         s.mcp_ui.start_error = Some("address in use".into());

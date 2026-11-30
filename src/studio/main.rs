@@ -1,7 +1,7 @@
-//! ZigZag studio: visual stitch editor (egui, OpenGL via glow) with an
+//! Threadquarters studio: visual stitch editor (egui, OpenGL via glow) with an
 //! MCP server so agents can work on the same canvas.
 
-// A window app on Windows, so opening ZigZag.exe doesn't also open a console
+// A window app on Windows, so opening Threadquarters.exe doesn't also open a console
 // window. `attach_console` gives a launch from a terminal its output back.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -92,7 +92,7 @@ mod view_tools;
 mod widgets;
 mod wlan;
 
-/// Runs `cmd` without a console window of its own. ZigZag is a window app
+/// Runs `cmd` without a console window of its own. Threadquarters is a window app
 /// on Windows (above), so a console program it starts (curl, claude, codex)
 /// would otherwise open a console window for as long as it runs. Elsewhere
 /// it does nothing.
@@ -108,7 +108,7 @@ pub(crate) fn no_console(cmd: &mut std::process::Command) -> &mut std::process::
 
 /// Windows starts a window app without a console, so `--help`, crash
 /// messages and logs printed from a terminal would go nowhere. Use the
-/// console of the terminal that started ZigZag, if any (as Alacritty and
+/// console of the terminal that started Threadquarters, if any (as Alacritty and
 /// WezTerm do). Output that is already piped somewhere (an agent's
 /// `--mcp-stdio`, a script reading `--help`) stays where it goes.
 #[cfg(windows)]
@@ -129,20 +129,20 @@ fn attach_console() {
 fn attach_console() {}
 
 const USAGE: &str = "usage: zigzag-studio [design.svg | zigzag://open?url=… ...] [--select N] [--new-window] [--mcp-port PORT | --no-mcp | --mcp-stdio]\n\n  --mcp-stdio   no window: serve the MCP tools over stdin/stdout (headless, for agents)
-  --new-window  a window of its own, even with ZigZag running already (also ZIGZAG_NEW_WINDOW=1)
+  --new-window  a window of its own, even with Threadquarters running already (also ZIGZAG_NEW_WINDOW=1)
 
-With ZigZag running already, the files open as tabs in its window instead.";
+With Threadquarters running already, the files open as tabs in its window instead.";
 
 fn main() -> eframe::Result {
     // An updater asking whether this copy runs at all, before it's put in
     // the place of one that does (see `update::self_check`). Before
-    // anything that touches the settings folder or a running ZigZag.
+    // anything that touches the settings folder or a running Threadquarters.
     if std::env::args_os().nth(1).is_some_and(|a| a == update::SELF_CHECK) {
         std::process::exit(update::self_check());
     }
     gpu::bench::start();
     attach_console();
-    // A failure that stops ZigZag leaves a log to report (see `crash`).
+    // A failure that stops Threadquarters leaves a log to report (see `crash`).
     crash::install();
     // (To see the crash log and the report offer work: this fails on
     // purpose, as a real failure would.)
@@ -187,7 +187,7 @@ fn main() -> eframe::Result {
     if !platform::PROGRAMS {
         mcp_port = None;
     }
-    // Only one window: with ZigZag running already, it opens these files
+    // Only one window: with Threadquarters running already, it opens these files
     // and this launch is done (see `instance`). Not without a window, nor
     // for a capture run (a recording, or a script taking pictures), which
     // wants a window of its own, nor when asked for a window of its own
@@ -265,7 +265,7 @@ fn main() -> eframe::Result {
             // Room for the layout at the interface size in Settings.
             let (first, min) = ui_scale::first_window(prefs.ui_size);
             let v = eframe::egui::ViewportBuilder::default()
-                .with_title("ZigZag")
+                .with_title("Threadquarters")
                 .with_app_id("zigzag-studio")
                 .with_inner_size(first)
                 .with_min_inner_size(min)
@@ -302,7 +302,7 @@ fn main() -> eframe::Result {
     let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let up = started.clone();
     let result = eframe::run_native(
-        "ZigZag",
+        "Threadquarters",
         options,
         Box::new(move |cc| {
             up.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -312,7 +312,7 @@ fn main() -> eframe::Result {
         }),
     );
     // The renderer couldn't make its device or context, so the window
-    // never opened: ZigZag starts again with the other one (a process can
+    // never opened: Threadquarters starts again with the other one (a process can
     // make only one event loop), saying why in the status bar. Once only.
     if let Err(e) = &result
         && !started.load(std::sync::atomic::Ordering::SeqCst)
