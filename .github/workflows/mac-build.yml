@@ -1,0 +1,59 @@
+# Builds the Mac app on GitHub's machines, so nothing is built on Jordi's Mac.
+# Download the finished app from the run's "Artifacts" section.
+#
+# Not Apple-signed (that needs a paid Developer ID certificate), so the first
+# time you open it macOS says "unidentified developer": right-click the app
+# and choose Open, once. make-app.sh ad-hoc signs it, which is what lets
+# macOS remember the Bluetooth permission for the Skitch.
+name: Mac build
+
+on:
+  workflow_dispatch:        # lets you press the button yourself
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+jobs:
+  build:
+    name: Build ZigZag.app (Apple Silicon)
+    runs-on: macos-latest   # Apple Silicon, same as Jordi's Mac
+    timeout-minutes: 120
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # Keeps compiled dependencies between runs, so later builds are minutes
+      # rather than the best part of an hour.
+      - name: Reuse the last build's work
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build the app and the DMG
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: bash packaging/macos/make-app.sh --dmg
+
+      - name: What got built
+        run: ls -lh dist/
+
+      - name: Upload the DMG to download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZigZag-mac-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 90
+
+      # The .app on its own, in case the DMG is ever the awkward one.
+      - name: Upload the app on its own
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZigZag-mac-app
+          path: dist/ZigZag.app
+          if-no-files-found: error
+          retention-days: 90
