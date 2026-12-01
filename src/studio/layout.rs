@@ -1591,6 +1591,107 @@ impl Studio {
         }
     }
 
+    /// Object › Align Objects: the selected objects (a group, or a shape
+    /// and its outline, moving as one) lined up on the selection's edges or
+    /// centers, or spread so their centers are evenly apart. One undo step.
+    pub fn align_objects(&mut self, op: crate::commands::ObjAlign) {
+        use crate::commands::ObjAlign as A;
+        let sel = self.sel_indices();
+        // What moves as one: each object's group (as a click selects it),
+        // else the object with its outline.
+        let units = |by_group: bool| {
+            let groups = if by_group { self.click_groups(&sel) } else { vec![None; sel.len()] };
+            let mut keys: Vec<String> = Vec::new();
+            let mut units: Vec<Vec<usize>> = Vec::new();
+            for (k, &i) in sel.iter().enumerate() {
+                let key = match &groups[k] {
+                    Some(g) => format!("g:{g}"),
+                    None if self.doc.shapes[i].id.is_empty() => format!("u:{}", self.doc.shapes[i].uid),
+                    None => format!("s:{}", self.doc.shapes[i].id),
+                };
+                match keys.iter().position(|x| *x == key) {
+                    Some(u) => units[u].push(i),
+                    None => {
+                        keys.push(key);
+                        units.push(vec![i]);
+                    }
+                }
+            }
+            units
+        };
+        let mut units = units(true);
+        if units.len() < 2 {
+            // (All in one group: the objects inside it are what line up.)
+            units = units_one(&sel, &self.doc.shapes);
+        }
+        if units.len() < 2 {
+            self.status = tr("Select two or more objects to line up.").into();
+            return;
+        }
+        let bounds: Vec<Bounds> = units
+            .iter()
+            .map(|u| {
+                let mut b = Bounds::empty();
+                for &i in u {
+                    let sb = shape_bounds(&self.doc.shapes[i]);
+                    if !sb.is_empty() {
+                        b.add(sb.min);
+                        b.add(sb.max);
+                    }
+                }
+                b
+            })
+            .collect();
+        let all = self.selection_bounds();
+        let mut moves: Vec<P> = bounds
+            .iter()
+            .map(|b| match op {
+                A::Left => P::new(all.min.x - b.min.x, 0.0),
+                A::Across => P::new(all.center().x - b.center().x, 0.0),
+                A::Right => P::new(all.max.x - b.max.x, 0.0),
+                A::Top => P::new(0.0, all.min.y - b.min.y),
+                A::Down => P::new(0.0, all.center().y - b.center().y),
+                A::Bottom => P::new(0.0, all.max.y - b.max.y),
+                A::SpreadAcross | A::SpreadDown => P::new(0.0, 0.0),
+            })
+            .collect();
+        if matches!(op, A::SpreadAcross | A::SpreadDown) {
+            let across = op == A::SpreadAcross;
+            let c = |b: &Bounds| if across { b.center().x } else { b.center().y };
+            let mut order: Vec<usize> = (0..bounds.len()).collect();
+            order.sort_by(|&a, &b| c(&bounds[a]).total_cmp(&c(&bounds[b])));
+            let (first, last) = (c(&bounds[order[0]]), c(&bounds[*order.last().unwrap()]));
+            let step = (last - first) / (order.len() - 1) as f64;
+            for (k, &u) in order.iter().enumerate() {
+                let d = first + step * k as f64 - c(&bounds[u]);
+                moves[u] = if across { P::new(d, 0.0) } else { P::new(0.0, d) };
+            }
+        }
+        let uids: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();
+        let work: Vec<(Vec<usize>, P)> = units
+            .iter()
+            .zip(&moves)
+            .filter(|(_, m)| m.x.abs() > 1e-9 || m.y.abs() > 1e-9)
+            .map(|(u, &m)| (self.doc.with_outlines(u), m))
+            .collect();
+        if work.is_empty() {
+            self.status = tr("Already lined up.").into();
+            return;
+        }
+        match self.structural(|d| {
+            for (idx, m) in &work {
+                d.transform(idx, translation(*m))?;
+            }
+            Ok(())
+        }) {
+            Ok(()) => {
+                self.restore_selection(&uids);
+                self.status = trn!("Lined up {n} object.", "Lined up {n} objects.", n = units.len());
+            }
+            Err(e) => self.status = tr!("Couldn't line them up: {error}", error = format!("{e:#}")),
+        }
+    }
+
     /// Paste in Front (`front`) or in Back: the copy exactly where it was
     /// copied from, no offset, listed just above the top object selected
     /// (just below the lowest), as Illustrator's ⌘F and ⌘B. With nothing
@@ -3238,6 +3339,76 @@ mod tests {
         assert_eq!(h.state().player, Some(100));
     }
 
+    fn three_squares() -> Harness<'static, Studio> {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="60mm" viewBox="0 0 100 60">
+            <rect id="aa" x="5" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="bb" x="30" y="20" width="20" height="10" fill="#00a000"/>
+            <rect id="cc" x="80" y="40" width="10" height="10" fill="#0000c0"/>
+        </svg>"##;
+        let doc = zigzag::document::Document::from_svg(svg, "t", None).unwrap();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1000.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(None, None));
+        h.state_mut().set_document(doc);
+        h.run_steps(3);
+        h
+    }
+
+    #[test]
+    fn paste_in_front_and_back_land_in_place_beside_the_selection() {
+        let mut h = three_squares();
+        let ids = |h: &Harness<'_, Studio>| h.state().doc.shapes.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+        let bb = index_of(&h, "bb");
+        let was = shape_bounds(&h.state().doc.shapes[bb]);
+        h.state_mut().select_index(Some(bb));
+        h.state_mut().copy_selected();
+        h.state_mut().paste_in_place(true);
+        h.run_steps(2);
+        let order = ids(&h);
+        assert_eq!(order.len(), 4);
+        let copy = h.state().sel_index().unwrap();
+        assert_eq!(copy, 2, "right after bb: {order:?}");
+        let now = shape_bounds(&h.state().doc.shapes[copy]);
+        assert!((now.min.x - was.min.x).abs() < 1e-6 && (now.min.y - was.min.y).abs() < 1e-6, "not moved");
+        // In back: just before what's selected.
+        let aa = index_of(&h, "aa");
+        h.state_mut().select_index(Some(aa));
+        h.state_mut().paste_in_place(false);
+        h.run_steps(2);
+        assert_eq!(h.state().sel_index(), Some(0));
+        assert_eq!(h.state().doc.shapes.len(), 5);
+    }
+
+    #[test]
+    fn align_lines_objects_up_on_the_selection_and_distribute_spreads_them() {
+        let mut h = three_squares();
+        let all: Vec<usize> = (0..3).collect();
+        h.state_mut().set_selection(&all);
+        h.state_mut().align_objects(crate::commands::ObjAlign::Left);
+        h.run_steps(2);
+        for i in 0..3 {
+            let b = shape_bounds(&h.state().doc.shapes[i]);
+            assert!((b.min.x - 50.0).abs() < 0.01, "left edge at 5 mm: {}", b.min.x);
+        }
+        h.state_mut().set_selection(&all);
+        h.state_mut().align_objects(crate::commands::ObjAlign::Bottom);
+        h.run_steps(2);
+        for i in 0..3 {
+            let b = shape_bounds(&h.state().doc.shapes[i]);
+            assert!((b.max.y - 500.0).abs() < 0.01, "bottom at 50 mm: {}", b.max.y);
+        }
+        // Undo is one step for all of them.
+        h.state_mut().run_action(crate::commands::Action::Undo);
+        h.run_steps(2);
+        assert!((shape_bounds(&h.state().doc.shapes[0]).max.y - 150.0).abs() < 0.01);
+        // Spread down: centers evenly apart between the first and last.
+        h.state_mut().set_selection(&all);
+        h.state_mut().align_objects(crate::commands::ObjAlign::SpreadDown);
+        h.run_steps(2);
+        let cy: Vec<f64> = (0..3).map(|i| shape_bounds(&h.state().doc.shapes[i]).center().y).collect();
+        assert!(((cy[1] - cy[0]) - (cy[2] - cy[1])).abs() < 0.01, "{cy:?}");
+    }
+
     #[test]
     fn a_copy_goes_on_the_system_clipboard_so_the_os_sends_a_paste() {
         let mut h = studio();
@@ -3301,4 +3472,22 @@ pub fn pathfinder_icon(op: zigzag::document::Pathfinder) -> crate::icons::Icon {
         P::Outline => Icon::PathOutline,
         P::MinusBack => Icon::PathMinusBack,
     }
+}
+
+/// The objects of `sel` as what moves as one when the groups don't tell
+/// them apart: each object with its outline (they share an id).
+fn units_one(sel: &[usize], shapes: &[zigzag::svg::Shape]) -> Vec<Vec<usize>> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut units: Vec<Vec<usize>> = Vec::new();
+    for &i in sel {
+        let key = if shapes[i].id.is_empty() { format!("#{}", shapes[i].uid) } else { shapes[i].id.clone() };
+        match keys.iter().position(|x| *x == key) {
+            Some(u) => units[u].push(i),
+            None => {
+                keys.push(key);
+                units.push(vec![i]);
+            }
+        }
+    }
+    units
 }

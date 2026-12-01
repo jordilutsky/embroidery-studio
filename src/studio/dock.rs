@@ -5757,6 +5757,23 @@ impl Studio {
         };
         let count = subjects.len();
         let name = self.names.get(i).cloned().unwrap_or_default();
+        // The size of what's selected, always in sight (to change it: the
+        // Transform panel).
+        let b = self.selection_bounds();
+        if !b.is_empty() {
+            let (w, h) = (b.width() / 10.0, b.height() / 10.0);
+            ui.label(
+                egui::RichText::new(tr!(
+                    "Size  {w} × {h} mm  ({wi} × {hi} in)",
+                    w = format!("{w:.1}"),
+                    h = format!("{h:.1}"),
+                    wi = format!("{:.2}", w / 25.4),
+                    hi = format!("{:.2}", h / 25.4)
+                ))
+                .strong(),
+            )
+            .on_hover_text(tr("Width × height of what's selected. Type a new size in the Transform panel (Window › Transform)."));
+        }
         if count > 1 {
             caption(
                 ui,
@@ -8376,6 +8393,7 @@ mod tests {
 
     #[test]
     fn shift_click_selects_every_row_between_and_cmd_click_one() {
+        use egui_kittest::kittest::NodeT;
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
             <rect id="aa" x="5" y="5" width="10" height="10" fill="#c00000"/>
             <rect id="bb" x="20" y="5" width="10" height="10" fill="#00a000"/>
@@ -8401,20 +8419,19 @@ mod tests {
         };
         let click = |h: &mut Harness<'_, Studio>, name: &str, m: egui::Modifiers| {
             let at = row(h, name);
-            // (Held through every frame of the click.)
-            h.input_mut().modifiers = m;
-            h.hover_at(at);
-            h.input_mut().modifiers = m;
+            // (The modifiers ride on the pointer's own events, as egui
+            // reads them.)
+            h.event(egui::Event::PointerMoved(at));
             h.run_steps(1);
-            h.input_mut().modifiers = m;
-            h.drag_at(at);
-            h.input_mut().modifiers = m;
-            h.run_steps(1);
-            h.input_mut().modifiers = m;
-            h.drop_at(at);
-            h.input_mut().modifiers = m;
-            h.run_steps(1);
-            h.input_mut().modifiers = egui::Modifiers::NONE;
+            for pressed in [true, false] {
+                h.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: m,
+                });
+                h.run_steps(1);
+            }
             h.run_steps(2);
         };
         let names = |h: &Harness<'_, Studio>| {
@@ -8433,6 +8450,9 @@ mod tests {
         // ⌘: one row in or out.
         click(&mut h, "bb", egui::Modifiers::COMMAND);
         assert_eq!(names(&h), ["aa", "cc", "dd"]);
+        // The Stitch panel says the size of what's selected.
+        click(&mut h, "aa", egui::Modifiers::NONE);
+        assert!(h.query_by_label("Size  10.0 × 10.0 mm  (0.39 × 0.39 in)").is_some());
     }
 
     #[test]

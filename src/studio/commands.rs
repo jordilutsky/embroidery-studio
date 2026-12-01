@@ -11,6 +11,20 @@ use zigzag::i18n::tr;
 use zigzag::params::Kind;
 use zigzag::tr;
 
+/// Object › Align Objects: Illustrator's Align panel's buttons, for the
+/// objects selected (a group as one), lined up with the selection's edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObjAlign {
+    Left,
+    Across,
+    Right,
+    Top,
+    Down,
+    Bottom,
+    SpreadAcross,
+    SpreadDown,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Object › Route Thread Along Path, Edit Thread Route, Clear Thread Route.
@@ -51,6 +65,7 @@ pub enum Action {
     /// was copied from, just above or below what's selected.
     PasteInFront,
     PasteInBack,
+    AlignObjects(ObjAlign),
     Duplicate,
     Delete,
     SelectAll,
@@ -392,6 +407,22 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                             ),
                         ])
                         .collect(),
+                ),
+                Sep,
+                Sub(
+                    "Align Objects",
+                    vec![
+                        Item(Action::AlignObjects(ObjAlign::Left), "Left Edges", None),
+                        Item(Action::AlignObjects(ObjAlign::Across), "Centers Across", None),
+                        Item(Action::AlignObjects(ObjAlign::Right), "Right Edges", None),
+                        Sep,
+                        Item(Action::AlignObjects(ObjAlign::Top), "Top Edges", None),
+                        Item(Action::AlignObjects(ObjAlign::Down), "Centers Down", None),
+                        Item(Action::AlignObjects(ObjAlign::Bottom), "Bottom Edges", None),
+                        Sep,
+                        Item(Action::AlignObjects(ObjAlign::SpreadAcross), "Distribute Across", None),
+                        Item(Action::AlignObjects(ObjAlign::SpreadDown), "Distribute Down", None),
+                    ],
                 ),
                 Sep,
                 Item(Action::Group, "Group", cmd(Key::G)),
@@ -834,6 +865,7 @@ impl Studio {
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
+            Action::AlignObjects(_) => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -923,6 +955,7 @@ impl Studio {
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
+            Action::AlignObjects(_) => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1108,6 +1141,7 @@ impl Studio {
             Action::Paste => self.paste(),
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
+            Action::AlignObjects(op) => self.align_objects(op),
             Action::Duplicate => self.duplicate_selected(),
             Action::Delete => self.delete_selection(),
             Action::SelectAll => {
