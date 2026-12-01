@@ -590,7 +590,6 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
             p.rect_stroke(track, side * 0.23, s, eframe::egui::StrokeKind::Inside);
             p.circle_filled(at(0.71, 0.5), side * 0.16, c);
         }
-        }
         Icon::JoinPieces => {
             // Two pieces of satin, side by side...
             let thick = Stroke::new(side * 0.16, c);
