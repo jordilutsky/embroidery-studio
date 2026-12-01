@@ -120,19 +120,32 @@ impl Studio {
         let on_satin = self.sel_index().is_some_and(|i| {
             self.doc.shapes.get(i).is_some_and(|s| s.params.kind == Some(zigzag::params::Kind::Satin))
         });
-        if self.tool == Tool::Rails && !on_satin {
+        // N or Z on a traced satin: its own rails and angle lines (the
+        // purple ones), to change straight away. The one selected, or else
+        // the one under the pointer: no selecting first.
+        let traced = |s: &zigzag::svg::Shape| {
+            s.params.kind == Some(zigzag::params::Kind::Satin)
+                && s.params.rails.is_none()
+                && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+        };
+        let target = self.sel_index().filter(|&i| self.doc.shapes.get(i).is_some_and(traced)).or_else(|| {
+            if self.sel_index().is_some() {
+                return None;
+            }
+            let at = resp.hover_pos().map(|q| self.view.to_design(rect, q))?;
+            (0..self.doc.shapes.len()).rev().find(|&k| {
+                traced(&self.doc.shapes[k])
+                    && zigzag::checks::satin_area(&self.doc.shapes[k])
+                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+            })
+        });
+        if self.tool == Tool::Rails && !on_satin && (cutting || target.is_none()) {
             self.free_rails_canvas(ui, resp, painter, rect, cutting);
             return;
         }
-        // N or Z on a traced satin: its own rails and angle lines (the
-        // purple ones), to change straight away.
         if !cutting
             && self.railed().is_none()
-            && let Some(i) = self.sel_index()
-            && self.doc.shapes.get(i).is_some_and(|s| {
-                s.params.kind == Some(zigzag::params::Kind::Satin)
-                    && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
-            })
+            && let Some(i) = target
         {
             self.auto_rails_canvas(ui, resp, painter, rect, i, n_tool);
             return;
