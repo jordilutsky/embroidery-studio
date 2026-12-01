@@ -63,6 +63,11 @@ pub struct SatinParams {
     /// and the stitch back (a true zigzag). Otherwise one goes straight
     /// across and the other takes the whole step.
     pub even: bool,
+    /// Sew on forward: the top stitches run from the column's start to its
+    /// far end, so the needle leaves at the far end (an underlay that ends
+    /// there walks back along the middle first, out of sight under the
+    /// satin). For cursive built by hand, flowing letter to letter.
+    pub forward: bool,
 }
 
 /// The pattern a satin column's top stitches make (Ink/Stitch's satin,
@@ -995,6 +1000,14 @@ fn underlay_and_top(r: &Rails, p: &SatinParams) -> (Polyline, bool, Polyline) {
         }
         out.extend(pass);
         at_end = !at_end;
+    }
+    // Forward: back along the middle to the start, under the satin, so the
+    // top stitches go on to the far end.
+    if p.forward && at_end {
+        let mut back: Polyline = pairs(r, p.run_len).into_iter().map(|(a, b)| a.lerp(b, 0.5)).collect();
+        back.reverse();
+        out.extend(back);
+        at_end = false;
     }
 
     // Top stitching.
@@ -2032,7 +2045,29 @@ mod tests {
             style: Default::default(),
             lean: 0.0,
             even: false,
+            forward: false,
         }
+    }
+
+    #[test]
+    fn forward_ends_at_the_far_end_whatever_the_underlay() {
+        let r = Rails {
+            a: vec![P::new(0.0, 0.0), P::new(400.0, 0.0)],
+            b: vec![P::new(0.0, 40.0), P::new(400.0, 40.0)],
+            closed: false,
+            sync: Vec::new(),
+        };
+        for ul in [0, underlay::CENTER, underlay::CENTER | underlay::CONTOUR, underlay::CONTOUR, underlay::CENTER | underlay::ZIGZAG] {
+            let mut p = params(ul);
+            p.forward = true;
+            let pts = column(&r, &p);
+            let last = *pts.last().unwrap();
+            assert!(last.x > 350.0, "underlay {ul}: ends at {last:?}");
+            assert!(pts[0].x < 50.0, "underlay {ul}: starts at {:?}", pts[0]);
+        }
+        // Not forward, with a center underlay: it comes back to the start.
+        let pts = column(&r, &params(underlay::CENTER));
+        assert!(pts.last().unwrap().x < 50.0);
     }
 
     #[test]
@@ -3103,6 +3138,7 @@ mod tests {
                             style,
                             lean: 0.1,
                             even,
+                            forward: false,
                         };
                         for laps in [NO_LAPS, [lap0, None], [None, lap1], [lap0, lap1]] {
                             let (plain, lapped) = column_with_laps(&r, &p, &laps);

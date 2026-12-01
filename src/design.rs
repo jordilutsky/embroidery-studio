@@ -2121,6 +2121,9 @@ fn satin_pieces_strip(
                     style: p.satin_style(),
                     lean: p.satin_lean().to_radians(),
                     even: p.satin_even(),
+                    // (Cursive built by hand sews on forward, letter to
+                    // letter.)
+                    forward: p.rails.is_some(),
                 };
                 let (fwd, sewn) = satin::column_with_laps(rails, &sp, &laps);
                 let (alt, alt_sewn) = if !rails.closed {
@@ -2434,6 +2437,7 @@ fn applique_runs(rings: &[Polyline], shape: &Shape, opt: &PlanOptions) -> ShapeR
         style: Default::default(),
         lean: 0.0,
         even: false,
+        forward: false,
     };
     let tack: Vec<Piece> = closed
         .iter()
@@ -2455,6 +2459,7 @@ fn applique_runs(rings: &[Polyline], shape: &Shape, opt: &PlanOptions) -> ShapeR
         style: Default::default(),
         lean: 0.0,
         even: p.satin_even(),
+        forward: false,
     };
     let cover: Vec<Piece> = closed
         .iter()
