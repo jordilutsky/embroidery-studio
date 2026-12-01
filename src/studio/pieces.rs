@@ -219,7 +219,36 @@ impl Studio {
         // (Of what's selected, as Direct Selection shows them; with nothing
         // selected, just the loose ends of lines: a traced design has
         // thousands of points.)
-        let idx = self.sel_indices();
+        // The objects whose pen points show: every object of the sections
+        // picked, and what's selected; each in a color of its own (so two
+        // objects to join are told apart, and one color once they're one).
+        let picked_now = self.view_tools.join_pick.1.clone();
+        let mut idx: Vec<usize> = Vec::new();
+        for &(b, r) in &picked_now {
+            if let Some(s) = sections.iter().find(|s| (s.b, s.r) == (b, r)) {
+                for &k in &s.shapes {
+                    if !idx.contains(&k) {
+                        idx.push(k);
+                    }
+                }
+            }
+        }
+        for k in self.sel_indices() {
+            if !idx.contains(&k) {
+                idx.push(k);
+            }
+        }
+        let object_colors = [
+            Color32::from_rgb(250, 204, 21),
+            Color32::from_rgb(52, 199, 89),
+            Color32::from_rgb(56, 189, 248),
+            Color32::from_rgb(244, 114, 182),
+        ];
+        let color_of: std::collections::HashMap<usize, Color32> = idx
+            .iter()
+            .enumerate()
+            .filter_map(|(n, &k)| Some((self.doc.shapes.get(k)?.uid, object_colors[n % object_colors.len()])))
+            .collect();
         let mut pens: Vec<(usize, P)> = open.iter().map(|e| (e.0, e.2)).collect();
         for i in idx {
             if let Ok(path) = self.doc.edit_path(i) {
@@ -239,9 +268,10 @@ impl Studio {
         for &(u, q) in &pens {
             let picked = self.view_tools.join_point.is_some_and(|(pu, pq)| pu == u && pq.dist(q) < 1e-6);
             let lit = picked || hot_pen.is_some_and(|(hu, hq)| hu == u && hq.dist(q) < 1e-6);
+            let c = color_of.get(&u).copied().unwrap_or(p.accent);
             let sq = Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 10.0 } else { 6.0 }));
-            painter.rect_filled(sq, 0.0, if picked { p.accent } else { Color32::WHITE });
-            painter.rect_stroke(sq, 0.0, Stroke::new(1.2, p.accent), egui::StrokeKind::Inside);
+            painter.rect_filled(sq, 0.0, if picked { c } else { Color32::WHITE });
+            painter.rect_stroke(sq, 0.0, Stroke::new(if lit { 2.0 } else { 1.4 }, c), egui::StrokeKind::Inside);
         }
         if let (Some((_, q)), Some(h)) = (self.view_tools.join_point, hover) {
             painter.line_segment([to_s(q), h], Stroke::new(1.5, p.accent));
