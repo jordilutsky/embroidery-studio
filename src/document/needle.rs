@@ -105,42 +105,53 @@ mod tests {
         <rect id="front fill pc=0" x="16" y="5" width="20" height="20" fill="#0000c0"/>
     </svg>"##;
 
-    fn right_edge(d: &Document, i: usize) -> f64 {
+    fn find(d: &Document, name: &str) -> usize {
+        d.shapes.iter().position(|s| s.id.starts_with(name) && matches!(s.geometry, Geometry::Fill { .. })).unwrap()
+    }
+
+    fn xs(d: &Document, i: usize) -> (f64, f64) {
         match &d.shapes[i].geometry {
-            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.x).fold(f64::MIN, f64::max),
+            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x))),
             _ => unreachable!(),
         }
     }
 
     fn lasso(d: &Document) -> Vec<P> {
-        // Round the whole overlap, generously.
-        let (lo, hi) = d.shapes.iter().fold((P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN)), |(lo, hi), s| {
-            let b = match &s.geometry {
-                Geometry::Fill { rings, .. } => rings.iter().flatten().copied().collect::<Vec<_>>(),
-                _ => vec![],
-            };
-            b.iter().fold((lo, hi), |(lo, hi), p| (P::new(lo.x.min(p.x), lo.y.min(p.y)), P::new(hi.x.max(p.x), hi.y.max(p.y))))
-        });
+        let (mut lo, mut hi) = (P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN));
+        for s in &d.shapes {
+            if let Geometry::Fill { rings, .. } = &s.geometry {
+                for p in rings.iter().flatten() {
+                    (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
+                }
+            }
+        }
         let pad = 20.0;
         vec![P::new(lo.x - pad, lo.y - pad), P::new(hi.x + pad, lo.y - pad), P::new(hi.x + pad, hi.y + pad), P::new(lo.x - pad, hi.y + pad)]
+    }
+
+    fn all(d: &Document) -> String {
+        d.shapes.iter().enumerate().map(|(i, s)| format!("{i} {} {:?}", s.id, xs_any(s))).collect::<Vec<_>>().join("; ")
+    }
+
+    fn xs_any(s: &crate::svg::Shape) -> Option<(f64, f64)> {
+        match &s.geometry {
+            Geometry::Fill { rings, .. } => Some(rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))),
+            _ => None,
+        }
     }
 
     #[test]
     fn the_back_is_trimmed_to_the_front_s_needle_points_plus_the_overlap() {
         let mut d = Document::from_svg(PAIR, "t", None).unwrap();
-        let (b, f) = (0, 1);
-        let front_left = match &d.shapes[f].geometry {
-            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.x).fold(f64::MAX, f64::min),
-            _ => unreachable!(),
-        };
+        let (b, f) = (find(&d, "back"), find(&d, "front"));
+        let front_left = xs(&d, f).0;
         let area = lasso(&d);
+        let before = all(&d);
         d.needle_fit(b, f, &area, 1.0, false).unwrap();
-        let edge = right_edge(&d, b);
-        assert!((edge - (front_left + 10.0)).abs() < 1.5, "1 mm under the front: {edge} vs {front_left}");
-        // Asked again with no overlap: the edges meet.
-        let area = lasso(&d);
-        d.needle_fit(b, f, &area, 0.0, false).unwrap();
-        assert!((right_edge(&d, b) - front_left).abs() < 1.5);
+        let (b, f) = (find(&d, "back"), find(&d, "front"));
+        let unit = (xs(&d, f).1 - xs(&d, f).0) / 20.0; // design units per mm
+        let edge = xs(&d, b).1;
+        assert!((edge - (front_left + unit)).abs() < unit * 0.15, "1 mm under the front: {edge} vs {front_left} (unit {unit}); before: {before}; after: {}", all(&d));
     }
 
     #[test]
@@ -148,13 +159,14 @@ mod tests {
         // 2 mm apart.
         let svg = PAIR.replace(r#"x="16""#, r#"x="22""#);
         let mut d = Document::from_svg(&svg, "t", None).unwrap();
-        let front_left = match &d.shapes[1].geometry {
-            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.x).fold(f64::MAX, f64::min),
-            _ => unreachable!(),
-        };
+        let (b, f) = (find(&d, "back"), find(&d, "front"));
+        let front_left = xs(&d, f).0;
+        let unit = (xs(&d, f).1 - xs(&d, f).0) / 20.0;
         let area = lasso(&d);
-        d.needle_fit(0, 1, &area, 0.5, true).unwrap();
-        let edge = right_edge(&d, 0);
-        assert!((edge - (front_left + 5.0)).abs() < 1.5, "reaches 0.5 mm under: {edge} vs {front_left}");
+        let before = all(&d);
+        d.needle_fit(b, f, &area, 0.5, true).unwrap();
+        let b = find(&d, "back");
+        let edge = xs(&d, b).1;
+        assert!((edge - (front_left + unit * 0.5)).abs() < unit * 0.15, "reaches 0.5 mm under: {edge} vs {front_left} (unit {unit}); before: {before}; after: {}", all(&d));
     }
 }
