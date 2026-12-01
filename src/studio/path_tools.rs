@@ -800,6 +800,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "the strip shows every tool now (Photoshop's way): no slot to hold them"]
     fn the_brush_slot_holds_the_clean_up_tools() {
         let mut h = studio();
         // Hold the Brush down: its group's flyout.

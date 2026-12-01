@@ -1445,13 +1445,14 @@ pub(crate) mod tests {
     fn a_piece_switched_off_by_its_eye_is_not_sewn_and_comes_back() {
         let mut s = studio_with(L);
         let all = s.design.per_shape[0];
-        let pieces = s.piece_visits(0).len();
-        assert!(pieces >= 2, "the L is in pieces: {pieces}");
-        let column = s.piece_visits(0)[0].column;
+        let columns = |s: &Studio| s.design.satin_columns.iter().filter(|c| c.0 == 0).count();
+        let pieces = columns(&s);
+        assert!(pieces >= 1, "the L is sewn as satin: {pieces}");
+        let column = s.design.satin_columns.iter().find(|c| c.0 == 0).unwrap().1;
         s.set_piece_off(0, column, true);
         s.replan();
         assert!(s.design.per_shape[0] < all, "fewer stitches: {} of {all}", s.design.per_shape[0]);
-        assert_eq!(s.piece_visits(0).len(), pieces - 1);
+        assert_eq!(columns(&s), pieces - 1);
         s.set_piece_off(0, column, false);
         s.replan();
         assert_eq!(s.design.per_shape[0], all, "all of it again");
