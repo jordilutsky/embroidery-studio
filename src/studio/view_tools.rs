@@ -68,6 +68,11 @@ pub struct ViewTools {
     /// D: each section's start (green) and end (red) dots shown, in every
     /// tool (Join Pieces shows them anyway).
     pub show_dots: bool,
+    /// N with Option: the first rail edge picked, for the second.
+    pub edge_first: Option<Vec<zigzag::geom::P>>,
+    /// Walking: a walking path's end being dragged (object uid, its last
+    /// point or its first).
+    pub walk_drag: Option<(usize, bool)>,
     /// Crossings: those found, and the plan they're of.
     pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
     pub points: bool,
@@ -137,6 +142,8 @@ impl Default for ViewTools {
             split_from: None,
             auto_rung: None,
             show_dots: false,
+            edge_first: None,
+            walk_drag: None,
             crossings: None,
             points: false,
             gpu_stitches: true,

@@ -381,6 +381,10 @@ impl Studio {
                 return;
             }
         }
+        if let Some(first) = &self.view_tools.edge_first {
+            let pts: Vec<Pos2> = first.iter().map(|&q| to_s(q)).collect();
+            painter.add(egui::Shape::line(pts, Stroke::new(4.0, RAIL)));
+        }
         if !resp.clicked() {
             if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
                 painter.line_segment([to_s(from.at), h], Stroke::new(1.5, purple));
@@ -390,6 +394,39 @@ impl Studio {
         let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
         let px = self.view.scale as f64 / 10.0;
         let tol = REACH as f64 / px;
+        // N with Option: pick the rails yourself, each an edge of the
+        // outline (between two of its corners); the second makes the satin.
+        if n_tool && ui.input(|k| k.modifiers.alt) {
+            let Some(edge) = self.outline_edge(i, q, tol * 2.0) else {
+                self.status = tr("Option-click right on the outline's edge.").into();
+                return;
+            };
+            match self.view_tools.edge_first.take() {
+                Some(first) => {
+                    let mut made = None;
+                    match self.structural(|d| {
+                        made = Some(d.satin_from_edges(i, &first, &edge)?);
+                        Ok(())
+                    }) {
+                        Ok(()) => {
+                            if let Some(k) = made {
+                                self.select_index(Some(k));
+                            }
+                            self.status = tr("Rails set: a satin between those two edges, by hand. N adds rungs, Z turns them.").into();
+                        }
+                        Err(e) => {
+                            self.undo.pop();
+                            self.status = format!("{}: {e}", tr("Couldn't make it"));
+                        }
+                    }
+                }
+                None => {
+                    self.view_tools.edge_first = Some(edge);
+                    self.status = tr("First rail picked. Option-click the edge across from it for the second.").into();
+                }
+            }
+            return;
+        }
         // Which rail was clicked: (column, first rail or second, where).
         let hit = columns
             .iter()
@@ -419,6 +456,55 @@ impl Studio {
             let (a, b) = if side == 0 { (at, across) } else { (across, at) };
             self.rung_by_hand(i, c, None, (a, b));
         }
+    }
+
+    /// The edge of filled satin `i`'s outline at `q` (within `tol`): the
+    /// stretch of it either side, up to the nearest sharp inside corner, or
+    /// round to where it turns back on itself (a stroke's end).
+    pub(crate) fn outline_edge(&self, i: usize, q: P, tol: f64) -> Option<Vec<P>> {
+        let zigzag::svg::Geometry::Fill { rings, rule } = &self.doc.shapes.get(i)?.geometry else { return None };
+        let corners: Vec<P> = zigzag::stitch::satin::components(rings, *rule)
+            .iter()
+            .flat_map(|c| zigzag::stitch::columns::inside_corner_points(c))
+            .collect();
+        let (ring, at) = rings
+            .iter()
+            .flat_map(|r| (0..r.len()).map(move |k| (r, k)))
+            .min_by(|x, y| x.0[x.1].dist(q).total_cmp(&y.0[y.1].dist(q)))?;
+        if ring[at].dist(q) > tol {
+            return None;
+        }
+        let n = ring.len();
+        let is_corner = |p: P| corners.iter().any(|c| c.dist(p) < 1.5);
+        // Walk one way until a corner, or until it has turned back on itself.
+        let walk = |dir: isize| -> Vec<P> {
+            let mut out = vec![ring[at]];
+            let mut k = at as isize;
+            let mut turned = 0.0_f64;
+            let mut prev_dir: Option<P> = None;
+            for _ in 0..n {
+                k = (k + dir).rem_euclid(n as isize);
+                let p = ring[k as usize];
+                let last = *out.last().unwrap();
+                let d = p - last;
+                if d.len() > 1e-9 {
+                    if let Some(pd) = prev_dir {
+                        turned += (pd.x * d.y - pd.y * d.x).atan2(pd.x * d.x + pd.y * d.y).abs();
+                    }
+                    prev_dir = Some(d);
+                }
+                out.push(p);
+                if is_corner(p) || turned > 2.4 {
+                    break;
+                }
+            }
+            out
+        };
+        let mut back = walk(-1);
+        back.reverse();
+        let fwd = walk(1);
+        back.extend_from_slice(&fwd[1..]);
+        (back.len() >= 2).then_some(back)
     }
 
     /// Traced satin `i`'s column `c` taken over by hand (O), its angle lines

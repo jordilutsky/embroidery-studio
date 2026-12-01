@@ -671,6 +671,40 @@ impl Studio {
             }
             return;
         }
+        // Hand-built satins of their own (Y's halves, say) that touch: fused
+        // into one, in the order picked.
+        let shapes_in_order: Vec<usize> = {
+            let mut v: Vec<usize> = Vec::new();
+            for s in &picked {
+                for &k in &s.shapes {
+                    if !v.contains(&k) {
+                        v.push(k);
+                    }
+                }
+            }
+            v
+        };
+        if shapes_in_order.len() >= 2
+            && shapes_in_order.iter().all(|&k| self.doc.shapes.get(k).is_some_and(|s| s.params.rails.is_some()))
+        {
+            let uids: Vec<usize> = shapes_in_order.iter().map(|&k| self.doc.shapes[k].uid).collect();
+            let fused = self.structural(|d| {
+                let find = |d: &zigzag::document::Document, u: usize| d.shapes.iter().position(|s| s.uid == u);
+                for &u in &uids[1..] {
+                    let (Some(a), Some(b)) = (find(d, uids[0]), find(d, u)) else { anyhow::bail!("lost") };
+                    d.fuse_satins(a, b)?;
+                }
+                Ok(())
+            });
+            if fused.is_ok() {
+                if let Some(k) = self.doc.shapes.iter().position(|s| s.uid == uids[0]) {
+                    self.select_index(Some(k));
+                }
+                self.status = tr("Fused: one satin, sewn in one pass, its angle lines kept.").into();
+                return;
+            }
+            self.undo.pop();
+        }
         // Sections of different objects: each object sews straight on into
         // the next, uncut, and the next is put right after it.
         let mut done = 0;

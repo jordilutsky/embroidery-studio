@@ -323,6 +323,123 @@ impl Document {
         self.add_rails_after(i, &rails, &held, &label)
     }
 
+    /// Fuse hand-built satins `a` then `b` (two-rail satins whose ends
+    /// touch) into one: its rails run on from `a`'s into `b`'s, its rungs
+    /// both's. `a` keeps it; `b` goes. All or nothing. Returns `a`.
+    pub fn fuse_satins(&mut self, a: usize, b: usize) -> Result<usize> {
+        let mut next = self.clone();
+        let made = next.fuse_satins_in(a, b)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn fuse_satins_in(&mut self, a: usize, b: usize) -> Result<usize> {
+        if a == b {
+            bail!("that's the same satin");
+        }
+        let rails_of = |d: &Document, i: usize| -> Result<(Rails, BezPath)> {
+            let s = d.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+            if s.params.rails.is_none() || s.params.kind != Some(Kind::Satin) {
+                bail!("both have to be hand-built satins");
+            }
+            let r = crate::design::satin_rails(s)
+                .into_iter()
+                .find_map(|r| r.ok())
+                .ok_or_else(|| anyhow!("no column"))?;
+            Ok((r, d.edit_path(i)?))
+        };
+        let (ra, pa) = rails_of(self, a)?;
+        let (rb, pb) = rails_of(self, b)?;
+        // `a` then `b`, each the way round that makes them meet.
+        let ends = |r: &Rails| ((r.a[0], r.b[0]), (*r.a.last().unwrap(), *r.b.last().unwrap()));
+        let (a0, a1) = ends(&ra);
+        let (b0, b1) = ends(&rb);
+        let gap = |(p, q): (P, P), (u, v): (P, P)| (p.dist(u) + q.dist(v)).min(p.dist(v) + q.dist(u));
+        let options = [
+            (gap(a1, b0), false, false),
+            (gap(a1, b1), false, true),
+            (gap(a0, b0), true, false),
+            (gap(a0, b1), true, true),
+        ];
+        let (best, turn_a, turn_b) = options.iter().copied().min_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
+        let width = a1.0.dist(a1.1).max(a0.0.dist(a0.1)).max(1.0);
+        if best > width * 1.5 {
+            bail!("those satins don't touch end to end");
+        }
+        let ra = if turn_a { satin::reversed(&ra) } else { ra };
+        let rb = if turn_b { satin::reversed(&rb) } else { rb };
+        let (fa, fb) = (*ra.a.last().unwrap(), *ra.b.last().unwrap());
+        let (na, nb) = if fa.dist(rb.a[0]) + fb.dist(rb.b[0]) <= fa.dist(rb.b[0]) + fb.dist(rb.a[0]) {
+            (rb.a.clone(), rb.b.clone())
+        } else {
+            (rb.b.clone(), rb.a.clone())
+        };
+        let mut rail_a = ra.a.clone();
+        let mut rail_b = ra.b.clone();
+        rail_a.extend_from_slice(&na[usize::from(na[0].dist(fa) < 1.0)..]);
+        rail_b.extend_from_slice(&nb[usize::from(nb[0].dist(fb) < 1.0)..]);
+        // The rails, then every rung of both.
+        let mut path: BezPath = vec![rail(&rail_a), rail(&rail_b)];
+        for (i, p) in [(a, &pa), (b, &pb)] {
+            let (x, y) = self.shapes[i].params.rails.unwrap_or((1, 2));
+            let (x, y) = (x as usize - 1, y as usize - 1);
+            path.extend(p.iter().enumerate().filter(|(k, sp)| *k != x && *k != y && sp.anchors.len() >= 2).map(|(_, sp)| sp.clone()));
+        }
+        let (ua, ub) = (self.shapes[a].uid, self.shapes[b].uid);
+        self.shapes[a].params.rails = Some((1, 2));
+        self.sync()?;
+        let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
+        let a = find(self, ua)?;
+        self.set_path(a, &path)?;
+        // (The second is sewn in the first now: gone.)
+        let b = find(self, ub)?;
+        self.delete(b)?;
+        find(self, ua)
+    }
+
+    /// Rails picked by hand (N, with Option): the satin between two
+    /// stretches of filled satin `i`'s outline, `rail_a` and `rail_b` (each
+    /// an edge of it, between two of its corners), made a hand-built satin;
+    /// the columns of `i` it covers no longer sewn there. Returns it.
+    pub fn satin_from_edges(&mut self, i: usize, rail_a: &[P], rail_b: &[P]) -> Result<usize> {
+        let mut next = self.clone();
+        let made = next.satin_from_edges_in(i, rail_a, rail_b)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn satin_from_edges_in(&mut self, i: usize, rail_a: &[P], rail_b: &[P]) -> Result<usize> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
+            bail!("select a filled shape sewn in satin");
+        }
+        if rail_a.len() < 2 || rail_b.len() < 2 {
+            bail!("pick two edges of the outline");
+        }
+        // The second rail the same way round as the first.
+        let mut b: Vec<P> = rail_b.to_vec();
+        if rail_a[0].dist(b[0]) + rail_a[rail_a.len() - 1].dist(b[b.len() - 1])
+            > rail_a[0].dist(b[b.len() - 1]) + rail_a[rail_a.len() - 1].dist(b[0])
+        {
+            b.reverse();
+        }
+        let rails = Rails { a: rail_a.to_vec(), b, closed: false, sync: Vec::new() };
+        // The columns it covers: those whose middle is inside it.
+        let ring = rails.outline().into_iter().next().unwrap_or_default();
+        let held: Vec<usize> = crate::design::satin_rails(s)
+            .into_iter()
+            .filter_map(|r| r.ok())
+            .enumerate()
+            .filter(|(_, r)| {
+                let n = r.a.len() / 2;
+                let mid = (r.a[n] + r.b[r.b.len() / 2]) * 0.5;
+                crate::geom::point_inside(std::slice::from_ref(&ring), FillRule::EvenOdd, mid)
+            })
+            .map(|(c, _)| c)
+            .collect();
+        self.add_rails_after(i, &rails, &held, "rails")
+    }
+
     /// A two-rail satin made of `rails` (with rungs along it), the stitch
     /// settings of satin `i`, put just after it; `i` no longer sews its
     /// columns `held`. Returns the new object.
@@ -948,6 +1065,29 @@ mod tests {
         assert_eq!(after.satin_columns.iter().filter(|c| c.0 == made).count(), 1);
         assert_eq!(after.trim_count(), 0);
         assert!(after.per_shape[made] > 0);
+    }
+
+    #[test]
+    fn two_hand_built_satins_that_touch_fuse_into_one() {
+        // A hand-built satin cut across in two (Y on it): fused back.
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let path = d.edit_path(made).unwrap();
+        let mid = |sp: &SubPath| {
+            let n = sp.anchors.len();
+            let (a, b) = (sp.anchors[0].p, sp.anchors[n - 1].p);
+            a + (b - a) * 0.5
+        };
+        let (x, y) = d.cut_satin(made, mid(&path[0]), mid(&path[1])).unwrap();
+        let n = d.shapes.len();
+        let (ux, uy) = (d.shapes[x].uid, d.shapes[y].uid);
+        let k = d.fuse_satins(x, y).unwrap();
+        assert_eq!(d.shapes.len(), n - 1, "one satin now");
+        assert_eq!(d.shapes[k].uid, ux);
+        assert!(d.shapes.iter().all(|s| s.uid != uy));
+        let plan = d.plan();
+        assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
+        assert!(plan.per_shape[k] > 0);
     }
 
     #[test]

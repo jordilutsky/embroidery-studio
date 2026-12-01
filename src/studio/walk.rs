@@ -53,14 +53,12 @@ impl Studio {
         // Where a click would go: snapped to a piece's dot near the pointer.
         let snap_to = |pos: Pos2| -> P {
             let mut best: Option<(f32, P)> = None;
-            for (e, &(_, _, _)) in self.design.satin_columns.iter().enumerate() {
-                if let Some(&(a, b)) = self.design.column_ends.get(e) {
-                    for q in [a, b] {
-                        let d = self.view.to_screen(rect, q).distance(pos);
-                        if d <= SNAP && best.is_none_or(|(bd, _)| d < bd) {
-                            best = Some((d, q));
-                        }
-                    }
+            let mut dots: Vec<P> = self.design.column_ends.iter().flat_map(|&(a, b)| [a, b]).collect();
+            dots.extend(self.sections().iter().flat_map(|s| [s.start, s.end]));
+            for q in dots {
+                let d = self.view.to_screen(rect, q).distance(pos);
+                if d <= SNAP && best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, q));
                 }
             }
             best.map_or(self.view.to_design(rect, pos), |(_, q)| q)
@@ -76,6 +74,60 @@ impl Studio {
         for q in &pts[..self.view_tools.walk.len()] {
             painter.circle_filled(*q, 4.0, edge);
             painter.circle_filled(*q, 2.8, yellow);
+        }
+        // An end of a walking path already made, dragged: let go on a dot,
+        // it snaps on there.
+        if self.view_tools.walk.is_empty() {
+            let ends: Vec<(usize, bool, P)> = self
+                .doc
+                .shapes
+                .iter()
+                .filter(|s| s.params.walk == Some(true))
+                .filter_map(|s| {
+                    let zigzag::svg::Geometry::Stroke { lines, .. } = &s.geometry else { return None };
+                    let l = &lines.last()?.0;
+                    Some([(s.uid, false, *lines.first()?.0.first()?), (s.uid, true, *l.last()?)])
+                })
+                .flatten()
+                .collect();
+            for &(_, _, q) in &ends {
+                painter.circle_stroke(self.view.to_screen(rect, q), 6.0, Stroke::new(2.0, yellow));
+            }
+            if resp.drag_started()
+                && let Some(pos) = resp.interact_pointer_pos()
+                && let Some(&(uid, last, _)) =
+                    ends.iter().find(|e| self.view.to_screen(rect, e.2).distance(pos) <= SNAP)
+            {
+                self.view_tools.walk_drag = Some((uid, last));
+            }
+            if let Some((uid, last)) = self.view_tools.walk_drag {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    painter.circle_filled(self.view.to_screen(rect, snap_to(pos)), 5.0, yellow);
+                }
+                if resp.drag_stopped() {
+                    self.view_tools.walk_drag = None;
+                    if let (Some(pos), Some(k)) =
+                        (resp.interact_pointer_pos(), self.doc.shapes.iter().position(|s| s.uid == uid))
+                        && let Ok(mut path) = self.doc.edit_path(k)
+                    {
+                        let at = snap_to(pos);
+                        let sp = if last { path.last_mut() } else { path.first_mut() };
+                        if let Some(sp) = sp {
+                            let a = if last { sp.anchors.last_mut() } else { sp.anchors.first_mut() };
+                            if let Some(a) = a {
+                                let d = at - a.p;
+                                a.p = at;
+                                a.h_in = a.h_in + d;
+                                a.h_out = a.h_out + d;
+                            }
+                        }
+                        if self.structural(|d| d.set_path(k, &path)).is_ok() {
+                            self.status = tr("Walking path's end moved there.").into();
+                        }
+                    }
+                }
+                return;
+            }
         }
         if resp.clicked()
             && let Some(pos) = resp.interact_pointer_pos()
