@@ -3412,6 +3412,16 @@ impl Studio {
             {
                 self.view.scale *= z;
             }
+            // (And centered on a point, mm from the hoop's center:
+            // ZIGZAG_CAPTURE_AT=x,y.)
+            if self.capture.is_some()
+                && let Some((x, y)) = std::env::var("ZIGZAG_CAPTURE_AT").ok().and_then(|v| {
+                    let (x, y) = v.split_once(',')?;
+                    Some((x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?))
+                })
+            {
+                self.view.center = P::new(x * 10.0, y * 10.0);
+            }
             self.fit_pending = !settled;
             if !settled {
                 ctx.request_repaint();

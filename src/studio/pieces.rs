@@ -205,11 +205,11 @@ impl Studio {
         // - two open ends of lines: joined there, one shape;
         // - else: the sections at those points merged, sewn one on from the
         //   other.
-        let mut idx = self.sel_indices();
-        if idx.is_empty() {
-            idx = (0..self.doc.shapes.len()).collect();
-        }
-        let mut pens: Vec<(usize, P)> = Vec::new();
+        // (Of what's selected, as Direct Selection shows them; with nothing
+        // selected, just the loose ends of lines: a traced design has
+        // thousands of points.)
+        let idx = self.sel_indices();
+        let mut pens: Vec<(usize, P)> = open.iter().map(|e| (e.0, e.2)).collect();
         for i in idx {
             if let Ok(path) = self.doc.edit_path(i) {
                 let uid = self.doc.shapes[i].uid;
