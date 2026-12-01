@@ -21,6 +21,7 @@ mod edit;
 mod glyphs;
 mod groups;
 mod lettering;
+mod needle;
 mod pathfinder;
 mod paths;
 mod simplify;
