@@ -3388,7 +3388,7 @@ mod tests {
     #[test]
     fn align_lines_objects_up_on_the_selection_and_distribute_spreads_them() {
         let mut h = three_squares();
-        let all = |h: &Harness<'_, Studio>| ["aa", "bb", "cc"].map(|n| h.state().doc.shapes.iter().position(|s| s.id == n).unwrap());
+        let all = |h: &Harness<'_, Studio>| ["aa", "bb", "cc"].map(|n| index_of(h, n));
         let b = |h: &Harness<'_, Studio>| all(h).map(|i| shape_bounds(&h.state().doc.shapes[i]));
         let was = b(&h);
         let sel = all(&h);
