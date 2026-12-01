@@ -29,6 +29,8 @@ use zigzag::i18n::tr;
 const REACH: f32 = 9.0;
 const RAIL: Color32 = Color32::from_rgb(236, 72, 153);
 const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
+/// An angle line's end: purple (not the red and green of a start and end).
+const ANGLE_DOT: Color32 = Color32::from_rgb(160, 90, 230);
 
 /// The selected two-rail satin: its object, its outline, and which of its
 /// subpaths are the rails (from 0).
@@ -219,8 +221,8 @@ impl Studio {
             }
             let lit = hot_rung == Some(s) || hot_end.is_some_and(|e| e.0 == s);
             painter.line_segment([sa, sb], Stroke::new(if lit { 3.0 } else { 1.8 }, RUNG));
-            for (q, c) in [(sa, p.error), (sb, Color32::from_rgb(52, 199, 89))] {
-                painter.rect_filled(Rect::from_center_size(q, egui::Vec2::splat(if lit { 9.0 } else { 7.0 })), 1.5, c);
+            for q in [sa, sb] {
+                painter.circle_filled(q, if lit { 5.5 } else { 4.0 }, ANGLE_DOT);
             }
         }
 
@@ -648,9 +650,9 @@ impl Studio {
         }
         for (k, &(_, a, b)) in rungs.iter().enumerate() {
             let lit = hot.is_some_and(|h| h.0 == k);
-            painter.line_segment([to_s(a), to_s(b)], Stroke::new(if lit { 3.0 } else { 1.5 }, purple));
-            for (q, c) in [(a, Color32::from_rgb(255, 59, 48)), (b, Color32::from_rgb(52, 199, 89))] {
-                painter.rect_filled(Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 9.0 } else { 6.0 })), 1.5, c);
+            painter.line_segment([to_s(a), to_s(b)], Stroke::new(if lit { 3.0 } else { 1.5 }, RUNG));
+            for q in [a, b] {
+                painter.circle_filled(to_s(q), if lit { 5.5 } else { 4.0 }, ANGLE_DOT);
             }
         }
         // Z: an end dragged along its rail.
