@@ -413,9 +413,9 @@ impl Studio {
             && let Some(pos) = resp.interact_pointer_pos()
             && let Some(d) = dot_at(pos)
         {
-            self.view_tools.rung_drag = Some(d);
+            self.view_tools.scratch_dot_drag = Some(d);
         }
-        if let Some((k, end)) = self.view_tools.rung_drag {
+        if let Some((k, end)) = self.view_tools.scratch_dot_drag {
             if let (Some(q), Some(r)) = (snap.or(hover), self.view_tools.scratch_rungs.get_mut(k)) {
                 if end {
                     r.1 = q;
@@ -424,7 +424,7 @@ impl Studio {
                 }
             }
             if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
-                self.view_tools.rung_drag = None;
+                self.view_tools.scratch_dot_drag = None;
                 self.scratch_rebuild(srcs);
                 self.status = tr("Angle line moved.").into();
             }

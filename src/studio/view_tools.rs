@@ -77,7 +77,7 @@ pub struct ViewTools {
     /// away), and one whose purple dot is being dragged (its place in
     /// `scratch_rungs`, which end).
     pub rung_hover: Option<(zigzag::geom::P, zigzag::geom::P)>,
-    pub rung_drag: Option<(usize, bool)>,
+    pub scratch_dot_drag: Option<(usize, bool)>,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
     /// N: the automatic satin picked to edit (uid); till then N works
@@ -185,7 +185,7 @@ impl Default for ViewTools {
             pick_start: None,
             over_rung: false,
             rung_hover: None,
-            rung_drag: None,
+            scratch_dot_drag: None,
             route_end_drag: None,
             edit_auto: None,
             rung_drag: None,
