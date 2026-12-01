@@ -151,10 +151,17 @@ mod tests {
         let edge = d.needle_edge(f).unwrap();
         let area = lasso(&d);
         let change = d.needle_fit_preview(b, f, &area, 1.0, false).unwrap();
-        let p = &d.shapes[f].params;
+        let (back_rings, back_rule) = d.fill_area(b).unwrap();
+        let made = boolean::pathfinder(&[(back_rings.clone(), back_rule), (change.clone(), FillRule::EvenOdd)], PathOp::MinusFront);
+        let corners: Vec<P> = d.edit_path(b).map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect()).unwrap_or_default();
+        let path = fit(&made, &corners);
+        let fitted: Vec<P> = path.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect();
+        let mut d2 = d.clone();
+        d2.set_paths(&[(b, path.clone())]).unwrap();
+        let b2 = find(&d2, "back");
         panic!(
-            "front {:?} grown {:?} shrunk {:?} edge {:?} change {:?} pull {:?} fill_pull {}",
-            ext(&rings), ext(&grown), ext(&shrunk), ext(&edge), ext(&change), p.pull, p.fill_pull(&d.settings.fabric())
+            "back {:?} rule {:?} change {:?} made {:?} fitted {:?} corners {:?} after {:?} edit_path {:?}",
+            ext(&back_rings), back_rule, ext(&change), ext(&made), fitted, corners, xs(&d2, b2), d2.edit_path(b2).map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect::<Vec<_>>()).ok()
         );
     }
 

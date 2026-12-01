@@ -460,9 +460,10 @@ impl Studio {
             }
             return;
         }
-        // Y: a line across a satin made here cuts it in two (two objects,
-        // each ending on the line). Walls are Shift+N.
-        if self.tool == Tool::Split {
+        // Shift+Y: a line across a satin made here cuts it in two (two
+        // objects, each ending on the line). Plain Y draws a wall (as
+        // Shift+N does).
+        if self.tool == Tool::Split && ui.input(|i| i.modifiers.shift) || self.view_tools.split_from.is_some() && self.tool == Tool::Split {
             if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
                 painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, Color32::from_rgb(255, 140, 0)));
                 painter.circle_filled(to_s(a), 4.5, Color32::from_rgb(255, 140, 0));
@@ -475,7 +476,7 @@ impl Studio {
                 Some(a) if a.dist(q) > 1.0 => self.y_cut_made(a, q),
                 _ => {
                     self.view_tools.split_from = Some(q);
-                    self.status = tr("Y: now click on the other side of the satin. It's cut in two along your line.").into();
+                    self.status = tr("Shift+Y: now Shift+click on the other side of the satin. It's cut in two along your line.").into();
                 }
             }
             return;
@@ -778,7 +779,7 @@ impl Studio {
                         }
                     });
                     if !scratch.is_empty() {
-                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Shift+click twice draws a wall where a stroke should break; Y across a satin made here cuts it in two. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
+                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws a wall where a stroke should break; Shift+Y across a satin made here cuts it into two objects. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
                         ui.horizontal(|ui| {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
