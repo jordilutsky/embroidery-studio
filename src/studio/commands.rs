@@ -276,7 +276,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         None,
     ));
     let kinds = vec![
-        Item(Action::Kind(Kind::Fill), "Fill (Tatami)", plain(Key::F)),
+        Item(Action::Kind(Kind::Fill), "Fill", plain(Key::F)),
         Item(Action::Kind(Kind::Satin), "Satin", plain(Key::S)),
         Item(Action::Kind(Kind::Run), "Run", plain(Key::R)),
         Item(Action::Kind(Kind::Contour), "Contour Fill", plain(Key::C)),

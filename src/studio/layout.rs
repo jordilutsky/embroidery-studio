@@ -1642,7 +1642,13 @@ impl Studio {
                 b
             })
             .collect();
-        let all = self.selection_bounds();
+        // (The selection's edges from the objects themselves: the
+        // remembered ones may be a frame behind a selection just made.)
+        let mut all = Bounds::empty();
+        for b in bounds.iter().filter(|b| !b.is_empty()) {
+            all.add(b.min);
+            all.add(b.max);
+        }
         let mut moves: Vec<P> = bounds
             .iter()
             .map(|b| match op {

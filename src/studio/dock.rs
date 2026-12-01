@@ -6651,8 +6651,6 @@ impl Studio {
                         pr.join = None;
                     }
                 }
-                ui.checkbox(&mut force, tr("Force"))
-                    .on_hover_text(tr("Force trim, for the whole design: every cut is written as a long jump out and back, for machines (like Poolin's) that only cut long jumps"));
                 let mut stop = pr.stop == Some(true);
                 if ui
                     .checkbox(&mut stop, tr("Stop"))
@@ -6662,6 +6660,12 @@ impl Studio {
                     pr.stop = stop.then_some(true);
                     pr.agent_set = None;
                 }
+            });
+            // How every cut is written (the whole design's): beside the
+            // trims, where it's looked for.
+            fm.row(tr("Cuts"), |ui, _| {
+                ui.checkbox(&mut force, tr("Force trim"))
+                    .on_hover_text(tr("For the whole design: every cut is written as a long jump out and back, for machines (like Poolin's) that only cut long jumps"));
             });
             // Or not cut after it: on to the next object by a jump or a
             // run, however far (Wilcom's connectors).
@@ -8419,18 +8423,20 @@ mod tests {
         };
         let click = |h: &mut Harness<'_, Studio>, name: &str, m: egui::Modifiers| {
             let at = row(h, name);
-            // (The modifiers ride on the pointer's own events, as egui
-            // reads them.)
-            h.event(egui::Event::PointerMoved(at));
-            h.run_steps(1);
-            for pressed in [true, false] {
-                h.event(egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: m,
-                });
+            // (Held down through the click, as kittest holds them: on a
+            // key nothing is bound to.)
+            if m != egui::Modifiers::NONE {
+                h.key_down_modifiers(m, egui::Key::F35);
                 h.run_steps(1);
+            }
+            h.hover_at(at);
+            h.run_steps(1);
+            h.drag_at(at);
+            h.run_steps(1);
+            h.drop_at(at);
+            h.run_steps(1);
+            if m != egui::Modifiers::NONE {
+                h.key_up_modifiers(m, egui::Key::F35);
             }
             h.run_steps(2);
         };
@@ -9582,7 +9588,7 @@ mod tests {
         let path =
             std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/badge.svg"));
         let mut h = Harness::builder()
-            .with_size(Vec2::new(1400.0, 1000.0))
+            .with_size(Vec2::new(1400.0, 1100.0))
             .with_step_dt(1.0 / 60.0)
             .build_ui_state(
                 |ui, s: &mut Studio| s.frame(ui),
@@ -9709,7 +9715,7 @@ mod tests {
         s.dock.move_panel(PanelId::Objects, Place::Right, None);
         s.dock.heights[PanelId::Objects.index()] = Some(243.0);
         let mut h = Harness::builder()
-            .with_size(Vec2::new(1400.0, 900.0))
+            .with_size(Vec2::new(1400.0, 1000.0))
             .build_ui_state(|ui, s: &mut Studio| s.frame(ui), s);
         // (Layers in front, as this is about its list.)
         h.state_mut().dock.active[crate::dock::PanelId::Objects.index()] = Some(crate::dock::PanelId::Objects);
