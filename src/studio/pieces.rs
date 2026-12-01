@@ -347,13 +347,9 @@ impl Studio {
             if resp.drag_stopped() {
                 self.view_tools.section_turn = None;
                 if let (Some(s), Some(at)) =
-                    (sections.iter().find(|s| (s.b, s.r) == (b, r)), resp.interact_pointer_pos().or(hover))
+                    (sections.iter().find(|s| (s.b, s.r) == (b, r)).cloned(), resp.interact_pointer_pos().or(hover))
                 {
-                    let (from, other) = if start { (s.start, s.end) } else { (s.end, s.start) };
-                    if at.distance(to_s(other)) < at.distance(to_s(from)) {
-                        let s = s.clone();
-                        self.turn_section(&s);
-                    }
+                    self.drop_dot(&s, start, self.view.to_design(rect, at));
                 }
             }
             return;
@@ -619,6 +615,92 @@ impl Studio {
                 self.status = format!("{}: {e}", tr("Couldn't fuse them"));
             }
         }
+    }
+
+    /// A section's dot let go at `at` (design units): a satin's, at its
+    /// other end, turns it (a satin starts at one of its ends); a fill's or
+    /// a run's, anywhere on its outline, is where it starts (green) or
+    /// ends (red) now. One undo step.
+    pub(crate) fn drop_dot(&mut self, s: &Section, start: bool, at: P) {
+        if !s.entries.is_empty() {
+            let (from, other) = if start { (s.start, s.end) } else { (s.end, s.start) };
+            if at.dist(other) < at.dist(from) {
+                self.turn_section(s);
+            }
+            return;
+        }
+        let Some(&i) = s.shapes.first() else { return };
+        let Some(t) = self.doc.shapes.get(i).and_then(|x| zigzag::design::outline_param(&x.geometry, at)) else {
+            return;
+        };
+        let done = self.structural(|d| {
+            if start {
+                d.shapes[i].params.start = Some(t);
+            } else {
+                d.shapes[i].params.end = Some(t);
+            }
+            Ok(())
+        });
+        if done.is_ok() {
+            self.status = if start {
+                tr("It starts there now.").into()
+            } else {
+                tr("It ends there now.").into()
+            };
+        }
+    }
+
+    /// D, in any tool: the dots shown can be dragged (as in Join Pieces).
+    /// True while the pointer is busy with one (the tool leaves it be).
+    pub fn dots_canvas(&mut self, ctx: &egui::Context, resp: &egui::Response, rect: Rect) -> bool {
+        if !self.view_tools.show_dots || self.tool == crate::app::Tool::JoinPieces {
+            return false;
+        }
+        let sel = self.sel_indices();
+        let sections: Vec<Section> = self
+            .sections()
+            .into_iter()
+            .filter(|s| sel.is_empty() || s.shapes.iter().any(|k| sel.contains(k)))
+            .collect();
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let dot_at = |pos: Option<Pos2>| -> Option<(usize, bool)> {
+            let pos = pos?;
+            sections
+                .iter()
+                .enumerate()
+                .flat_map(|(k, s)| [(k, true, s.start), (k, false, s.end)])
+                .map(|(k, st, q)| (to_s(q).distance(pos), k, st))
+                .filter(|(d, _, _)| *d <= REACH)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, k, st)| (k, st))
+        };
+        if let Some((b, r, start)) = self.view_tools.section_turn {
+            let p = crate::theme::pal(ctx);
+            if let Some(pos) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                ctx.layer_painter(resp.layer_id).circle_filled(pos, 6.0, dot_color(start, &p));
+            }
+            if resp.drag_stopped() {
+                self.view_tools.section_turn = None;
+                if let (Some(s), Some(at)) = (
+                    sections.iter().find(|s| (s.b, s.r) == (b, r)).cloned(),
+                    resp.interact_pointer_pos().or(resp.hover_pos()),
+                ) {
+                    self.drop_dot(&s, start, self.view.to_design(rect, at));
+                }
+            }
+            return true;
+        }
+        if resp.drag_started()
+            && let Some((k, start)) = dot_at(resp.interact_pointer_pos())
+        {
+            self.view_tools.section_turn = Some((sections[k].b, sections[k].r, start));
+            return true;
+        }
+        let hot = dot_at(resp.hover_pos()).is_some();
+        if hot {
+            self.want_cursor(Glyph::Cross(None));
+        }
+        hot
     }
 
     /// Merge the sections picked in Join Pieces, in the order picked: each

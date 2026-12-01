@@ -3529,7 +3529,7 @@ impl Studio {
             self.point_tool_canvas(&ctx, &resp, rect, tol, alt);
         }
         // (A cut's red dot, between a satin's pieces, before the markers.)
-        let cut_busy = !space && self.cuts_canvas(&ctx, &resp, rect);
+        let cut_busy = !space && (self.dots_canvas(&ctx, &resp, rect) | self.cuts_canvas(&ctx, &resp, rect));
         let marker_busy = (!space && self.markers_canvas(&ctx, &resp, rect)) || cut_busy;
         if self.tool == Tool::Rotate && !space && !marker_busy {
             let mods = crate::layout::DragMods {
