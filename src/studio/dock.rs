@@ -3734,6 +3734,80 @@ impl Studio {
         done.is_ok()
     }
 
+    /// Sequence › Auto-Sequence: each color block's objects put in the
+    /// order that goes from each to the nearest next (from where the one
+    /// before ends to where the next begins), a group (a word, traced as
+    /// one) kept together and taken as one. Starts from the block's first
+    /// object, or where the block before ended. One undo step.
+    pub(crate) fn sequence_auto(&mut self) {
+        let blocks = self.sequence_blocks();
+        use zigzag::geom::P;
+        let ends = |s: &Studio, i: usize| -> (P, P) {
+            s.piece_span(i).unwrap_or_else(|| {
+                let c = crate::app::shape_bounds(&s.doc.shapes[i]).center();
+                (c, c)
+            })
+        };
+        let groups = self.click_groups(&(0..self.doc.shapes.len()).collect::<Vec<_>>());
+        let mut now: Vec<usize> = Vec::with_capacity(self.doc.shapes.len());
+        let mut at: Option<P> = None;
+        for (_, members) in &blocks {
+            // The block's units: a group's members together, else one each.
+            let mut units: Vec<Vec<usize>> = Vec::new();
+            let mut keys: Vec<Option<String>> = Vec::new();
+            for &i in members {
+                let g = groups.get(i).cloned().flatten();
+                match g.as_ref().and_then(|g| keys.iter().position(|k| k.as_ref() == Some(g))) {
+                    Some(u) => units[u].push(i),
+                    None => {
+                        keys.push(g);
+                        units.push(vec![i]);
+                    }
+                }
+            }
+            // Nearest next, among the objects of a unit and among units.
+            let chain = |s: &Studio, items: Vec<usize>, from: Option<P>| -> (Vec<usize>, Option<P>) {
+                let mut left = items;
+                let mut out = Vec::new();
+                let mut here = from;
+                while !left.is_empty() {
+                    let k = match here {
+                        None => 0,
+                        Some(h) => (0..left.len())
+                            .min_by(|&a, &b| ends(s, left[a]).0.dist(h).total_cmp(&ends(s, left[b]).0.dist(h)))
+                            .unwrap_or(0),
+                    };
+                    let i = left.remove(k);
+                    here = Some(ends(s, i).1);
+                    out.push(i);
+                }
+                (out, here)
+            };
+            let mut left = units;
+            while !left.is_empty() {
+                let k = match at {
+                    None => 0,
+                    Some(h) => (0..left.len())
+                        .min_by(|&a, &b| {
+                            let d = |u: &Vec<usize>| u.iter().map(|&i| ends(self, i).0.dist(h)).fold(f64::INFINITY, f64::min);
+                            d(&left[a]).total_cmp(&d(&left[b]))
+                        })
+                        .unwrap_or(0),
+                };
+                let unit = left.remove(k);
+                let (ordered, end) = chain(self, unit, at);
+                now.extend(ordered);
+                at = end;
+            }
+        }
+        let all: Vec<usize> = now.clone();
+        if !self.sequence_apply(&blocks, now, &all) {
+            self.status = tr("Already in the shortest order.").to_string();
+        } else {
+            self.status = tr("Auto-Sequenced: each color goes to the nearest next piece, words kept together. Undo (⌘Z) to go back.").to_string();
+        }
+    }
+
     /// The selection one color block earlier or later in the Sequence
     /// view (Wilcom's Back and Forward 1 Color): before the block before
     /// the first of it, or after the block after the last of it.
@@ -3819,6 +3893,13 @@ impl Studio {
                 act = Some(1);
             }
         });
+        if ui
+            .add_enabled(!fixed, egui::Button::new(tr("Auto-Sequence")))
+            .on_hover_text(tr("Put each color's pieces in the order that goes to the nearest next one, words kept together (no long crisscross lines)"))
+            .clicked()
+        {
+            act = Some(9);
+        }
         ui.add_enabled_ui(n > 1 && !fixed, |ui| {
             if ui
                 .button(tr("Sequence by Selection"))
@@ -3834,6 +3915,7 @@ impl Studio {
             Some(0) => self.sequence_step_color(-1),
             Some(1) => self.sequence_step_color(1),
             Some(2) => self.sequence_by_selection(),
+            Some(9) => self.sequence_auto(),
             _ => return,
         }
         ui.close();
@@ -8476,6 +8558,26 @@ mod tests {
         h.run_steps(3);
         assert!(h.state().picker.is_some());
         assert_eq!(h.state().sel_indices(), vec![at(&h, "right")]);
+    }
+
+    #[test]
+    fn auto_sequence_goes_to_the_nearest_next_piece_in_one_undo_step() {
+        // One thread, listed far–near–middle: sewn in that order, the
+        // thread crosses back and forth.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="40mm" viewBox="0 0 120 40">
+            <rect id="aa" x="5" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="cc" x="95" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="bb" x="50" y="5" width="10" height="10" fill="#c00000"/>
+        </svg>"##;
+        let mut s = crate::pieces::tests::studio_with(svg);
+        s.doc.settings.hat_order = false;
+        let undos = s.undo.len();
+        s.sequence_auto();
+        s.replan();
+        let ids: Vec<String> = s.sequence_order().iter().map(|&i| s.doc.shapes[i].id.clone()).collect();
+        let pos = |n: &str| ids.iter().position(|x| x.starts_with(n)).unwrap();
+        assert!(pos("aa") < pos("bb") && pos("bb") < pos("cc"), "{ids:?}: {}", s.status);
+        assert!(s.undo.len() <= undos + 1, "one undo step");
     }
 
     #[test]
