@@ -266,7 +266,10 @@ impl Studio {
             return;
         }
         let on = |which: usize| r.on_rail(which, q, tol).map(|at| RailPoint { at, rail: which });
-        let Some(hit) = on(r.a).or_else(|| on(r.b)) else {
+        // (Y: a point anywhere in the satin will do; along it, it splits it
+        // lengthwise. Elsewhere, a rail.)
+        let anywhere = (self.tool == Tool::Split).then_some(RailPoint { at: q, rail: usize::MAX });
+        let Some(hit) = on(r.a).or_else(|| on(r.b)).or(anywhere) else {
             self.view_tools.rail_from = None;
             return;
         };
@@ -274,7 +277,7 @@ impl Studio {
         if cutting {
             // Y, Shift+N: one rail, then the other; cut across there.
             match self.view_tools.rail_from {
-                Some(from) if from.rail != hit.rail => {
+                Some(from) if from.rail != hit.rail || hit.rail == usize::MAX => {
                     self.view_tools.rail_from = None;
                     let mut made = None;
                     // Y and Shift+N: each half ends on the line (a mitred
@@ -283,7 +286,11 @@ impl Studio {
                     let split = self.tool == Tool::Split;
                     let trim = split && self.view_tools.split_trim;
                     let done = self.structural(|d| {
-                        let (x, y) = d.cut_satin(r.i, from.at, hit.at)?;
+                        let (x, y) = if split && d.line_runs_along(r.i, from.at, hit.at) {
+                            d.split_lengthwise(r.i, from.at, hit.at)?
+                        } else {
+                            d.cut_satin(r.i, from.at, hit.at)?
+                        };
                         if trim {
                             d.shapes[y].params.trim_before = Some(true);
                         }
@@ -910,7 +917,13 @@ impl Studio {
                 let trim = self.view_tools.split_trim;
                 match self.structural(|d| {
                     let j = d.manual_piece(i, c)?;
-                    let (x, y) = d.cut_satin(j, a, q)?;
+                    // Along the stroke: two columns side by side; across it
+                    // (inner corner to tip): each half ending on the line.
+                    let (x, y) = if d.line_runs_along(j, a, q) {
+                        d.split_lengthwise(j, a, q)?
+                    } else {
+                        d.cut_satin(j, a, q)?
+                    };
                     if trim {
                         d.shapes[y].params.trim_before = Some(true);
                     }

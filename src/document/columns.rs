@@ -157,6 +157,101 @@ impl Document {
         Ok(n)
     }
 
+    /// Y with the line drawn along a hand-built satin (not across it):
+    /// split lengthwise into two columns side by side, the line a rail of
+    /// both: one between the satin's first rail and the line, the other
+    /// between the line and its second rail, each the satin's whole length
+    /// (the line's ends, near the satin's ends, run out to them). All or
+    /// nothing. Returns both.
+    pub fn split_lengthwise(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let mut next = self.clone();
+        let made = next.split_lengthwise_in(i, p, q)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn split_lengthwise_in(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if s.params.rails.is_none() || s.params.kind != Some(Kind::Satin) {
+            bail!("select a hand-built satin (Manual, O, makes one)");
+        }
+        let r = crate::design::satin_rails(s)
+            .into_iter()
+            .find_map(|r| r.ok())
+            .ok_or_else(|| anyhow!("no column"))?;
+        if r.closed {
+            bail!("a ring can't be split lengthwise yet");
+        }
+        let (a0, b0) = (r.a[0], r.b[0]);
+        let (a1, b1) = (*r.a.last().unwrap(), *r.b.last().unwrap());
+        // The line the satin's way round: its first end at the satin's start.
+        let (cap0, cap1) = ((a0 + b0) * 0.5, (a1 + b1) * 0.5);
+        let (p, q) = if p.dist(cap0) + q.dist(cap1) <= q.dist(cap0) + p.dist(cap1) { (p, q) } else { (q, p) };
+        // Its ends run out to the satin's ends (on the end cap, where the line
+        // meets it, or its middle).
+        let on_cap = |x: P, c0: P, c1: P| {
+            let d = c1 - c0;
+            let l2 = d.x * d.x + d.y * d.y;
+            if l2 < 1e-9 {
+                return c0;
+            }
+            let t = (((x - c0).x * d.x + (x - c0).y * d.y) / l2).clamp(0.15, 0.85);
+            c0 + d * t
+        };
+        let mut line = vec![on_cap(p, a0, b0)];
+        if line[0].dist(p) > 1.0 {
+            line.push(p);
+        }
+        if q.dist(*line.last().unwrap()) > 1.0 {
+            line.push(q);
+        }
+        let end = on_cap(q, a1, b1);
+        if end.dist(*line.last().unwrap()) > 1.0 {
+            line.push(end);
+        }
+        if line.len() < 2 {
+            bail!("draw the line along the satin, from near one end to near the other");
+        }
+        let first: BezPath = vec![rail(&r.a), rail(&line)];
+        let second: BezPath = vec![rail(&line), rail(&r.b)];
+        let uid = s.uid;
+        let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
+        let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;
+        let uid_j = self.shapes[j].uid;
+        let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
+        let (i, j) = (find(self, uid)?, find(self, uid_j)?);
+        for k in [i, j] {
+            self.shapes[k].params.rails = Some((1, 2));
+        }
+        self.sync()?;
+        let (i, j) = (find(self, uid)?, find(self, uid_j)?);
+        self.set_paths(&[(i, first), (j, second)])?;
+        Ok((find(self, uid)?, find(self, uid_j)?))
+    }
+
+    /// Whether the line from `p` to `q` runs along hand-built satin `i`
+    /// (lengthwise) rather than across it from rail to rail.
+    pub fn line_runs_along(&self, i: usize, p: P, q: P) -> bool {
+        let Some(r) = self.shapes.get(i).and_then(|s| crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())) else {
+            return false;
+        };
+        let near = |rail: &[P], x: P| -> f64 {
+            rail.windows(2)
+                .map(|w| {
+                    let d = w[1] - w[0];
+                    let l2 = d.x * d.x + d.y * d.y;
+                    let t = if l2 > 1e-12 { (((x - w[0]).x * d.x + (x - w[0]).y * d.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                    (w[0] + d * t).dist(x)
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let width = r.a[r.a.len() / 2].dist(r.b[r.b.len() / 2]).max(1.0);
+        // Across: one end on (near) each rail. Else along.
+        let (pa, pb, qa, qb) = (near(&r.a, p), near(&r.b, p), near(&r.a, q), near(&r.b, q));
+        let across = (pa < width * 0.3 && qb < width * 0.3) || (pb < width * 0.3 && qa < width * 0.3);
+        !across && p.dist(q) > width
+    }
+
     /// Split (Y): hand-built satin `i` split along the line from `p` (the
     /// inner corner of a point) to `q` (its tip), the line a SIDE of each
     /// half: on each half the rail `p` is on runs on down the line to `q`,
@@ -1140,6 +1235,30 @@ mod tests {
         let plan = d.plan();
         assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
         assert!(plan.per_shape[k] > 0);
+    }
+
+    #[test]
+    fn y_along_a_satin_splits_it_into_two_columns_side_by_side() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
+        // Down the middle, from near one end to near the other.
+        let mid = |f: f64| {
+            let k = ((r.a.len() - 1) as f64 * f) as usize;
+            let j = ((r.b.len() - 1) as f64 * f) as usize;
+            (r.a[k] + r.b[j]) * 0.5
+        };
+        let (p, q) = (mid(0.1), mid(0.9));
+        assert!(d.line_runs_along(made, p, q), "a line down its middle runs along it");
+        let (x, y) = d.split_lengthwise(made, p, q).unwrap();
+        let plan = d.plan();
+        for k in [x, y] {
+            assert_eq!(d.shapes[k].params.rails, Some((1, 2)));
+            assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
+            assert!(plan.per_shape[k] > 0, "{:?}", plan.notes);
+        }
+        // Across, rail to rail, is not along.
+        assert!(!d.line_runs_along(x, r.a[r.a.len() / 2], r.b[r.b.len() / 2]));
     }
 
     #[test]
