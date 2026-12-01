@@ -81,6 +81,10 @@ pub struct Design {
     /// on from what was sewn before, carried by a jump, or cut. (The first
     /// of a color block counts as cut.)
     pub column_arrivals: Vec<Arrival>,
+    /// Where each of `satin_columns` (same order) is begun and finished:
+    /// its first stitch and its last, as sewn. For the green and red dots
+    /// the canvas shows at each piece's ends.
+    pub column_ends: Vec<(P, P)>,
 }
 
 /// How the thread came to a piece of sewing from the one sewn before it.
@@ -3840,6 +3844,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
         travels: Vec::new(),
         satin_columns: Vec::new(),
         column_arrivals: Vec::new(),
+        column_ends: Vec::new(),
     };
     // What each shape covers and where it is, worked out when travel first
     // looks for cover.
@@ -4975,6 +4980,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                 {
                     design.satin_columns.push((si, c, turned != best_alt));
                     design.column_arrivals.push(Arrival::Sewn);
+                    design.column_ends.push((P::default(), P::default()));
                     column_entry = Some(design.column_arrivals.len() - 1);
                 }
                 let sewn = if best_alt { piece.alt_sewn } else { piece.sewn };
@@ -5026,6 +5032,9 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                     }
                 }
                 let start = pts[0];
+                if let (Some(e), Some(&last)) = (column_entry, pts.last()) {
+                    design.column_ends[e] = (start, last);
+                }
                 // The letter this piece is of: where the middle of its
                 // stitches is. (Not where it begins or ends: a stroke's
                 // end can reach into the space of the letter beside it.)

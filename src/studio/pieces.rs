@@ -1,0 +1,229 @@
+//! Join Pieces (J): a satin's pieces (the columns it's cut into) on the
+//! canvas, each with a green dot where it's begun and a red dot where it's
+//! finished, as sewn.
+//!
+//! - Click a piece's red dot, then another piece's green dot: the second
+//!   is sewn straight on from the first, uncut (put right after it in the
+//!   object's order, the thread run on to it).
+//! - Drag a piece's green dot to its other end: it's sewn the other way.
+//!
+//! Each is set on the object as its `pieces` (the order sewn now, so the
+//! rest isn't sewn another way round to make up for it), in one undo step.
+//! The planner's own pieces and pieces set by hand are the same to it.
+
+use crate::app::Studio;
+use crate::cursors::Glyph;
+use zigzag::i18n::tr;
+use crate::icons::Icon;
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
+use zigzag::geom::P;
+use zigzag::params::{Link, PieceStep};
+
+/// How near (screen points) a click must be to a dot to take it.
+const REACH: f32 = 9.0;
+
+/// A piece's dot on the canvas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dot {
+    /// The object, by index, and by uid.
+    i: usize,
+    uid: usize,
+    /// Which of its columns.
+    column: usize,
+    /// Its start (green) or its end (red).
+    start: bool,
+    at: Pos2,
+    /// The piece's other end, on screen.
+    other: Pos2,
+}
+
+/// The start dot's green (as the Start marker's), the end dot's red.
+fn dot_color(start: bool, p: &crate::theme::Pal) -> Color32 {
+    if start {
+        Color32::from_rgb(52, 199, 89)
+    } else {
+        p.error
+    }
+}
+
+impl Studio {
+    /// Every piece's dots: of the selected objects, or (nothing selected)
+    /// of every object sewn in pieces.
+    fn piece_dots(&self, rect: Rect) -> Vec<Dot> {
+        let d = &self.design;
+        let sel = self.sel_indices();
+        let mut out = Vec::new();
+        for (e, &(i, column, _)) in d.satin_columns.iter().enumerate() {
+            if !sel.is_empty() && !sel.contains(&i) {
+                continue;
+            }
+            if !self.has_pieces(i) {
+                continue;
+            }
+            let (Some(&(a, b)), Some(s)) = (d.column_ends.get(e), self.doc.shapes.get(i)) else {
+                continue;
+            };
+            if a == P::default() && b == P::default() {
+                continue;
+            }
+            let (sa, sb) = (self.view.to_screen(rect, a), self.view.to_screen(rect, b));
+            out.push(Dot { i, uid: s.uid, column, start: true, at: sa, other: sb });
+            out.push(Dot { i, uid: s.uid, column, start: false, at: sb, other: sa });
+        }
+        out
+    }
+
+    /// Canvas input and drawing for Join Pieces.
+    pub fn join_pieces_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+    ) {
+        self.want_cursor(Glyph::Cross(Some(Icon::Join)));
+        let p = crate::theme::pal(ui.ctx());
+        let dots = self.piece_dots(rect);
+        if dots.is_empty() {
+            self.status = tr("Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first.").into();
+            return;
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.view_tools.join_from = None;
+            self.view_tools.piece_turn = None;
+        }
+        let hover = resp.hover_pos();
+        let nearest = |pos: Option<Pos2>, start: Option<bool>| -> Option<Dot> {
+            let pos = pos?;
+            dots.iter()
+                .filter(|d| start.is_none_or(|s| d.start == s))
+                .map(|d| (d.at.distance(pos), *d))
+                .filter(|(dist, _)| *dist <= REACH)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, d)| d)
+        };
+        let from = self.view_tools.join_from;
+        // Before a red dot's picked, any dot (a green one to drag); after,
+        // only the green dots, to join to.
+        let hot = nearest(hover, from.map(|_| true));
+
+        // The pieces' ends and the line each runs along between them.
+        for d in &dots {
+            if d.start {
+                painter.line_segment([d.at, d.other], Stroke::new(1.0, p.secondary.gamma_multiply(0.6)));
+            }
+        }
+        for d in &dots {
+            let picked = from == Some((d.uid, d.column)) && !d.start;
+            let lit = hot == Some(*d) || picked;
+            let r = if lit { 6.5 } else { 5.0 };
+            painter.circle_filled(d.at, r, dot_color(d.start, &p));
+            painter.circle_stroke(d.at, r, Stroke::new(1.5, Color32::WHITE));
+        }
+
+        // Dragging a green dot: drawn at the pointer, and let go at the
+        // piece's other end, it's sewn from there.
+        if let Some((uid, column)) = self.view_tools.piece_turn {
+            if let Some(pos) = resp.interact_pointer_pos().or(hover) {
+                painter.circle_filled(pos, 6.0, dot_color(true, &p));
+            }
+            if resp.drag_stopped() {
+                self.view_tools.piece_turn = None;
+                let dot = dots.iter().find(|d| d.uid == uid && d.column == column && d.start).copied();
+                let at = resp.interact_pointer_pos().or(hover);
+                if let (Some(dot), Some(at)) = (dot, at)
+                    && at.distance(dot.other) < at.distance(dot.at)
+                {
+                    self.turn_piece(dot.i, column);
+                }
+            }
+            return;
+        }
+        if resp.drag_started()
+            && let Some(d) = nearest(resp.interact_pointer_pos(), Some(true))
+        {
+            self.view_tools.piece_turn = Some((d.uid, d.column));
+            self.view_tools.join_from = None;
+            return;
+        }
+
+        // The line from the end picked to the pointer, while one is.
+        if let Some((uid, column)) = from
+            && let Some(end) = dots.iter().find(|d| d.uid == uid && d.column == column && !d.start)
+            && let Some(pos) = hover
+        {
+            painter.line_segment([end.at, hot.map_or(pos, |h| h.at)], Stroke::new(1.5, p.accent));
+        }
+
+        if !resp.clicked() {
+            return;
+        }
+        let Some(d) = nearest(resp.interact_pointer_pos(), None) else {
+            self.view_tools.join_from = None;
+            return;
+        };
+        match from {
+            None if !d.start => {
+                self.view_tools.join_from = Some((d.uid, d.column));
+                self.status = tr("Now click the green dot of the piece to sew straight on to.").into();
+            }
+            None => {
+                self.status = tr("Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way.").into();
+            }
+            Some((uid, column)) if d.start => {
+                self.view_tools.join_from = None;
+                if uid != d.uid {
+                    self.status = tr("Join Pieces joins the pieces of one object.").into();
+                } else if column == d.column {
+                    self.status = tr("That's the same piece.").into();
+                } else {
+                    self.join_pieces(d.i, column, d.column);
+                }
+            }
+            Some(_) => {
+                // Another red dot: that's the one picked now.
+                self.view_tools.join_from = Some((d.uid, d.column));
+            }
+        }
+    }
+
+    /// Sew object `i`'s column `to` straight on from column `from`: right
+    /// after it, the thread run on to it uncut. One undo step.
+    pub(crate) fn join_pieces(&mut self, i: usize, from: usize, to: usize) {
+        let mut steps = self.piece_steps(i);
+        let Some(b) = steps.iter().position(|s| s.column == to) else {
+            return;
+        };
+        let moving = steps.remove(b);
+        let Some(a) = steps.iter().position(|s| s.column == from) else {
+            return;
+        };
+        steps.insert(a + 1, moving);
+        steps[a].after = Some(Link::Run);
+        if self.set_pieces(i, steps) {
+            self.status = tr("Joined: the second piece is sewn straight on from the first, uncut.").into();
+        }
+    }
+
+    /// Sew object `i`'s column `column` from its other end. One undo step.
+    pub(crate) fn turn_piece(&mut self, i: usize, column: usize) {
+        let mut steps = self.piece_steps(i);
+        let Some(s) = steps.iter_mut().find(|s| s.column == column) else {
+            return;
+        };
+        s.turned = !s.turned;
+        if self.set_pieces(i, steps) {
+            self.status = tr("That piece now starts from the other end.").into();
+        }
+    }
+
+    /// Set object `i`'s pieces, in one undo step.
+    fn set_pieces(&mut self, i: usize, steps: Vec<PieceStep>) -> bool {
+        self.structural(|d| {
+            d.shapes[i].params.pieces = Some(steps);
+            Ok(())
+        })
+        .is_ok()
+    }
+}
+

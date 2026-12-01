@@ -92,6 +92,10 @@ pub enum Tool {
     AddAnchor,
     /// Delete Anchor Point (-): click a point to take it out.
     DeleteAnchor,
+    /// Join Pieces (J): click where one piece of a satin ends, then where
+    /// another begins, to sew the second straight on from the first,
+    /// uncut; drag where a piece begins to its other end to turn it.
+    JoinPieces,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills

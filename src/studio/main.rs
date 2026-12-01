@@ -54,6 +54,7 @@ mod open_documents;
 mod palettes;
 mod path_edit;
 mod path_tools;
+mod pieces;
 mod pen;
 mod perf_bench;
 mod plan_keep;

@@ -379,6 +379,10 @@ pub(crate) fn decode(
             stitch_shapes,
             travels,
             satin_columns,
+            // (Not kept: the pieces' cuts and ends show again once the
+            // document is planned again, as it is straight after.)
+            column_arrivals: Vec::new(),
+            column_ends: Vec::new(),
         },
         issues,
     ))

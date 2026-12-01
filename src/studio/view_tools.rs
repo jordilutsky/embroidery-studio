@@ -35,6 +35,11 @@ pub struct ViewTools {
     pub marker_pick: Option<Marker>,
     /// A marker being dragged along the selected object's outline.
     pub marker_drag: Option<Marker>,
+    /// Join Pieces: the piece whose end was clicked, to join another to
+    /// (object uid, column).
+    pub join_from: Option<(usize, usize)>,
+    /// Join Pieces: the piece whose start is being dragged, to turn it.
+    pub piece_turn: Option<(usize, usize)>,
     pub points: bool,
     /// Settings › General › Draw stitches on the GPU (off: egui's painter
     /// draws them).
@@ -89,6 +94,8 @@ impl Default for ViewTools {
             order_labels: false,
             marker_pick: None,
             marker_drag: None,
+            join_from: None,
+            piece_turn: None,
             points: false,
             gpu_stitches: true,
             measure: None,
@@ -495,6 +502,7 @@ impl Studio {
             Tool::Lasso => self.lasso_canvas(ui, resp, painter, rect),
             Tool::Curvature => self.curvature_canvas(ui, resp, painter, rect),
             Tool::Knife => self.knife_canvas(ui, resp, painter, rect),
+            Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
             Tool::Text => self.type_canvas(ui, resp, rect),

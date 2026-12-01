@@ -55,6 +55,7 @@ pub const TOOLS: [Tool; 22] = [
     Tool::ShapeBuilder,
     Tool::Knife,
     Tool::Angle,
+    Tool::JoinPieces,
     Tool::Eyedropper,
     Tool::Measure,
     Tool::Text,
@@ -261,6 +262,17 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "Stitches that follow the shape's direction, like the length of a leaf, catch the light better.",
             ],
         ),
+        Tool::JoinPieces => (
+            "Join Pieces",
+            "J",
+            None,
+            "Sew one piece of a satin straight on from another, with no cut between.",
+            &[
+                "Each piece shows a green dot where it starts and a red dot where it ends.",
+                "Click a red dot, then the green dot of the piece to sew next.",
+                "Drag a green dot to the piece's other end to sew it the other way.",
+            ],
+        ),
         Tool::Eyedropper => (
             "Eyedropper",
             "E",
@@ -329,6 +341,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::ShapeBuilder => Icon::ShapeBuilder,
         Tool::Knife => Icon::Knife,
         Tool::Angle => Icon::Angle,
+        Tool::JoinPieces => Icon::Join,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,
