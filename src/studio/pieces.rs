@@ -738,6 +738,29 @@ impl Studio {
         hot
     }
 
+    /// Everything half done in the satin-by-hand tools let go of: sections
+    /// picked, a point or end picked, a line half drawn, a dot or angle line
+    /// being dragged, a walking path being drawn, a cut picked.
+    pub(crate) fn drop_half_done(&mut self) {
+        let v = &mut self.view_tools;
+        v.join_pick.1.clear();
+        v.join_point = None;
+        v.join_end = None;
+        v.join_from = None;
+        v.section_turn = None;
+        v.piece_turn = None;
+        v.rail_from = None;
+        v.rail_draw_from = None;
+        v.rung_drag = None;
+        v.auto_rung = None;
+        v.split_from = None;
+        v.split_on = None;
+        v.edge_first = None;
+        v.walk.clear();
+        v.walk_drag = None;
+        self.dock_ui.cut_picked = None;
+    }
+
     /// Merge the sections picked in Join Pieces, in the order picked: each
     /// sewn straight on from the one before, the cuts between them gone.
     pub(crate) fn merge_picked(&mut self) {

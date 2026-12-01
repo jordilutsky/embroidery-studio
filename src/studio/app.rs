@@ -2700,6 +2700,19 @@ impl Studio {
         if self.lettering.typing.is_some() {
             return;
         }
+        // Escape, in the tools for satin by hand (J, O, N, Z, Y, W,
+        // Crossings): whatever is half done is let go of, and it's back to
+        // the Select tool.
+        if matches!(
+            self.tool,
+            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Walk | Tool::Crossings
+        ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            self.drop_half_done();
+            self.set_tool(Tool::Select);
+            self.status = tr("Let go: back to Select.").into();
+            return;
+        }
         // A travel line (yellow) clicked or pointed at: Delete fuses the two
         // pieces it runs between into one satin, sewn on through, no travel.
         if let Some(uid) = self.route_active.or(self.route_hover)
