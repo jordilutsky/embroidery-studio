@@ -101,6 +101,19 @@ impl Studio {
         let n_tool = self.tool == Tool::Rails;
         // Cutting across, not adding a rung: Split, or Rails with Shift.
         let cutting = self.tool == Tool::Split || (n_tool && ui.input(|i| i.modifiers.shift));
+        // Y or Shift+N on a traced (filled) satin: a line from one of its
+        // points to another, cut along before it's cut into columns.
+        if cutting
+            && self.railed().is_none()
+            && let Some(i) = self.sel_index()
+            && self.doc.shapes.get(i).is_some_and(|s| {
+                s.params.kind == Some(zigzag::params::Kind::Satin)
+                    && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+            })
+        {
+            self.split_canvas(ui, resp, painter, rect, i);
+            return;
+        }
         let Some(r) = self.railed() else {
             // An automatic satin: its pieces, to take one over first.
             self.view_tools.rail_from = None;
@@ -249,6 +262,66 @@ impl Studio {
             let mut path = r.path.clone();
             path.push(rung(hit.at, across));
             self.set_rails_path(r.i, path, tr("Angle line added. Drag its dots to tilt it."));
+        }
+    }
+
+    /// Y and Shift+N on a traced satin: its points (pen points, and its
+    /// sharp inside corners) as squares; click one, then another: a line
+    /// between them it's cut along, each part ending on it. Lets go after
+    /// each line, for the next.
+    fn split_canvas(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, i: usize) {
+        self.want_cursor(Glyph::Cross(Some(Icon::Split)));
+        let p = crate::theme::pal(ui.ctx());
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let mut points: Vec<P> = self
+            .doc
+            .edit_path(i)
+            .map(|path| path.iter().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect())
+            .unwrap_or_default();
+        if let zigzag::svg::Geometry::Fill { rings, rule } = &self.doc.shapes[i].geometry {
+            for comp in zigzag::stitch::satin::components(rings, *rule) {
+                points.extend(zigzag::stitch::columns::inside_corner_points(&comp));
+            }
+        }
+        if ui.input(|k| k.key_pressed(egui::Key::Escape)) {
+            self.view_tools.split_from = None;
+        }
+        let hover = resp.hover_pos();
+        let near = |pos: Option<Pos2>| -> Option<P> {
+            let pos = pos?;
+            points
+                .iter()
+                .map(|&q| (to_s(q).distance(pos), q))
+                .filter(|(d, _)| *d <= REACH)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, q)| q)
+        };
+        let hot = near(hover);
+        for &q in &points {
+            let lit = hot == Some(q) || self.view_tools.split_from == Some(q);
+            let sq = Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 9.0 } else { 6.0 }));
+            painter.rect_filled(sq, 0.0, if lit { p.error } else { Color32::WHITE });
+            painter.rect_stroke(sq, 0.0, Stroke::new(1.0, p.error), egui::StrokeKind::Inside);
+        }
+        if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
+            painter.line_segment([to_s(a), hot.map_or(h, to_s)], Stroke::new(2.5, p.error));
+        }
+        if !resp.clicked() {
+            return;
+        }
+        let Some(q) = near(resp.interact_pointer_pos()) else {
+            self.status = tr("Click one of the shape's points (the squares).").into();
+            return;
+        };
+        match self.view_tools.split_from.take() {
+            Some(a) if a.dist(q) > 1.0 => match self.structural(|d| d.add_split(i, a, q)) {
+                Ok(()) => self.status = tr("Cut along that line: each part ends on it. Click the next pair.").into(),
+                Err(e) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
+            },
+            _ => {
+                self.view_tools.split_from = Some(q);
+                self.status = tr("Now click the point the line goes to.").into();
+            }
         }
     }
 

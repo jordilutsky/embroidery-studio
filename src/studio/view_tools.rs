@@ -58,8 +58,10 @@ pub struct ViewTools {
     pub rung_drag: Option<(usize, bool)>,
     /// Walking (W): the path's points so far (design units).
     pub walk: Vec<zigzag::geom::P>,
+    /// Y / Shift+N on a traced satin: the point the line starts at.
+    pub split_from: Option<zigzag::geom::P>,
     /// Crossings: those found, and the plan they're of.
-    pub crossings: Option<(u64, Vec<zigzag::document::Crossing>)>,
+    pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
     pub points: bool,
     /// Settings › General › Draw stitches on the GPU (off: egui's painter
     /// draws them).
@@ -124,6 +126,7 @@ impl Default for ViewTools {
             rail_from: None,
             rung_drag: None,
             walk: Vec::new(),
+            split_from: None,
             crossings: None,
             points: false,
             gpu_stitches: true,

@@ -1,97 +1,122 @@
-//! Crossings: where two satins cross as an X, the faux overpass. Satin is
-//! never sewn over satin: the stroke in front is sewn whole; the one behind
-//! stops at its edge and starts again at its other edge, the stretch under
-//! it not sewn. The crossings are found by themselves, each with the stroke
-//! suggested in front (the one sewn later), answered:
+//! Crossings: where a traced satin crosses itself as an X, the faux
+//! overpass. Satin is never sewn over satin: the front stroke is sewn whole
+//! through the middle; the back stroke stops at its edge and starts again
+//! at its other edge. Found by themselves, each with the way it's sewn now
+//! suggested, answered:
 //!
-//! - Yes: as suggested.
-//! - No: the other way round, the other stroke in front.
-//! - Manual: the stroke behind selected, in Rails, to set where it stops and
-//!   starts by hand (Shift+N, corner to corner across the X).
+//! - Yes: as suggested. No: the other stroke in front. (Each: two lines
+//!   along the front stroke's edges, the shape cut along them before it's
+//!   cut into columns, so the back stroke's two parts end on them.)
+//! - Manual: Rails with Shift: connect the X's corners yourself, a pair at
+//!   a time, each pair one of those lines.
+//! - Once set: Flip, or Undo.
 
 use crate::app::{Studio, Tool};
 use eframe::egui::{self, Rect, Stroke};
-use zigzag::document::Crossing;
+use zigzag::document::Junction;
+use zigzag::geom::P;
 use zigzag::i18n::tr;
 
+enum Answer {
+    Set(usize),
+    Flip(usize),
+    Clear(usize),
+    Manual,
+}
+
 impl Studio {
-    /// The crossings in the plan as it is (worked out once a plan).
-    fn crossings_now(&mut self) -> Vec<Crossing> {
+    /// The crossings, worked out once a plan.
+    fn junctions_now(&mut self) -> Vec<Junction> {
         if let Some((at, found)) = &self.view_tools.crossings
             && *at == self.replans
         {
             return found.clone();
         }
-        let found = self.doc.crossings(&self.design.sew_order);
+        let found = self.doc.junctions();
         self.view_tools.crossings = Some((self.replans, found.clone()));
         found
     }
 
-    /// Canvas drawing and the Yes / No / Manual answers for Crossings.
+    /// Canvas drawing and the answers for Crossings.
     pub fn crossings_canvas(&mut self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
-        let found = self.crossings_now();
+        let found = self.junctions_now();
         if found.is_empty() {
-            self.status = tr("Crossings: no two satins cross here. (A crossing inside one traced shape: take each stroke over by hand with O first.)").into();
+            self.status = tr("Crossings: no satin here crosses itself. (Set a traced shape to satin first.)").into();
             return;
         }
         let p = crate::theme::pal(ui.ctx());
-        let mut answer: Option<(Crossing, u8)> = None;
-        for (n, c) in found.iter().enumerate() {
-            let at = self.view.to_screen(rect, c.center);
-            for &q in &c.corners {
-                painter.circle_filled(self.view.to_screen(rect, q), 3.0, p.error);
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let mut answer: Option<(Junction, Answer)> = None;
+        for (n, j) in found.iter().enumerate() {
+            let way = j.set.unwrap_or(j.suggested);
+            for &q in &j.corners {
+                painter.circle_filled(to_s(q), 3.5, p.error);
             }
-            painter.circle_stroke(at, 14.0, Stroke::new(2.0, p.error));
-            let front = self.names.get(c.front.0).cloned().unwrap_or_default();
+            for &(a, b) in &j.ways[way] {
+                painter.line_segment([to_s(a), to_s(b)], Stroke::new(if j.set.is_some() { 3.0 } else { 2.0 }, p.error));
+            }
             egui::Area::new(ui.id().with(("crossing", n)))
-                .fixed_pos(at + egui::vec2(18.0, -12.0))
+                .fixed_pos(to_s(j.center) + egui::vec2(18.0, -12.0))
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style()).corner_radius(8).show(ui, |ui| {
-                        ui.label(egui::RichText::new(format!("{} {front}?", tr("In front:"))).size(12.0));
-                        ui.horizontal(|ui| {
-                            if ui.button(tr("Yes")).clicked() {
-                                answer = Some((c.clone(), 0));
+                        match j.set {
+                            None => {
+                                ui.label(egui::RichText::new(tr("This stroke in front? (red: where the other one stops)")).size(12.0));
+                                ui.horizontal(|ui| {
+                                    if ui.button(tr("Yes")).clicked() {
+                                        answer = Some((j.clone(), Answer::Set(j.suggested)));
+                                    }
+                                    if ui.button(tr("No")).on_hover_text(tr("The other stroke in front")).clicked() {
+                                        answer = Some((j.clone(), Answer::Set(1 - j.suggested)));
+                                    }
+                                    if ui.button(tr("Manual")).on_hover_text(tr("Connect the X's corners yourself with Shift+N")).clicked() {
+                                        answer = Some((j.clone(), Answer::Manual));
+                                    }
+                                });
                             }
-                            if ui.button(tr("No")).on_hover_text(tr("The other stroke in front")).clicked() {
-                                answer = Some((c.clone(), 1));
+                            Some(w) => {
+                                ui.label(egui::RichText::new(tr("Set: this stroke is in front.")).size(12.0));
+                                ui.horizontal(|ui| {
+                                    if ui.button(tr("Flip")).on_hover_text(tr("The other stroke in front")).clicked() {
+                                        answer = Some((j.clone(), Answer::Flip(w)));
+                                    }
+                                    if ui.button(tr("Undo")).clicked() {
+                                        answer = Some((j.clone(), Answer::Clear(w)));
+                                    }
+                                });
                             }
-                            if ui.button(tr("Manual")).on_hover_text(tr("Set where the back stroke stops and starts yourself")).clicked() {
-                                answer = Some((c.clone(), 2));
-                            }
-                        });
+                        }
                     });
                 });
         }
-        let Some((c, how)) = answer else { return };
-        match how {
-            0 | 1 => {
-                let (front, back) = if how == 0 { (c.front, c.back) } else { (c.back, c.front) };
-                match self.structural(|d| d.overpass(front, back)) {
-                    Ok(()) => self.status = tr("Crossing set: the front stroke is sewn whole; the back one stops at its edge and starts again past it.").into(),
-                    Err(e) => self.status = format!("{}: {e}", tr("Couldn't set the crossing")),
+        let Some((j, how)) = answer else { return };
+        let i = j.shape;
+        let done = match how {
+            Answer::Set(w) => self.structural(|d| {
+                for &(a, b) in &j.ways[w] {
+                    d.add_split(i, a, b)?;
                 }
-            }
-            _ => {
-                // The back stroke, by hand: taken over first, then Rails.
-                let mut made = None;
-                let (bi, bc) = c.back;
-                let done = if self.doc.shapes.get(bi).is_some_and(|s| s.params.rails.is_some()) {
-                    made = Some(bi);
-                    Ok(())
-                } else {
-                    self.structural(|d| {
-                        made = Some(d.manual_piece(bi, bc)?);
-                        Ok(())
-                    })
-                };
-                if let (Ok(()), Some(k)) = (done, made) {
-                    self.select_index(Some(k));
-                    self.set_tool(Tool::Rails);
-                    self.status = tr("Shift+N: click a corner of the X on one rail, then the corner across on the other. Do it for both edges of the front stroke, then delete the piece in between.").into();
+                Ok(())
+            }),
+            Answer::Flip(w) => self.structural(|d| {
+                d.remove_splits(i, &j.ways[w])?;
+                for &(a, b) in &j.ways[1 - w] {
+                    d.add_split(i, a, b)?;
                 }
+                Ok(())
+            }),
+            Answer::Clear(w) => self.structural(|d| d.remove_splits(i, &j.ways[w])),
+            Answer::Manual => {
+                self.select_index(Some(i));
+                self.set_tool(Tool::Rails);
+                self.status = tr("Hold Shift and click two corners of the X: that's one edge of the front stroke. Then the other two.").into();
+                return;
             }
-        }
+        };
+        self.status = match done {
+            Ok(()) => tr("Crossing set: the front stroke is sewn whole; the other stops at its edge and starts again past it.").into(),
+            Err(e) => format!("{}: {e}", tr("Couldn't set the crossing")),
+        };
     }
 }
-

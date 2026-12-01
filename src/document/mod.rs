@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 mod build;
 mod cleanup;
 mod columns;
-pub use columns::Crossing;
+pub use columns::Junction;
 mod edit;
 mod glyphs;
 mod groups;

@@ -8,7 +8,7 @@
 
 use super::{Document, xml_escape};
 use crate::bezier::{self, Anchor, BezPath, SubPath};
-use crate::geom::{IDENTITY, P, Polyline, affine_inv, affine_mul};
+use crate::geom::{FillRule, IDENTITY, P, affine_inv, affine_mul};
 use crate::params::{Kind, Params};
 use crate::stitch::satin::{self, Rails};
 use crate::svg::{Geometry, Part};
@@ -268,112 +268,131 @@ impl Document {
         Ok((find(uid).ok_or_else(|| anyhow!("lost"))?, find(uid_j).ok_or_else(|| anyhow!("lost"))?))
     }
 
-    /// Where two satins cross as an X: the rails of a column of one cross
-    /// both rails of a column of the other (four corners). Each with the
-    /// one suggested in front: the one sewn later, which lies on top.
-    pub fn crossings(&self, sewn: &[usize]) -> Vec<Crossing> {
-        let at = |i: usize| sewn.iter().position(|&k| k == i).unwrap_or(i);
-        let satins: Vec<(usize, Vec<Rails>)> = self
-            .shapes
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.params.kind == Some(Kind::Satin) && !s.params.hidden())
-            .map(|(i, s)| (i, crate::design::satin_rails(s).into_iter().filter_map(|r| r.ok()).collect()))
-            .collect();
+    /// Cut filled satin `i` along the line from `a` to `b` (design units)
+    /// before it's cut into columns (its `splits`): Split (Y) at a sharp
+    /// point, Shift+N, and a crossing's edges. Each part ends on the line.
+    /// Pieces taken over by hand (O) are counted by place among the
+    /// columns, which a split changes: split first. One undo step.
+    pub fn add_split(&mut self, i: usize, a: P, b: P) -> Result<()> {
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
+            bail!("select a filled shape sewn in satin");
+        }
+        if s.params.held.as_ref().is_some_and(|h| !h.is_empty()) {
+            bail!("split it before taking pieces of it over by hand (O)");
+        }
+        if a.dist(b) < 1.0 {
+            bail!("click two different points");
+        }
+        let mut lines = s.params.splits.take().unwrap_or_default();
+        lines.push([a.x / 10.0, a.y / 10.0, b.x / 10.0, b.y / 10.0]);
+        s.params.splits = Some(lines);
+        // (Its columns are other columns now: an order set for the old
+        // ones doesn't fit them.)
+        s.params.pieces = None;
+        self.sync()
+    }
+
+    /// Take away filled satin `i`'s split lines that match `lines` (design
+    /// units, either way round).
+    pub fn remove_splits(&mut self, i: usize, lines: &[(P, P)]) -> Result<()> {
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        let near = |l: &[f64; 4], (a, b): (P, P)| {
+            let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+            (p.dist(a) < 2.0 && q.dist(b) < 2.0) || (p.dist(b) < 2.0 && q.dist(a) < 2.0)
+        };
+        if let Some(mut have) = s.params.splits.take() {
+            have.retain(|l| !lines.iter().any(|&x| near(l, x)));
+            s.params.splits = (!have.is_empty()).then_some(have);
+        }
+        s.params.pieces = None;
+        self.sync()
+    }
+
+    /// Where a traced (filled) satin crosses itself as an X: four sharp
+    /// inside corners round a small square of material. Each with its two
+    /// ways (the front stroke one way or the other: the two lines along its
+    /// edges where the back stroke stops and starts), the one the planner
+    /// sews now suggested, and which way, if either, is set (its lines are
+    /// among the shape's `splits`).
+    pub fn junctions(&self) -> Vec<Junction> {
         let mut out = Vec::new();
-        for (x, (i, ci)) in satins.iter().enumerate() {
-            for (j, cj) in &satins[x + 1..] {
-                for (a, ra) in ci.iter().enumerate() {
-                    for (b, rb) in cj.iter().enumerate() {
-                        let corners: Vec<P> = [(&ra.a, &rb.a), (&ra.a, &rb.b), (&ra.b, &rb.a), (&ra.b, &rb.b)]
-                            .iter()
-                            .filter_map(|(u, v)| first_crossing(u, v))
-                            .collect();
-                        if corners.len() == 4 {
-                            let center = corners.iter().fold(P::default(), |s, &c| s + c) * 0.25;
-                            let (front, back) = if at(*i) > at(*j) { ((*i, a), (*j, b)) } else { ((*j, b), (*i, a)) };
-                            out.push(Crossing { front, back, center, corners });
-                        }
+        for (i, s) in self.shapes.iter().enumerate() {
+            let Geometry::Fill { rings, rule } = &s.geometry else { continue };
+            if s.params.kind != Some(Kind::Satin) || s.params.hidden() || s.params.is_border() {
+                continue;
+            }
+            // (Where it's sewn as columns now, for the suggestion.)
+            let mut plain = s.clone();
+            plain.params.splits = None;
+            let columns: Vec<Rails> =
+                crate::design::satin_rails(&plain).into_iter().filter_map(|r| r.ok()).collect();
+            for comp in crate::stitch::satin::components(rings, *rule) {
+                let corners = crate::stitch::columns::inside_corner_points(&comp);
+                let mut seen: Vec<[usize; 4]> = Vec::new();
+                for c0 in 0..corners.len() {
+                    let mut near: Vec<usize> = (0..corners.len()).filter(|&k| k != c0).collect();
+                    near.sort_by(|&x, &y| corners[c0].dist(corners[x]).total_cmp(&corners[c0].dist(corners[y])));
+                    if near.len() < 3 {
+                        continue;
                     }
+                    let mut four = [c0, near[0], near[1], near[2]];
+                    let mut key = four;
+                    key.sort_unstable();
+                    if seen.contains(&key) {
+                        continue;
+                    }
+                    seen.push(key);
+                    let center = four.iter().fold(P::default(), |a, &k| a + corners[k]) * 0.25;
+                    four.sort_by(|&x, &y| {
+                        let (u, v) = (corners[x] - center, corners[y] - center);
+                        u.y.atan2(u.x).total_cmp(&v.y.atan2(v.x))
+                    });
+                    let q: Vec<P> = four.iter().map(|&k| corners[k]).collect();
+                    let sides: Vec<f64> = (0..4).map(|k| q[k].dist(q[(k + 1) % 4])).collect();
+                    let (lo, hi) = sides.iter().fold((f64::INFINITY, 0.0_f64), |(a, b), &x| (a.min(x), b.max(x)));
+                    // (A small, squarish quad, inside the material: a crossing.)
+                    if hi > 200.0 || lo < 3.0 || hi > lo * 4.0 {
+                        continue;
+                    }
+                    if !crate::geom::point_inside(&comp, FillRule::EvenOdd, center)
+                        || (0..4).any(|k| !crate::geom::segment_inside(&comp, FillRule::EvenOdd, q[k], q[(k + 1) % 4], 1.0))
+                    {
+                        continue;
+                    }
+                    let ways = [[(q[0], q[1]), (q[2], q[3])], [(q[1], q[2]), (q[3], q[0])]];
+                    // Suggested: the way the column sewn through the middle runs.
+                    let along = columns.iter().find_map(|r| {
+                        let ring = r.outline().into_iter().next()?;
+                        crate::geom::point_inside(std::slice::from_ref(&ring), FillRule::EvenOdd, center).then(|| {
+                            r.a.windows(2)
+                                .min_by(|x, y| seg_d(center, x[0], x[1]).total_cmp(&seg_d(center, y[0], y[1])))
+                                .map(|w| w[1] - w[0])
+                        })?
+                    });
+                    let suggested = along.map_or(0, |d| {
+                        let par = |(a, b): (P, P)| {
+                            let s = b - a;
+                            (s.x * d.y - s.y * d.x).abs() / (s.len() * d.len()).max(1e-9)
+                        };
+                        if par(ways[0][0]) <= par(ways[1][0]) { 0 } else { 1 }
+                    });
+                    let set_way = |w: usize| {
+                        s.params.splits.as_ref().is_some_and(|have| {
+                            ways[w].iter().all(|&(a, b)| {
+                                have.iter().any(|l| {
+                                    let (p, r) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                                    (p.dist(a) < 2.0 && r.dist(b) < 2.0) || (p.dist(b) < 2.0 && r.dist(a) < 2.0)
+                                })
+                            })
+                        })
+                    };
+                    let set = (0..2).find(|&w| set_way(w));
+                    out.push(Junction { shape: i, center, corners: q, ways, suggested, set });
                 }
             }
         }
         out
-    }
-
-    /// The faux overpass: satin `front` (object, column) sewn whole through
-    /// the crossing; satin `back` stops at its edge and starts again at its
-    /// other edge, the stretch under it not sewn at all (no satin over
-    /// satin). The back stroke's column is taken over by hand first if it
-    /// isn't already. All or nothing.
-    pub fn overpass(&mut self, front: (usize, usize), back: (usize, usize)) -> Result<()> {
-        let mut next = self.clone();
-        next.overpass_in(front, back)?;
-        *self = next;
-        Ok(())
-    }
-
-    fn overpass_in(&mut self, (fi, fc): (usize, usize), (bi, bc): (usize, usize)) -> Result<()> {
-        let rails_of = |d: &Document, i: usize, c: usize| -> Result<Rails> {
-            let s = d.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
-            crate::design::satin_rails(s)
-                .into_iter()
-                .filter_map(|r| r.ok())
-                .nth(c)
-                .ok_or_else(|| anyhow!("that stroke isn't a satin column here"))
-        };
-        let front = rails_of(self, fi, fc)?;
-        let front_uid = self.shapes[fi].uid;
-        // The back stroke, hand-built (its column on its own).
-        let back = if self.shapes[bi].params.rails.is_some() {
-            bi
-        } else {
-            self.manual_piece_in(bi, bc)?
-        };
-        let back_uid = self.shapes[back].uid;
-        let _ = front_uid;
-        let br = rails_of(self, back, 0)?;
-        // Each edge of the front stroke, where it crosses the back's rails.
-        let edge = |e: &Polyline| -> Result<(P, P)> {
-            Ok((
-                first_crossing(e, &br.a).ok_or_else(|| anyhow!("the strokes don't cross there"))?,
-                first_crossing(e, &br.b).ok_or_else(|| anyhow!("the strokes don't cross there"))?,
-            ))
-        };
-        let (e1, e2) = (edge(&front.a)?, edge(&front.b)?);
-        let back = self.shapes.iter().position(|s| s.uid == back_uid).ok_or_else(|| anyhow!("lost"))?;
-        let (x, y) = self.cut_satin_in(back, e1.0, e1.1)?;
-        // The half the other edge is in, cut there too; what's between the
-        // two edges (touching both lines) isn't sewn.
-        let near = |d: &Document, k: usize, q: P| -> f64 {
-            d.edit_path(k)
-                .ok()
-                .map(|path| {
-                    path.iter()
-                        .take(2)
-                        .flat_map(|sp| sp.anchors.iter())
-                        .map(|a| a.p.dist(q))
-                        .fold(f64::INFINITY, f64::min)
-                })
-                .unwrap_or(f64::INFINITY)
-        };
-        let has = |d: &Document, k: usize, q: P| -> bool {
-            d.edit_path(k)
-                .ok()
-                .is_some_and(|path| path.iter().flat_map(|sp| sp.anchors.iter()).any(|a| a.p.dist(q) < 1e-6))
-        };
-        let mid = (e2.0 + e2.1) * 0.5;
-        let holder = if near(self, x, mid) <= near(self, y, mid) { x } else { y };
-        let (u, v) = self.cut_satin_in(holder, e2.0, e2.1)?;
-        let under = if has(self, u, e1.0) && has(self, u, e2.0) {
-            u
-        } else if has(self, v, e1.0) && has(self, v, e2.0) {
-            v
-        } else {
-            bail!("couldn't find the stretch under the front stroke");
-        };
-        self.delete(under)?;
-        Ok(())
     }
 
     fn columns_of(&mut self, indices: &[usize]) -> Result<Vec<usize>> {
@@ -549,37 +568,28 @@ impl Document {
     }
 }
 
-/// Two satins crossing as an X (see [`Document::crossings`]): the one
-/// suggested in front and the one behind (each object, column), the middle
-/// of the crossing, and its four corners.
+/// A traced satin crossing itself as an X (see [`Document::junctions`]):
+/// the object, the middle, its four corners, the two ways the front stroke
+/// can run (each: the two lines along its edges), the one suggested, and
+/// the one set, if either.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Crossing {
-    pub front: (usize, usize),
-    pub back: (usize, usize),
+pub struct Junction {
+    pub shape: usize,
     pub center: P,
     pub corners: Vec<P>,
+    pub ways: [[(P, P); 2]; 2],
+    pub suggested: usize,
+    pub set: Option<usize>,
 }
 
-/// Where polylines `u` and `v` first cross (along `u`).
-fn first_crossing(u: &[P], v: &[P]) -> Option<P> {
-    for w in u.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        for z in v.windows(2) {
-            let (c, d) = (z[0], z[1]);
-            let (r, s) = (b - a, d - c);
-            let den = r.x * s.y - r.y * s.x;
-            if den.abs() < 1e-12 {
-                continue;
-            }
-            let ac = c - a;
-            let t = (ac.x * s.y - ac.y * s.x) / den;
-            let k = (ac.x * r.y - ac.y * r.x) / den;
-            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&k) {
-                return Some(a + r * t);
-            }
-        }
+fn seg_d(q: P, a: P, b: P) -> f64 {
+    let d = b - a;
+    let l2 = d.x * d.x + d.y * d.y;
+    if l2 < 1e-12 {
+        return q.dist(a);
     }
-    None
+    let t = (((q - a).x * d.x + (q - a).y * d.y) / l2).clamp(0.0, 1.0);
+    q.dist(a + d * t)
 }
 
 /// The shape's columns as paths, in `order` (each column, by its place
@@ -739,34 +749,36 @@ mod tests {
     }
 
     #[test]
-    fn a_crossing_is_found_and_the_back_stroke_stops_at_the_fronts_edges() {
-        // Two bars, each a satin of its own, crossing as a plus: the one
-        // sewn later is suggested in front.
+    fn a_traced_x_is_found_and_a_way_through_it_set_by_its_split_lines() {
+        // A plus, one filled shape: two strokes crossing.
         const PLUS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
-          <path id="across_satin" fill="#123456" d="M10 28 L50 28 L50 32 L10 32 Z"/>
-          <path id="down_satin" fill="#123456" d="M28 10 L32 10 L32 50 L28 50 Z"/>
+          <path id="plus_satin" fill="#123456" d="M28 10 L32 10 L32 28 L50 28 L50 32 L32 32 L32 50 L28 50 L28 32 L10 32 L10 28 L28 28 Z"/>
         </svg>"##;
         let mut d = Document::from_svg(PLUS, "t", None).unwrap();
-        let order = d.plan().sew_order;
-        let found = d.crossings(&order);
+        let found = d.junctions();
         assert_eq!(found.len(), 1, "{found:?}");
-        let c = &found[0];
-        assert_eq!(c.corners.len(), 4);
-        let later = *order.last().unwrap();
-        assert_eq!(c.front.0, later, "sewn later, in front");
-        let front_uid = d.shapes[c.front.0].uid;
-        let n = d.shapes.len();
-        d.overpass(c.front, c.back).unwrap();
-        // The front bar is as it was; the back one is now two pieces, one
-        // on each side, none under the front.
-        assert!(d.shapes.iter().any(|s| s.uid == front_uid && s.params.rails.is_none()));
-        let hand: Vec<usize> = (0..d.shapes.len()).filter(|&k| d.shapes[k].params.rails.is_some()).collect();
-        assert_eq!(hand.len(), 2, "two halves of the back stroke");
-        assert_eq!(d.shapes.len(), n + 2, "the back's piece, cut in three, the middle gone");
-        let plan = d.plan();
-        for &k in &hand {
-            assert!(plan.per_shape[k] > 0);
+        let j = found[0].clone();
+        assert_eq!(j.corners.len(), 4);
+        assert_eq!(j.set, None);
+        // Set the other way than suggested ("No"): its two lines.
+        let way = 1 - j.suggested;
+        for &(a, b) in &j.ways[way] {
+            d.add_split(j.shape, a, b).unwrap();
         }
+        assert_eq!(d.junctions()[0].set, Some(way));
+        // Sewn: the front stroke whole through the middle, the back stroke
+        // in two, each ending on the front's edges: three columns, none
+        // over another.
+        let plan = d.plan();
+        assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+        let cols = plan.satin_columns.iter().filter(|c| c.0 == j.shape).count();
+        assert_eq!(cols, 3, "front whole, back in two");
+        // Kept in the file; and flipped back by taking the lines away.
+        let again = Document::from_svg(&d.to_svg().unwrap(), "t", None).unwrap();
+        assert_eq!(again.junctions()[0].set, Some(way));
+        let lines: Vec<(P, P)> = j.ways[way].to_vec();
+        d.remove_splits(j.shape, &lines).unwrap();
+        assert_eq!(d.junctions()[0].set, None);
     }
 
     #[test]
