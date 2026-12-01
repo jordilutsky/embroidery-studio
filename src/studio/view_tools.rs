@@ -43,6 +43,9 @@ pub struct ViewTools {
     /// Join Pieces: the sections picked (color block, run), in the order
     /// picked, and the plan they're of.
     pub join_pick: (u64, Vec<(usize, usize)>),
+    /// Join Pieces: the satin pieces picked (object uid, column), in the
+    /// order picked.
+    pub join_pieces: Vec<(usize, usize)>,
     /// Join Pieces: the section whose red end was clicked.
     pub join_end: Option<(usize, usize)>,
     /// Join Pieces: the section whose dot is being dragged (color block,
@@ -138,6 +141,7 @@ impl Default for ViewTools {
             join_from: None,
             piece_turn: None,
             join_pick: (0, Vec::new()),
+            join_pieces: Vec::new(),
             join_end: None,
             section_turn: None,
             join_point: None,

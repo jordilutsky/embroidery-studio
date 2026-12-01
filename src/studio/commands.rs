@@ -1272,6 +1272,10 @@ impl Studio {
 
     pub fn set_tool(&mut self, t: Tool) {
         // Join Pieces: J again merges the sections picked.
+        if t == Tool::JoinPieces && self.tool == Tool::JoinPieces && !self.view_tools.join_pieces.is_empty() {
+            self.fuse_picked_pieces();
+            return;
+        }
         if t == Tool::JoinPieces && self.tool == Tool::JoinPieces && !self.view_tools.join_pick.1.is_empty() {
             self.merge_picked();
             return;

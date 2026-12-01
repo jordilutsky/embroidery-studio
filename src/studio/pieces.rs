@@ -176,7 +176,11 @@ impl Studio {
             self.view_tools.join_end = None;
         }
         if enter {
-            self.merge_picked();
+            if self.view_tools.join_pieces.is_empty() {
+                self.merge_picked();
+            } else {
+                self.fuse_picked_pieces();
+            }
             return;
         }
         let to_s = |q: P| self.view.to_screen(rect, q);
@@ -366,6 +370,27 @@ impl Studio {
             painter.rect_filled(r, 4.0, bg);
             painter.galley(r.min + egui::vec2(4.0, 2.0), g, Color32::WHITE);
         }
+        // Pieces picked (lit, numbered in the order picked), and the one
+        // under the pointer.
+        let hover_piece = self.piece_at(rect, hover);
+        for (n, &(uid, c)) in self.view_tools.join_pieces.clone().iter().enumerate() {
+            if let Some(ring) = self.piece_outline(uid, c) {
+                let pts: Vec<Pos2> = ring.iter().map(|&q| to_s(q)).collect();
+                painter.add(egui::Shape::closed_line(pts.clone(), Stroke::new(4.0, p.accent)));
+                let mid = pts.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / pts.len().max(1) as f32;
+                let g = painter.layout_no_wrap(format!("{}", n + 1), egui::FontId::proportional(12.0), Color32::WHITE);
+                let r = Rect::from_center_size(mid.to_pos2(), g.size() + egui::vec2(10.0, 4.0));
+                painter.rect_filled(r, 4.0, p.accent);
+                painter.galley(r.min + egui::vec2(5.0, 2.0), g, Color32::WHITE);
+            }
+        }
+        if let Some((uid, c)) = hover_piece
+            && !self.view_tools.join_pieces.contains(&(uid, c))
+            && let Some(ring) = self.piece_outline(uid, c)
+        {
+            let pts: Vec<Pos2> = ring.iter().map(|&q| to_s(q)).collect();
+            painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, p.accent.gamma_multiply(0.6))));
+        }
         // A red end picked: the line to the pointer.
         if let Some((b, r)) = self.view_tools.join_end
             && let Some(s) = sections.iter().find(|s| (s.b, s.r) == (b, r))
@@ -423,7 +448,22 @@ impl Studio {
                 _ => {}
             }
         }
-        // A section: picked, or let go of.
+        // A piece (the shape of it, as Layers pictures it): picked, or let
+        // go of. Pieces, not sections: two pieces sewn on into each other
+        // with a run between are one section, and still two to fuse.
+        if let Some(piece) = self.piece_at(rect, pos) {
+            let list = &mut self.view_tools.join_pieces;
+            match list.iter().position(|&x| x == piece) {
+                Some(at) => {
+                    list.remove(at);
+                }
+                None => list.push(piece),
+            }
+            let n = self.view_tools.join_pieces.len();
+            self.status = tr!("{n} picked: click more, then press J again (or Return) to fuse them into one satin.", n = n);
+            return;
+        }
+        // A section (not a satin's pieces: a fill, say): picked, or let go of.
         if let Some(k) = section_at(pos) {
             let key = (sections[k].b, sections[k].r);
             let list = &mut self.view_tools.join_pick.1;
@@ -744,6 +784,7 @@ impl Studio {
     pub(crate) fn drop_half_done(&mut self) {
         let v = &mut self.view_tools;
         v.join_pick.1.clear();
+        v.join_pieces.clear();
         v.join_point = None;
         v.join_end = None;
         v.join_from = None;
@@ -759,6 +800,113 @@ impl Studio {
         v.walk.clear();
         v.walk_drag = None;
         self.dock_ui.cut_picked = None;
+    }
+
+    /// The satin piece at `pos` on the canvas: (object uid, its column).
+    pub(crate) fn piece_at(&self, rect: Rect, pos: Option<Pos2>) -> Option<(usize, usize)> {
+        let at = self.view.to_design(rect, pos?);
+        let d = &self.design;
+        // (The topmost: sewn last.)
+        d.satin_columns.iter().rev().find_map(|&(i, c, _)| {
+            let uid = self.doc.shapes.get(i)?.uid;
+            let ring = self.piece_outline(uid, c)?;
+            zigzag::geom::point_inside(std::slice::from_ref(ring.as_ref()), zigzag::geom::FillRule::NonZero, at)
+                .then_some((uid, c))
+        })
+    }
+
+    /// Satin piece (object uid, column)'s outline: between its rails.
+    pub(crate) fn piece_outline(&self, uid: usize, c: usize) -> Option<std::rc::Rc<Vec<P>>> {
+        let i = self.doc.shapes.iter().position(|s| s.uid == uid)?;
+        let info = self.satin_info_shown(i)?;
+        let (a, b) = info.rails.get(c)?;
+        let mut ring = a.clone();
+        ring.extend(b.iter().rev().copied());
+        Some(std::rc::Rc::new(ring))
+    }
+
+    /// J: the pieces picked fused into one satin, in the order picked, the
+    /// app working out where they touch and which way round. Of one traced
+    /// object: fused there; of several (or hand-built): each taken over by
+    /// hand and fused. Pieces that don't touch: sewn one on to the next,
+    /// uncut. One undo step.
+    pub(crate) fn fuse_picked_pieces(&mut self) {
+        let picks = std::mem::take(&mut self.view_tools.join_pieces);
+        if picks.len() < 2 {
+            self.status = tr("Pick two pieces or more to fuse.").into();
+            return;
+        }
+        let find = |d: &zigzag::document::Document, u: usize| {
+            d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow::anyhow!("lost"))
+        };
+        let one_object = picks.iter().all(|p| p.0 == picks[0].0);
+        let turned_of = |s: &Studio, u: usize, c: usize| {
+            let i = s.doc.shapes.iter().position(|x| x.uid == u);
+            s.design.satin_columns.iter().find(|x| Some(x.0) == i && x.1 == c).map_or(false, |x| x.2)
+        };
+        let mut made = None;
+        let fused = if one_object && self.doc.shapes.iter().find(|s| s.uid == picks[0].0).is_some_and(|s| s.params.rails.is_none()) {
+            let order: Vec<(usize, bool)> = picks.iter().map(|&(u, c)| (c, turned_of(self, u, c))).collect();
+            let u = picks[0].0;
+            self.structural(|d| {
+                let i = find(d, u)?;
+                made = Some(d.fuse_columns(i, &order)?);
+                Ok(())
+            })
+        } else {
+            self.structural(|d| {
+                // Each piece taken over by hand (a hand-built one as it is).
+                let mut by_hand: Vec<usize> = Vec::new();
+                for &(u, c) in &picks {
+                    let k = find(d, u)?;
+                    let m = if d.shapes[k].params.rails.is_some() { k } else { d.manual_piece(k, c)? };
+                    by_hand.push(d.shapes[m].uid);
+                }
+                let first = by_hand[0];
+                for &u in &by_hand[1..] {
+                    let (a, b) = (find(d, first)?, find(d, u)?);
+                    d.fuse_satins(a, b)?;
+                }
+                made = Some(find(d, first)?);
+                Ok(())
+            })
+        };
+        match (fused, made) {
+            (Ok(()), Some(n)) => {
+                self.select_index(Some(n));
+                self.status = tr("Fused: one satin now, sewn straight through. Z changes its angle lines.").into();
+            }
+            (Err(e), _) => {
+                self.undo.pop();
+                // Not touching: one object's pieces sewn on into each other.
+                if one_object && let Ok(i) = find(&self.doc, picks[0].0) {
+                    let mut steps = self.piece_steps(i);
+                    let cols: Vec<usize> = picks.iter().map(|p| p.1).collect();
+                    let mut merged: Vec<PieceStep> = Vec::new();
+                    for c in &cols {
+                        if let Some(at) = steps.iter().position(|s| s.column == *c) {
+                            merged.push(steps.remove(at));
+                        }
+                    }
+                    let n = merged.len();
+                    for (k, st) in merged.iter_mut().enumerate() {
+                        if k + 1 < n {
+                            st.after = Some(Link::Run);
+                        }
+                    }
+                    let at = steps.len().min(self.piece_steps(i).iter().position(|s| Some(s.column) == cols.first().copied()).unwrap_or(0));
+                    for (k, st) in merged.into_iter().enumerate() {
+                        steps.insert(at + k, st);
+                    }
+                    if self.set_pieces(i, steps) {
+                        self.status = format!("{} ({e})", tr("Those don't touch end to end, so they're sewn one on to the next, uncut"));
+                    }
+                } else {
+                    self.status = format!("{}: {e}", tr("Couldn't fuse them"));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Merge the sections picked in Join Pieces, in the order picked: each
@@ -1211,19 +1359,12 @@ pub(crate) mod tests {
     #[test]
     fn j_fuses_touching_pieces_of_two_traced_objects_into_one_satin() {
         let mut s = studio_with(TWO_OBJECTS);
-        let secs = s.sections();
-        assert!(secs.len() >= 2, "two sections: {secs:?}");
         let n = s.doc.shapes.len();
-        // Pick the section of each object, in sewing order, then merge (J).
-        let a = secs.iter().find(|x| x.shapes.contains(&0)).unwrap().clone();
-        let b = secs.iter().find(|x| x.shapes.contains(&1)).unwrap().clone();
-        let (first, second) = if s.design.sew_order.iter().position(|&k| k == 0) < s.design.sew_order.iter().position(|&k| k == 1) {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        s.view_tools.join_pick = (s.replans, vec![(first.b, first.r), (second.b, second.r)]);
-        s.merge_picked();
+        // Click each object's piece (they may be one section: sewn on into
+        // each other with a run between), then J.
+        let (u0, u1) = (s.doc.shapes[0].uid, s.doc.shapes[1].uid);
+        s.view_tools.join_pieces = vec![(u0, 0), (u1, 0)];
+        s.fuse_picked_pieces();
         s.replan();
         // One satin (hand-built, fused) sews both, in one pass: no cut, no
         // travel. The two traced objects sew nothing more.

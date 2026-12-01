@@ -199,10 +199,11 @@ impl Studio {
             d.shapes[k].params.walk = Some(true);
             d.shapes[k].params.join = Some(zigzag::params::Join::Run);
             d.sync()?;
-            // (Found again by its uid: saving its settings can move it.)
-            made = d.shapes.iter().position(|s| s.uid == uid);
+            made = Some(uid);
             Ok(())
         });
+        // (Found by its uid, once the step's done: saving can move it.)
+        let made = made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u));
         match (done, made) {
             (Ok(()), Some(k)) => {
                 self.select_index(Some(k));

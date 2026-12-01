@@ -1275,10 +1275,12 @@ mod tests {
         let made = d.manual_piece(0, 0).unwrap();
         let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
         // Down the middle, from near one end to near the other.
+        // (On the centre line: a point of the first rail and the point of
+        // the second nearest it.)
         let mid = |f: f64| {
-            let k = ((r.a.len() - 1) as f64 * f) as usize;
-            let j = ((r.b.len() - 1) as f64 * f) as usize;
-            (r.a[k] + r.b[j]) * 0.5
+            let a = r.a[((r.a.len() - 1) as f64 * f) as usize];
+            let b = r.b.iter().copied().min_by(|x, y| x.dist(a).total_cmp(&y.dist(a))).unwrap();
+            (a + b) * 0.5
         };
         let (p, q) = (mid(0.1), mid(0.9));
         assert!(d.line_runs_along(made, p, q), "a line down its middle runs along it");
