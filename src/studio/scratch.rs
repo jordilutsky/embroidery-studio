@@ -3,8 +3,10 @@
 //! outline and another across: an angle line. From the second angle line
 //! on, the satin is made between them, its rails running along the outline
 //! from one angle line's end to the next. Shift+N: a closing line across
-//! (at a crossing), which the rails may take instead of going round the
-//! other stroke ("keeps the water in"). Return starts the next stroke.
+//! (at a crossing), or a Y line along a stroke: a wall the rails may take
+//! instead of the outline ("keeps the water in"), so a stroke split down
+//! its length is two columns, each with its own angle lines from the
+//! outline to the wall. Return starts the next stroke.
 
 use crate::app::{Studio, Tool};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -27,31 +29,51 @@ struct Graph {
 }
 
 impl Graph {
-    /// `rings` (closed), with each of `extra` put on its nearest edge, and
-    /// `links` (pairs of places in `extra`) joined straight. Returns the
-    /// graph and where each extra point is in it.
-    fn build(rings: &[Vec<P>], extra: &[P], links: &[(usize, usize)]) -> (Graph, Vec<usize>) {
-        let mut on: Vec<(usize, usize, f64)> = Vec::with_capacity(extra.len());
-        for &q in extra {
-            let mut best = (usize::MAX, 0usize, 0.0f64, f64::INFINITY);
+    /// `rings` (closed) and `walls` (closing lines and split lines: open,
+    /// their ends on the rings), with each of `extra` put on the nearest
+    /// edge of either. Returns the graph and where each extra point is.
+    fn build(rings: &[Vec<P>], walls: &[(P, P)], extra: &[P]) -> (Graph, Vec<usize>) {
+        // Every point to place: the extra ones, then each wall's two ends
+        // (on the rings only).
+        let mut all: Vec<P> = extra.to_vec();
+        for &(a, b) in walls {
+            all.push(a);
+            all.push(b);
+        }
+        // Where each goes: (true, ring, seg, t) on a ring, or (false, wall, 0, t).
+        let mut on: Vec<(bool, usize, usize, f64)> = Vec::with_capacity(all.len());
+        for (k, &q) in all.iter().enumerate() {
+            let mut best = (true, usize::MAX, 0usize, 0.0f64, f64::INFINITY);
             for (r, ring) in rings.iter().enumerate() {
                 let n = ring.len();
                 if n < 2 {
                     continue;
                 }
                 for s in 0..n {
-                    let (a, b) = (ring[s], ring[(s + 1) % n]);
-                    let (t, d) = project(a, b, q);
-                    if d < best.3 {
-                        best = (r, s, t, d);
+                    let (t, d) = project(ring[s], ring[(s + 1) % n], q);
+                    if d < best.4 {
+                        best = (true, r, s, t, d);
                     }
                 }
             }
-            on.push((best.0, best.1, best.2));
+            if k < extra.len() {
+                for (w, &(a, b)) in walls.iter().enumerate() {
+                    let (t, d) = project(a, b, q);
+                    if d < best.4 {
+                        best = (false, w, 0, t, d);
+                    }
+                }
+            }
+            on.push((best.0, best.1, best.2, best.3));
         }
         let mut pts: Vec<P> = Vec::new();
         let mut adj: Vec<Vec<(usize, f64)>> = Vec::new();
-        let mut ids = vec![usize::MAX; extra.len()];
+        let mut ids = vec![usize::MAX; all.len()];
+        let link = |adj: &mut Vec<Vec<(usize, f64)>>, pts: &[P], v: usize, w: usize| {
+            let d = pts[v].dist(pts[w]);
+            adj[v].push((w, d));
+            adj[w].push((v, d));
+        };
         for (r, ring) in rings.iter().enumerate() {
             let n = ring.len();
             if n < 2 {
@@ -64,32 +86,47 @@ impl Graph {
                 let mut here: Vec<(f64, usize)> = on
                     .iter()
                     .enumerate()
-                    .filter(|(_, o)| o.0 == r && o.1 == s)
-                    .map(|(k, o)| (o.2, k))
+                    .filter(|(_, o)| o.0 && o.1 == r && o.2 == s)
+                    .map(|(k, o)| (o.3, k))
                     .collect();
                 here.sort_by(|a, b| a.0.total_cmp(&b.0));
                 for (_, k) in here {
                     ids[k] = pts.len();
-                    pts.push(extra[k]);
+                    pts.push(all[k]);
                     adj.push(Vec::new());
                 }
             }
             let last = pts.len();
             for v in first..last {
                 let w = if v + 1 < last { v + 1 } else { first };
-                let d = pts[v].dist(pts[w]);
-                adj[v].push((w, d));
-                adj[w].push((v, d));
+                link(&mut adj, &pts, v, w);
             }
         }
-        for &(a, b) in links {
-            let (u, v) = (ids[a], ids[b]);
-            if u != usize::MAX && v != usize::MAX {
-                let d = pts[u].dist(pts[v]);
-                adj[u].push((v, d));
-                adj[v].push((u, d));
+        // Each wall: from its first end, through the points put on it, to
+        // its other end.
+        for w in 0..walls.len() {
+            let (sa, sb) = (ids[extra.len() + 2 * w], ids[extra.len() + 2 * w + 1]);
+            if sa == usize::MAX || sb == usize::MAX {
+                continue;
             }
+            let mut here: Vec<(f64, usize)> = on
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| !o.0 && o.1 == w)
+                .map(|(k, o)| (o.3, k))
+                .collect();
+            here.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut prev = sa;
+            for (_, k) in here {
+                ids[k] = pts.len();
+                pts.push(all[k]);
+                adj.push(Vec::new());
+                link(&mut adj, &pts, prev, ids[k]);
+                prev = ids[k];
+            }
+            link(&mut adj, &pts, prev, sb);
         }
+        ids.truncate(extra.len());
         (Graph { pts, adj }, ids)
     }
 
@@ -147,6 +184,18 @@ fn project(a: P, b: P, q: P) -> (f64, f64) {
         (((q.x - a.x) * ab.x + (q.y - a.y) * ab.y) / len2).clamp(0.0, 1.0)
     };
     (t, (a + ab * t).dist(q))
+}
+
+/// The point of `rings` or `walls` nearest `q`, and how far.
+fn nearest_on(rings: &[Vec<P>], walls: &[(P, P)], q: P) -> Option<(P, f64)> {
+    let mut best = nearest(rings, q);
+    for &(a, b) in walls {
+        let (t, d) = project(a, b, q);
+        if best.is_none_or(|x| d < x.1) {
+            best = Some((a + (b - a) * t, d));
+        }
+    }
+    best
 }
 
 /// The point of `rings` nearest `q`, and how far.
@@ -311,7 +360,7 @@ impl Studio {
         let px = view.scale as f64 / 10.0;
         let tol = REACH as f64 / px;
         let hover = resp.hover_pos().map(|s| view.to_design(rect, s));
-        let snap = hover.and_then(|q| nearest(&rings, q)).filter(|x| x.1 <= tol).map(|x| x.0);
+        let snap = hover.and_then(|q| nearest_on(&rings, &closes, q)).filter(|x| x.1 <= tol).map(|x| x.0);
         let shift = close_only || ui.input(|i| i.modifiers.shift);
         let from = if shift { self.view_tools.close_from } else { self.view_tools.scratch_from };
         if let Some(a) = from {
@@ -360,7 +409,7 @@ impl Studio {
                 })
                 .unwrap_or(srcs[0]);
             match self.structural(|d| d.add_closing_line(owner, a, q)) {
-                Ok(()) => self.status = tr("Closed off: the satin's edge can cross here.").into(),
+                Ok(()) => self.status = tr("Wall drawn: angle lines can end on it, and the satin's edge follows it.").into(),
                 Err(e) => self.status = format!("{e:#}"),
             }
             self.scratch_reselect(&uids);
@@ -400,13 +449,7 @@ impl Studio {
             extra.push(a);
             extra.push(b);
         }
-        let mut links = Vec::new();
-        for &(a, b) in &closes {
-            links.push((extra.len(), extra.len() + 1));
-            extra.push(a);
-            extra.push(b);
-        }
-        let (g, ids) = Graph::build(&rings, &extra, &links);
+        let (g, ids) = Graph::build(&rings, &closes, &extra);
         let mut ends: Vec<(usize, usize)> = (0..rungs.len()).map(|k| (ids[2 * k], ids[2 * k + 1])).collect();
         let mut rail_a = vec![rungs[0].0];
         let mut rail_b = vec![rungs[0].1];
