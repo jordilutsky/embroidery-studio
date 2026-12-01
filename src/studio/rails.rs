@@ -630,11 +630,11 @@ impl Studio {
             self.view_tools.auto_rung = None;
         }
         let hover = resp.hover_pos();
-        // The rails.
+        // The rails: pink, as hand-built rails are (the rail tool's look).
         for (_, (ra, rb)) in &columns {
             for rail in [ra, rb] {
                 let pts: Vec<Pos2> = rail.iter().map(|&q| to_s(q)).collect();
-                painter.add(egui::Shape::line(pts, Stroke::new(2.0, purple)));
+                painter.add(egui::Shape::line(pts, Stroke::new(2.0, RAIL)));
             }
         }
         // The angle lines, their ends: the one under the pointer lit.
