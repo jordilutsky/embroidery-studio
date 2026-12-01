@@ -793,6 +793,7 @@ impl Studio {
         v.rail_from = None;
         v.scratch_from = None;
         v.close_from = None;
+        v.pick_start = None;
         v.rail_draw_from = None;
         v.rung_drag = None;
         v.auto_rung = None;

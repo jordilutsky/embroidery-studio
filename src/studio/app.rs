@@ -3751,7 +3751,12 @@ impl Studio {
             }
         }
 
-        resp.context_menu(|ui| {
+        let rung_menu = matches!(self.tool, Tool::Rails | Tool::AngleLines | Tool::Split) && self.view_tools.over_rung;
+        resp.clone().context_menu(|ui| {
+            if rung_menu {
+                ui.close();
+                return;
+            }
             ui.set_min_width(240.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             if self.sel_index().is_some() {

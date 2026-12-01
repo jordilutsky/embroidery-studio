@@ -28,6 +28,8 @@ use zigzag::i18n::tr;
 /// How near (screen points) the pointer must be to take a dot or a rail.
 const REACH: f32 = 9.0;
 const RAIL: Color32 = Color32::from_rgb(236, 72, 153);
+/// The start dot's green.
+const START: Color32 = Color32::from_rgb(52, 199, 89);
 /// Split lines (Y, Shift+N): orange, where they were drawn.
 const SPLIT: Color32 = Color32::from_rgb(255, 140, 0);
 const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
@@ -103,6 +105,7 @@ impl Studio {
         rect: Rect,
     ) {
         let n_tool = self.tool == Tool::Rails;
+        self.view_tools.over_rung = false;
         // The artwork's own outlines (the lines the design is drawn in), in
         // blue, under what's built on them.
         self.artwork_outlines(ui, painter, rect);
@@ -236,6 +239,38 @@ impl Studio {
             for q in [sa, sb] {
                 painter.circle_filled(q, if lit { 5.5 } else { 4.0 }, ANGLE_DOT);
             }
+        }
+
+        self.view_tools.over_rung = hot_rung.is_some() || hot_end.is_some();
+        // After a rung was made a cut: which end the new piece starts at.
+        if self.view_tools.pick_start == Some(self.doc.shapes[r.i].uid) {
+            if let Some((a, b)) = self.piece_span(r.i) {
+                for q in [a, b] {
+                    let near = hover.is_some_and(|h| h.distance(to_s(q)) <= 14.0);
+                    painter.circle_filled(to_s(q), if near { 10.0 } else { 7.5 }, START);
+                    painter.circle_stroke(to_s(q), if near { 10.0 } else { 7.5 }, Stroke::new(1.5, Color32::WHITE));
+                }
+                self.status = tr("Where should this piece start? Click the end for its green start dot.").into();
+                if resp.clicked()
+                    && let Some(at) = resp.interact_pointer_pos()
+                {
+                    let q = to_d(at);
+                    if q.dist(a).min(q.dist(b)) <= 14.0 / px {
+                        self.pick_start_at(r.i, q);
+                    }
+                }
+                return;
+            }
+            self.view_tools.pick_start = None;
+        }
+        // Right-click an angle line: it's a cut now (red), the satin split
+        // there and the thread trimmed; then where the new piece starts.
+        if resp.secondary_clicked()
+            && let Some(s) = hot_rung.or(hot_end.map(|e| e.0))
+            && let Some((ea, eb)) = r.ends(s)
+        {
+            self.rung_to_cut(r.i, ea, eb);
+            return;
         }
 
         // Z: a rung's dot dragged along its rail.
@@ -997,6 +1032,49 @@ impl Studio {
                 self.status = tr("Now click the point the line goes to.").into();
             }
         }
+    }
+
+    /// Hand-built satin `i` cut along its angle line from `a` to `b`, the
+    /// thread trimmed there; the second piece picked, to say where it
+    /// starts.
+    pub(crate) fn rung_to_cut(&mut self, i: usize, a: P, b: P) {
+        let mut made = None;
+        let done = self.structural(|d| {
+            let (x, y) = d.cut_satin(i, a, b)?;
+            d.shapes[y].params.trim_before = Some(true);
+            made = Some((x, y));
+            Ok(())
+        });
+        match (done, made) {
+            (Ok(()), Some((_, second))) => {
+                self.select_index(Some(second));
+                self.view_tools.pick_start = self.doc.shapes.get(second).map(|s| s.uid);
+                self.status = tr("Cut there (red). Where should the new piece start? Click the end for its green start dot.").into();
+            }
+            (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
+            _ => {}
+        }
+    }
+
+    /// Where object `i` is sewn from and to now (its first piece's first
+    /// stitch, its last piece's last).
+    pub(crate) fn piece_span(&self, i: usize) -> Option<(P, P)> {
+        let d = &self.design;
+        let entries: Vec<usize> = (0..d.satin_columns.len()).filter(|&e| d.satin_columns[e].0 == i).collect();
+        let first = d.column_ends.get(*entries.first()?)?.0;
+        let last = d.column_ends.get(*entries.last()?)?.1;
+        Some((first, last))
+    }
+
+    /// Piece `i` made to start at the end nearest `q` (sewn the other way
+    /// if that's where it ends now).
+    pub(crate) fn pick_start_at(&mut self, i: usize, q: P) {
+        self.view_tools.pick_start = None;
+        let Some((a, b)) = self.piece_span(i) else { return };
+        if q.dist(b) < q.dist(a) {
+            self.switch_direction(i);
+        }
+        self.status = tr("It starts there now (green).").into();
     }
 
     /// Every split line drawn (Y, Shift+N), in orange, exactly where it was

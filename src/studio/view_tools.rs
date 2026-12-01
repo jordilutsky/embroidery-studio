@@ -64,6 +64,12 @@ pub struct ViewTools {
     pub scratch_rungs: Vec<(zigzag::geom::P, zigzag::geom::P)>,
     pub scratch_made: Option<usize>,
     pub close_from: Option<zigzag::geom::P>,
+    /// A rung made a cut: the new piece (uid), waiting to be told where it
+    /// starts.
+    pub pick_start: Option<usize>,
+    /// The pointer's on an angle line (a right-click there cuts, not the
+    /// menu).
+    pub over_rung: bool,
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
@@ -158,6 +164,8 @@ impl Default for ViewTools {
             scratch_rungs: Vec::new(),
             scratch_made: None,
             close_from: None,
+            pick_start: None,
+            over_rung: false,
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,

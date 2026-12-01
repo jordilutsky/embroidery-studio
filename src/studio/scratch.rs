@@ -385,6 +385,25 @@ impl Studio {
         if resp.hovered() && from.is_none() && self.view_tools.scratch_rungs.is_empty() {
             self.status = tr("Click a point on the pink outline, then one across it: an angle line. Shift+click two points to close off a crossing.").into();
         }
+        // Right-click one of this stroke's angle lines: a cut there.
+        let on_rung = hover.and_then(|h| {
+            self.view_tools
+                .scratch_rungs
+                .iter()
+                .copied()
+                .find(|&(a, b)| project(a, b, h).1 <= tol)
+        });
+        self.view_tools.over_rung = on_rung.is_some();
+        if resp.secondary_clicked()
+            && let Some((a, b)) = on_rung
+            && let Some(m) = self.view_tools.scratch_made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+        {
+            self.view_tools.scratch_rungs.clear();
+            self.view_tools.scratch_made = None;
+            self.view_tools.scratch_from = None;
+            self.rung_to_cut(m, a, b);
+            return;
+        }
         if resp.double_clicked() && !shift {
             if let Some(q) = snap {
                 self.scratch_wall_pick(srcs, q);
@@ -609,7 +628,7 @@ impl Studio {
                 if n_or_y {
                     ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
                     if !scratch.is_empty() {
-                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws an orange wall where a stroke should break. Double-click one wall, then the next: one satin between them. Return: next stroke."));
+                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws an orange wall where a stroke should break. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
                         ui.horizontal(|ui| {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
@@ -818,5 +837,37 @@ mod tests {
         }
         let ys: Vec<f64> = s.view_tools.scratch_rungs.iter().map(|r| r.0.y).collect();
         assert!(ys[1] > ys[0].min(ys[2]) && ys[1] < ys[0].max(ys[2]), "in order along the bar: {ys:?}");
+    }
+
+    #[test]
+    fn a_rung_made_a_cut_splits_and_trims_and_the_new_piece_starts_where_clicked() {
+        let (mut s, lo, hi) = scratch_bar();
+        let (y1, y2, y3) = (lo.y + 50.0, (lo.y + hi.y) / 2.0, hi.y - 50.0);
+        for y in [y1, y2, y3] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(hi.x, y), false);
+        }
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1);
+        let trims = s.design.trim_count();
+        s.rung_to_cut(m[0], P::new(lo.x, y2), P::new(hi.x, y2));
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 2, "two pieces now: {}", s.status);
+        assert!(m.iter().any(|&k| s.doc.shapes[k].params.trim_before == Some(true)), "the thread's cut there");
+        assert!(s.design.trim_count() > trims, "a trim more");
+        let second = s.sel_index().unwrap();
+        assert_eq!(s.view_tools.pick_start, Some(s.doc.shapes[second].uid), "asks where it starts");
+        // Click the end it doesn't start at now: it starts there.
+        let (a, b) = s.piece_span(second).unwrap();
+        let uid = s.doc.shapes[second].uid;
+        s.pick_start_at(second, b);
+        s.replan();
+        let second = s.doc.shapes.iter().position(|x| x.uid == uid).unwrap();
+        let (a2, _) = s.piece_span(second).unwrap();
+        assert!(a2.dist(b) < a2.dist(a), "starts at the end clicked: {a2:?} (was {a:?}, clicked {b:?})");
+        assert_eq!(s.view_tools.pick_start, None);
     }
 }
