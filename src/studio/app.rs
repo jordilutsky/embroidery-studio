@@ -2713,6 +2713,29 @@ impl Studio {
             self.status = tr("Let go: back to Select.").into();
             return;
         }
+        // A split line or wall picked or pointed at (Y, N): Delete takes it
+        // away, back to how it was before it was drawn.
+        if matches!(self.tool, Tool::Split | Tool::Rails) {
+            if let Some((uid, line)) = self.view_tools.split_pick.or(self.view_tools.split_hover)
+                && ctx.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, Key::Delete)
+                        || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
+                })
+            {
+                self.view_tools.split_pick = None;
+                self.view_tools.split_hover = None;
+                if let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) {
+                    match self.structural(|d| d.remove_splits(i, &[line])) {
+                        Ok(()) => self.status = tr("Split line taken away: back to how it was.").into(),
+                        Err(e) => self.status = format!("{e:#}"),
+                    }
+                }
+                return;
+            }
+        } else {
+            self.view_tools.split_pick = None;
+            self.view_tools.split_hover = None;
+        }
         // A travel line (yellow) clicked or pointed at: Delete fuses the two
         // pieces it runs between into one satin, sewn on through, no travel.
         if let Some(uid) = self.route_active.or(self.route_hover)

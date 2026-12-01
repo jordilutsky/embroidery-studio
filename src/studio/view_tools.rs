@@ -87,6 +87,10 @@ pub struct ViewTools {
     pub split_from: Option<zigzag::geom::P>,
     /// Y / Shift+N: the shape (uid) the line is being drawn on.
     pub split_on: Option<usize>,
+    /// A split line or wall clicked (Y) or pointed at (Y, N): its shape's
+    /// uid and its ends. Delete takes it away, as if never drawn.
+    pub split_pick: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
+    pub split_hover: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
     /// N / Z on a traced satin: the angle line whose end is being dragged
     /// (its place among those shown, and whether it's the end on the first
     /// rail).
@@ -181,6 +185,8 @@ impl Default for ViewTools {
             walk: Vec::new(),
             split_from: None,
             split_on: None,
+            split_pick: None,
+            split_hover: None,
             auto_rung: None,
             show_dots: false,
             edge_first: None,

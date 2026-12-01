@@ -406,6 +406,19 @@ impl Studio {
             self.rung_to_cut(m, a, b);
             return;
         }
+        // A wall under the pointer: lit; Delete takes it away.
+        self.view_tools.split_hover = resp.hover_pos().and_then(|h| {
+            srcs.iter().find_map(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.splits.iter().flatten().find_map(|l| {
+                    let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    let (sa, sb) = (to_s(a), to_s(b));
+                    let ab = sb - sa;
+                    let t = if ab.length_sq() > 0.0 { ((h - sa).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
+                    ((sa + ab * t).distance(h) <= REACH).then_some((s.uid, (a, b)))
+                })
+            })
+        });
         if resp.double_clicked() && !shift {
             if let Some(q) = snap {
                 self.scratch_wall_pick(srcs, q);
@@ -753,6 +766,30 @@ mod tests {
         s.select_index(Some(0));
         let (lo, hi) = bounds(&s, 0);
         (s, lo, hi)
+    }
+
+    #[test]
+    fn a_split_line_picked_or_pointed_at_goes_with_delete() {
+        use egui_kittest::Harness;
+        let doc = zigzag::document::Document::from_svg(crate::pieces::tests::BAR, "t", None).unwrap();
+        let mut h = Harness::builder()
+            .with_size(eframe::egui::Vec2::new(1200.0, 800.0))
+            .build_ui_state(|ui, s: &mut crate::app::Studio| s.frame(ui), crate::app::Studio::with_file(None, None));
+        h.state_mut().set_document(doc);
+        h.run_steps(2);
+        let (lo, hi) = bounds(h.state(), 0);
+        let (a, b) = (P::new((lo.x + hi.x) / 2.0, lo.y), P::new((lo.x + hi.x) / 2.0, hi.y));
+        h.state_mut().structural(|d| d.add_closing_line(0, a, b)).unwrap();
+        assert_eq!(h.state().doc.shapes[0].params.splits.as_ref().map(|v| v.len()), Some(1));
+        let line = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
+        let ends = (P::new(line[0] * 10.0, line[1] * 10.0), P::new(line[2] * 10.0, line[3] * 10.0));
+        h.state_mut().set_tool(crate::app::Tool::Split);
+        let uid = h.state().doc.shapes[0].uid;
+        h.state_mut().view_tools.split_pick = Some((uid, ends));
+        h.key_press(eframe::egui::Key::Delete);
+        h.run_steps(2);
+        assert!(h.state().doc.shapes[0].params.splits.as_ref().is_none_or(|v| v.is_empty()), "{}", h.state().status);
+        assert_eq!(h.state().doc.shapes.len(), 1, "the shape itself stays");
     }
 
     fn made(s: &crate::app::Studio) -> Vec<usize> {

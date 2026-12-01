@@ -932,6 +932,25 @@ impl Studio {
                 .map(|(_, q)| q)
         };
         let hot = near(hover);
+        // A split line under the pointer (not on a corner): lit, and
+        // Delete takes it away.
+        let lines: Vec<(P, P)> = self.doc.shapes[i]
+            .params
+            .splits
+            .iter()
+            .flatten()
+            .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+            .collect();
+        let line_at = |pos: Option<Pos2>| {
+            let pos = pos?;
+            lines.iter().copied().find(|&(a, b)| seg_dist(pos, to_s(a), to_s(b)) <= REACH)
+        };
+        let uid_i = self.doc.shapes[i].uid;
+        self.view_tools.split_hover = if hot.is_none() && self.view_tools.split_from.is_none() {
+            line_at(hover).map(|l| (uid_i, l))
+        } else {
+            None
+        };
         for &q in &points {
             let lit = hot == Some(q) || self.view_tools.split_from == Some(q);
             let sq = Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 9.0 } else { 6.0 }));
@@ -963,6 +982,17 @@ impl Studio {
             }
             return;
         }
+        // A click on a split line (not starting one): it's picked, lit;
+        // Delete takes it away.
+        if self.view_tools.split_from.is_none()
+            && near(Some(at)).is_none()
+            && let Some(line) = line_at(Some(at))
+        {
+            self.view_tools.split_pick = Some((uid_i, line));
+            self.status = tr("Split line picked: press Delete to take it away (back to how it was), Escape to let go.").into();
+            return;
+        }
+        self.view_tools.split_pick = None;
         // Near an inside corner: there; else just where it was clicked.
         let q = near(Some(at)).unwrap_or_else(|| self.view.to_design(rect, at));
         let uid = self.doc.shapes[i].uid;
@@ -1103,10 +1133,15 @@ impl Studio {
             }
             for l in s.params.splits.iter().flatten() {
                 let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
-                painter.line_segment(
-                    [self.view.to_screen(rect, a), self.view.to_screen(rect, b)],
-                    Stroke::new(2.5, SPLIT),
-                );
+                let ends = [self.view.to_screen(rect, a), self.view.to_screen(rect, b)];
+                let same = |x: Option<(usize, (P, P))>| x.is_some_and(|(u, (p, q))| u == s.uid && p.dist(a) < 1.0 && q.dist(b) < 1.0);
+                if same(self.view_tools.split_pick) || same(self.view_tools.split_hover) {
+                    // Picked (or pointed at): lit, for Delete.
+                    painter.line_segment(ends, Stroke::new(7.0, Color32::WHITE));
+                    painter.line_segment(ends, Stroke::new(4.5, SPLIT));
+                } else {
+                    painter.line_segment(ends, Stroke::new(2.5, SPLIT));
+                }
             }
         }
     }
