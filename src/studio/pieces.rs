@@ -1375,6 +1375,7 @@ fn segment_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 pub(crate) mod tests {
     use crate::app::Studio;
     use zigzag::document::Document;
+    use zigzag::geom::P;
 
     /// Two bars, one filled shape sewn in satin, far apart: two pieces,
     /// the thread cut between them (two sections).
@@ -1451,8 +1452,12 @@ pub(crate) mod tests {
             let e = (0..s.design.satin_columns.len()).find(|&e| s.design.satin_columns[e].0 == 1).unwrap();
             s.design.column_ends[e]
         };
-        let (from, to) = span(&s);
+        let (from, _) = span(&s);
         assert!(from.dist(end) < 5.0, "the line ends where it starts: {from:?} {end:?}");
+        // The bar's other end.
+        let (lo, hi) = bounds(&s, 1);
+        let x = (lo.x + hi.x) / 2.0;
+        let to = if (from.y - lo.y).abs() < (from.y - hi.y).abs() { P::new(x, hi.y) } else { P::new(x, lo.y) };
         s.move_route_end(end, to);
         s.replan();
         let (now, _) = span(&s);
