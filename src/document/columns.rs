@@ -541,7 +541,8 @@ impl Document {
         ];
         let (best, turn_a, turn_b) = options.iter().copied().min_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
         let width = a1.0.dist(a1.1).max(a0.0.dist(a0.1)).max(1.0);
-        if best > width * 1.5 {
+        // (A pointed end measures next to nothing across: at least 2 mm.)
+        if best > (width * 1.5).max(20.0) {
             bail!(
                 "those satins don't touch end to end (ends {:?} {:?} and {:?} {:?}: {:.0} apart, {:.0} wide)",
                 a0,
