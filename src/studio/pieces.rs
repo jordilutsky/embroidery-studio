@@ -666,7 +666,7 @@ impl Studio {
                 .map(|(_, e)| e)
         };
         let (Some(e1), Some(e2)) = (at(true, from), at(false, to)) else {
-            self.status = tr("That travel line isn't between two pieces of satin.").into();
+            self.cut_instead_of_route(uid, None);
             return;
         };
         let ((s1, c1, t1), (s2, c2, t2)) = (d.satin_columns[e1], d.satin_columns[e2]);
@@ -700,10 +700,38 @@ impl Studio {
                 self.route_active = None;
                 self.status = tr("Fused: one satin through there, no travel line. Z changes its angle lines.").into();
             }
-            Err(e) => {
+            Err(_) => {
+                // They don't touch: no fusing them. The travel goes, and the
+                // thread is cut there instead (it stops, and starts again).
                 self.undo.pop();
-                self.status = format!("{}: {e}", tr("Couldn't fuse them"));
+                self.cut_instead_of_route(uid, Some(e1));
             }
+        }
+    }
+
+    /// The travel line to object `uid` taken away, the thread cut there
+    /// instead: after satin piece `e` (its place in the plan's columns),
+    /// when it's in the same object; else before the object it leads to.
+    pub(crate) fn cut_instead_of_route(&mut self, uid: usize, e: Option<usize>) {
+        let Some(dest) = self.doc.shapes.iter().position(|s| s.uid == uid) else { return };
+        let same = e.and_then(|e| self.design.satin_columns.get(e).copied()).filter(|c| c.0 == dest);
+        let done = if let Some((i, column, _)) = same {
+            let mut steps = self.piece_steps(i);
+            let Some(k) = steps.iter().position(|s| s.column == column) else { return };
+            steps[k].after = Some(zigzag::params::Link::Trim);
+            self.set_pieces(i, steps)
+        } else {
+            self.structural(|d| {
+                let s = &mut d.shapes[dest].params;
+                s.via = None;
+                s.trim_before = Some(true);
+                Ok(())
+            })
+            .is_ok()
+        };
+        if done {
+            self.route_active = None;
+            self.status = tr("Travel line gone: the thread is cut there instead, and starts again on the next piece.").into();
         }
     }
 
@@ -1309,6 +1337,26 @@ pub(crate) mod tests {
         s.set_document(Document::from_svg(svg, "t", None).unwrap());
         s.replan();
         s
+    }
+
+    /// Two bars, separate objects, close but not touching: the thread
+    /// travels from one to the other (a yellow line).
+    const NEAR_BARS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="a_satin" fill="#123456" d="M10 10 L14 10 L14 40 L10 40 Z"/>
+      <path id="b_satin" fill="#123456" d="M17 10 L21 10 L21 40 L17 40 Z"/>
+    </svg>"##;
+
+    #[test]
+    fn deleting_a_travel_line_between_pieces_that_dont_touch_cuts_the_thread_there() {
+        let mut s = studio_with(NEAR_BARS);
+        let ways = s.connections();
+        let b = s.doc.shapes[1].uid;
+        assert!(ways.iter().any(|c| c.uid == b), "a travel line to the second bar: {:?}", ways.iter().map(|c| c.uid).collect::<Vec<_>>());
+        let trims = s.design.trim_count();
+        s.fuse_at_route(b);
+        s.replan();
+        assert_eq!(s.design.trim_count(), trims + 1, "cut there now: {}", s.status);
+        assert!(!s.connections().iter().any(|c| c.uid == b), "no travel line to it");
     }
 
     #[test]
