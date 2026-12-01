@@ -638,14 +638,21 @@ impl Document {
         rail_b: &[P],
         rungs: &[(P, P)],
         replace: Option<usize>,
+        label: &str,
     ) -> Result<usize> {
         if rail_a.len() < 2 || rail_b.len() < 2 || rungs.len() < 2 {
             bail!("draw two angle lines or more");
         }
         let mut next = self.clone();
-        if let Some(u) = replace
-            && let Some(k) = next.shapes.iter().position(|s| s.uid == u)
-        {
+        // The stroke's satin made before (by uid, and by its label: an undo
+        // can bring back an older one the uid doesn't name), taken away:
+        // one satin per stroke, never a second layer.
+        let tag = format!("_{label}_");
+        let mut gone: Vec<usize> = (0..next.shapes.len())
+            .filter(|&k| Some(next.shapes[k].uid) == replace || next.shapes[k].id.contains(&tag))
+            .collect();
+        gone.sort_unstable();
+        for k in gone.into_iter().rev() {
             next.delete(k)?;
         }
         let i = next.shapes.iter().position(|s| s.uid == src).ok_or_else(|| anyhow!("the shape went away"))?;
@@ -654,7 +661,7 @@ impl Document {
             let over = (b - a) * RUNG_OVER;
             path.push(open(&[a - over, b + over]));
         }
-        let n = next.add_path_after(i, &path, &[], "scratch")?;
+        let n = next.add_path_after(i, &path, &[], label)?;
         let uid = next.shapes[n].uid;
         *self = next;
         Ok(uid)

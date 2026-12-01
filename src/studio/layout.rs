@@ -1021,6 +1021,13 @@ impl Studio {
     /// Apply a Pathfinder operation to the selection.
     pub fn pathfinder_selected(&mut self, op: zigzag::document::Pathfinder) {
         let operands = self.pathfinder_operands(op);
+        // Satin pieces built by hand (rails and angle lines) aren't shapes
+        // to merge: merging them throws their satin away (and made one
+        // that froze the app). Not done; said why.
+        if operands.iter().flatten().any(|&i| self.doc.shapes.get(i).is_some_and(|s| s.params.rails.is_some())) {
+            self.status = tr("Not done: that would merge satin pieces you built by hand and lose their satin. Use J to join pieces instead.").into();
+            return;
+        }
         let n: usize = operands.iter().map(Vec::len).sum();
         let mut made = Vec::new();
         match self.structural(|d| {

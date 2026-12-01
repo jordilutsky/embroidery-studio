@@ -178,6 +178,10 @@ pub struct SessionState {
     since: Option<f64>,
     /// The document in front as last written to its recovery file.
     saved_doc: Option<(u64, Snap)>,
+    /// When a dated backup copy was last kept (every 5 minutes of changes,
+    /// in Documents/Threadquarters backups: the recovery file is written
+    /// over, these aren't).
+    last_backup: std::cell::Cell<Option<std::time::SystemTime>>,
     /// The recovery file of the document in front (see [`recovery_file`]);
     /// each tab has its own.
     pub(crate) rec: u32,
@@ -717,6 +721,32 @@ impl Studio {
         self.session.saved_meta = Some(ack.meta);
     }
 
+    /// Where to keep a dated backup copy of the document in front now, if
+    /// one's due (the first change, then every 5 minutes of changes):
+    /// Documents/Threadquarters backups/<name> <date> <time>.svg.
+    fn backup_due(&self) -> Option<PathBuf> {
+        self.session.dir.as_ref()?;
+        let now = std::time::SystemTime::now();
+        if let Some(t) = self.session.last_backup.get()
+            && now.duration_since(t).is_ok_and(|d| d.as_secs() < 300)
+        {
+            return None;
+        }
+        self.session.last_backup.set(Some(now));
+        let home = std::env::var_os("HOME")?;
+        let dir = PathBuf::from(home).join("Documents").join("Threadquarters backups");
+        std::fs::create_dir_all(&dir).ok()?;
+        let stamp = std::process::Command::new("date")
+            .arg("+%Y-%m-%d %H.%M")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .filter(|s| !s.is_empty())?;
+        let name: String = if self.doc.name.is_empty() { "Untitled".into() } else { self.doc.name.clone() };
+        let name: String = name.chars().map(|c| if c == '/' || c == ':' { '-' } else { c }).collect();
+        Some(dir.join(format!("{name} {stamp}.svg")))
+    }
+
     /// Build the disk operations and acknowledgement payload for the current session.
     fn build_session_job(&self, id: u64, wake: Option<eframe::egui::Context>) -> Option<SessionJob> {
         let (json, svg) = (
@@ -732,6 +762,12 @@ impl Studio {
             if recovery {
                 let text = self.doc.to_svg().ok()?;
                 let plan_key = crate::plan_keep::key_of(&text);
+                if let Some(path) = self.backup_due() {
+                    ops.push(FileOp::WriteBestEffort {
+                        path,
+                        bytes: text.clone().into_bytes(),
+                    });
+                }
                 ops.push(FileOp::Write {
                     path: svg.clone(),
                     bytes: text.into_bytes(),

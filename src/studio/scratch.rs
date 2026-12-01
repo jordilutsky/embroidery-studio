@@ -378,6 +378,7 @@ impl Studio {
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             self.view_tools.scratch_rungs.clear();
             self.view_tools.scratch_made = None;
+            self.view_tools.scratch_label = None;
             self.view_tools.scratch_from = None;
             self.view_tools.close_from = None;
             self.status = tr("Next stroke: click across the outline for its first angle line.").into();
@@ -400,6 +401,7 @@ impl Studio {
         {
             self.view_tools.scratch_rungs.clear();
             self.view_tools.scratch_made = None;
+            self.view_tools.scratch_label = None;
             self.view_tools.scratch_from = None;
             self.rung_to_cut(m, a, b);
             return;
@@ -573,9 +575,19 @@ impl Studio {
         let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
         let src = uids[0];
         let replace = self.view_tools.scratch_made;
+        let label = self
+            .view_tools
+            .scratch_label
+            .get_or_insert_with(|| {
+                let n = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() % 100_000_000);
+                format!("scratch{n}")
+            })
+            .clone();
         let mut made = None;
         let done = self.structural(|d| {
-            made = Some(d.satin_from_rungs(src, &rail_a, &rail_b, &oriented, replace)?);
+            made = Some(d.satin_from_rungs(src, &rail_a, &rail_b, &oriented, replace, &label)?);
             Ok(())
         });
         match done {
@@ -690,6 +702,7 @@ impl Studio {
                 self.scratch_reselect(&uids);
                 self.view_tools.scratch_rungs.clear();
                 self.view_tools.scratch_made = None;
+            self.view_tools.scratch_label = None;
                 self.status = match done {
                     Ok(()) => tr("From scratch: click a point on the pink outline, then one across it, for your first angle line.").into(),
                     Err(e) => format!("{e:#}"),
@@ -712,6 +725,7 @@ impl Studio {
             Some(Do::Next) => {
                 self.view_tools.scratch_rungs.clear();
                 self.view_tools.scratch_made = None;
+            self.view_tools.scratch_label = None;
                 self.view_tools.scratch_from = None;
                 self.view_tools.close_from = None;
             }
@@ -893,5 +907,30 @@ mod tests {
         let f = first.expect("it's sewn");
         assert!(f.dist(b) < f.dist(a), "sewn from the end clicked: {f:?}, near {b:?} not {a:?}");
         assert_eq!(s.view_tools.pick_start, None);
+    }
+
+    #[test]
+    fn an_undo_then_another_angle_line_never_leaves_a_second_satin() {
+        let (mut s, lo, hi) = scratch_bar();
+        let ys = [lo.y + 50.0, lo.y + 150.0, hi.y - 50.0];
+        for y in &ys[..2] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, *y), false);
+            s.scratch_click(&srcs, P::new(hi.x, *y), false);
+        }
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, P::new(lo.x, ys[2]), false);
+        s.scratch_click(&srcs, P::new(hi.x, ys[2]), false);
+        assert_eq!(made(&s).len(), 1);
+        // Undo the last line (its satin as it was before comes back), then
+        // carry on: still one satin.
+        assert!(s.apply_history(crate::app::History::Undo));
+        s.replan();
+        s.select_index(Some(0));
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, P::new(lo.x, ys[2] - 20.0), false);
+        s.scratch_click(&srcs, P::new(hi.x, ys[2] - 20.0), false);
+        s.replan();
+        assert_eq!(made(&s).len(), 1, "one satin for the stroke, not two layers");
     }
 }
