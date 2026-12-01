@@ -51,17 +51,20 @@ impl Studio {
             return;
         }
         // Where a click would go: snapped to a piece's dot near the pointer.
+        // (The dots to snap to, taken first: the closure then holds no
+        // borrow of the studio.)
+        let mut dots: Vec<P> = self.design.column_ends.iter().flat_map(|&(a, b)| [a, b]).collect();
+        dots.extend(self.sections().iter().flat_map(|s| [s.start, s.end]));
+        let view = self.view;
         let snap_to = |pos: Pos2| -> P {
             let mut best: Option<(f32, P)> = None;
-            let mut dots: Vec<P> = self.design.column_ends.iter().flat_map(|&(a, b)| [a, b]).collect();
-            dots.extend(self.sections().iter().flat_map(|s| [s.start, s.end]));
-            for q in dots {
-                let d = self.view.to_screen(rect, q).distance(pos);
+            for &q in &dots {
+                let d = view.to_screen(rect, q).distance(pos);
                 if d <= SNAP && best.is_none_or(|(bd, _)| d < bd) {
                     best = Some((d, q));
                 }
             }
-            best.map_or(self.view.to_design(rect, pos), |(_, q)| q)
+            best.map_or(view.to_design(rect, pos), |(_, q)| q)
         };
         let mut pts: Vec<Pos2> = self.view_tools.walk.iter().map(|&q| self.view.to_screen(rect, q)).collect();
         if let Some(h) = resp.hover_pos() {
