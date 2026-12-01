@@ -143,6 +143,7 @@ impl Studio {
     ) {
         self.want_cursor(Glyph::Cross(Some(Icon::JoinPieces)));
         let p = crate::theme::pal(ui.ctx());
+        let open = self.joinable_ends();
         let sections = self.sections();
         if sections.is_empty() {
             self.status = tr("Join Pieces: nothing is sewn yet. Plan the design first.").into();
@@ -161,7 +162,7 @@ impl Studio {
         if esc {
             self.view_tools.join_pick.1.clear();
             self.view_tools.join_from = None;
-            self.view_tools.join_open = None;
+            self.view_tools.join_point = None;
             self.view_tools.join_end = None;
         }
         if enter {
@@ -198,54 +199,96 @@ impl Studio {
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, k, st)| (k, st))
         };
-        // Pen points: each open end of a path, a square. Click one, then
-        // another: joined there, one shape.
-        let ends = self.joinable_ends();
-        let end_at = |pos: Option<Pos2>| -> Option<(usize, zigzag::pathtools::End, P)> {
+        // Pen points: every point of the selected shapes' paths (of every
+        // shape, nothing selected), as squares, as Direct Selection shows
+        // them. Click one, then another:
+        // - two open ends of lines: joined there, one shape;
+        // - else: the sections at those points merged, sewn one on from the
+        //   other.
+        let mut idx = self.sel_indices();
+        if idx.is_empty() {
+            idx = (0..self.doc.shapes.len()).collect();
+        }
+        let mut pens: Vec<(usize, P)> = Vec::new();
+        for i in idx {
+            if let Ok(path) = self.doc.edit_path(i) {
+                let uid = self.doc.shapes[i].uid;
+                pens.extend(path.iter().flat_map(|sp| sp.anchors.iter().map(move |a| (uid, a.p))));
+            }
+        }
+        let pen_at = |pos: Option<Pos2>| -> Option<(usize, P)> {
             let pos = pos?;
-            ends.iter()
-                .map(|e| (to_s(e.2).distance(pos), *e))
+            pens.iter()
+                .map(|&(u, q)| (to_s(q).distance(pos), (u, q)))
                 .filter(|(d, _)| *d <= REACH)
                 .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, e)| e)
+                .map(|(_, x)| x)
         };
-        let hot_end = end_at(hover);
-        for e in &ends {
-            let picked = self.view_tools.join_open.is_some_and(|o| (o.0, o.1) == (e.0, e.1));
-            let lit = picked || hot_end.is_some_and(|h| (h.0, h.1) == (e.0, e.1));
-            let sq = Rect::from_center_size(to_s(e.2), egui::Vec2::splat(if lit { 10.0 } else { 7.0 }));
+        let hot_pen = pen_at(hover);
+        for &(u, q) in &pens {
+            let picked = self.view_tools.join_point.is_some_and(|(pu, pq)| pu == u && pq.dist(q) < 1e-6);
+            let lit = picked || hot_pen.is_some_and(|(hu, hq)| hu == u && hq.dist(q) < 1e-6);
+            let sq = Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 10.0 } else { 6.0 }));
             painter.rect_filled(sq, 0.0, if picked { p.accent } else { Color32::WHITE });
             painter.rect_stroke(sq, 0.0, Stroke::new(1.2, p.accent), egui::StrokeKind::Inside);
         }
-        if let (Some(o), Some(h)) = (self.view_tools.join_open, hover) {
-            painter.line_segment([to_s(o.2), h], Stroke::new(1.5, p.accent));
+        if let (Some((_, q)), Some(h)) = (self.view_tools.join_point, hover) {
+            painter.line_segment([to_s(q), h], Stroke::new(1.5, p.accent));
         }
         if resp.clicked()
-            && let Some(e) = end_at(resp.interact_pointer_pos())
+            && let Some((u, q)) = pen_at(resp.interact_pointer_pos())
         {
-            match self.view_tools.join_open.take() {
-                Some(o) if (o.0, o.1) != (e.0, e.1) => {
-                    let find = |s: &Studio, uid| s.doc.shapes.iter().position(|x| x.uid == uid);
-                    if let (Some(a), Some(b)) = (find(self, o.0), find(self, e.0)) {
-                        let mut joined = 0;
-                        let px = self.view.scale as f64 / 10.0;
-                        match self.structural(|d| {
-                            joined = d.join_ends(a, o.1, b, e.1, 4.0 / px)?;
-                            Ok(())
-                        }) {
-                            Ok(()) => {
-                                self.set_selection(&[joined]);
-                                self.status = tr("Joined: one shape, sewn through with no cut.").into();
+            match self.view_tools.join_point.take() {
+                Some((pu, pq)) if !(pu == u && pq.dist(q) < 1e-6) => {
+                    let end_of = |uid: usize, at: P| {
+                        open.iter().find(|e| e.0 == uid && e.2.dist(at) < 1e-6).map(|e| e.1)
+                    };
+                    if let (Some(ea), Some(eb)) = (end_of(pu, pq), end_of(u, q)) {
+                        // Two open ends of lines: one shape.
+                        let find = |s: &Studio, uid| s.doc.shapes.iter().position(|x| x.uid == uid);
+                        if let (Some(a), Some(b)) = (find(self, pu), find(self, u)) {
+                            let px = self.view.scale as f64 / 10.0;
+                            let mut joined = 0;
+                            match self.structural(|d| {
+                                joined = d.join_ends(a, ea, b, eb, 4.0 / px)?;
+                                Ok(())
+                            }) {
+                                Ok(()) => {
+                                    self.set_selection(&[joined]);
+                                    self.status = tr("Joined: one shape, sewn through with no cut.").into();
+                                }
+                                Err(err) => {
+                                    self.undo.pop();
+                                    self.status = format!("{}: {err:#}", tr("Couldn't join"));
+                                }
                             }
-                            Err(err) => {
-                                self.undo.pop();
-                                self.status = format!("{}: {err:#}", tr("Couldn't join"));
+                        }
+                    } else {
+                        // Points of shapes: the sections sewn nearest them,
+                        // merged.
+                        let near = |at: P| {
+                            sections
+                                .iter()
+                                .enumerate()
+                                .map(|(k, s)| {
+                                    let pts = &self.design.blocks[s.b].runs[s.r].pts;
+                                    (pts.iter().map(|x| x.dist(at)).fold(f64::INFINITY, f64::min), k)
+                                })
+                                .min_by(|a, b| a.0.total_cmp(&b.0))
+                                .map(|(_, k)| k)
+                        };
+                        match (near(pq), near(q)) {
+                            (Some(a), Some(b)) if a != b => {
+                                self.view_tools.join_pick.1 =
+                                    vec![(sections[a].b, sections[a].r), (sections[b].b, sections[b].r)];
+                                self.merge_picked();
                             }
+                            _ => self.status = tr("Those points are in the same section already.").into(),
                         }
                     }
                 }
                 _ => {
-                    self.view_tools.join_open = Some(e);
+                    self.view_tools.join_point = Some((u, q));
                     self.status = tr("Now click the pen point to join it to.").into();
                 }
             }
@@ -351,6 +394,128 @@ impl Studio {
         }
     }
 
+    /// Every cut, on the canvas: a red line from where the thread is cut
+    /// (one section's end) to where sewing starts again (the next one's
+    /// start). Click one to pick it, then Delete takes it away (the two
+    /// sections merged; see `Studio::shortcuts`). Shown for objects whose
+    /// sections are listed in Layers, and for everything in Join Pieces.
+    /// True when the press was on one (the Select tool leaves it be).
+    pub fn cuts_canvas(&mut self, ctx: &egui::Context, resp: &egui::Response, rect: Rect) -> bool {
+        let all = self.sections();
+        if all.len() < 2 {
+            return false;
+        }
+        let shown: Vec<usize> = if self.tool == crate::app::Tool::JoinPieces {
+            (0..self.doc.shapes.len()).collect()
+        } else {
+            self.dock_ui
+                .open_texts
+                .iter()
+                .filter_map(|uid| self.doc.shapes.iter().position(|s| s.uid == *uid))
+                .collect()
+        };
+        if shown.is_empty() {
+            return false;
+        }
+        // Each cut: before section k (k ≥ 1), with the objects either side.
+        let mut cuts: Vec<(usize, Pos2, Pos2, usize)> = Vec::new();
+        for k in 1..all.len() {
+            let (a, b) = (&all[k - 1], &all[k]);
+            let Some(&i) = b.shapes.first() else { continue };
+            if !shown.iter().any(|s| a.shapes.contains(s) || b.shapes.contains(s)) {
+                continue;
+            }
+            let uid = self.doc.shapes.get(i).map_or(0, |s| s.uid);
+            cuts.push((k, self.view.to_screen(rect, a.end), self.view.to_screen(rect, b.start), uid));
+        }
+        let p = crate::theme::pal(ctx);
+        let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(rect);
+        let near = |pos: Option<Pos2>| {
+            let pos = pos?;
+            cuts.iter()
+                .map(|c| (segment_dist(pos, c.1, c.2), *c))
+                .filter(|(d, _)| *d <= 6.0)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, c)| c)
+        };
+        let hot = near(resp.hover_pos());
+        let picked_k = self.dock_ui.cut_picked.and_then(|(uid, k)| {
+            let i = self.doc.shapes.iter().position(|s| s.uid == uid)?;
+            self.piece_visits(i).get(k).map(|v| v.column)
+        });
+        for &(k, a, b, _) in &cuts {
+            let lit = hot.is_some_and(|h| h.0 == k) || picked_k == Some(k);
+            painter.add(egui::Shape::dashed_line(&[a, b], Stroke::new(if lit { 3.0 } else { 1.8 }, p.error), 6.0, 4.0));
+            for q in [a, b] {
+                painter.circle_filled(q, if lit { 4.0 } else { 3.0 }, p.error);
+            }
+        }
+        if hot.is_some() {
+            self.want_cursor(Glyph::Cross(None));
+        }
+        if resp.clicked()
+            && let Some((k, _, _, uid)) = near(resp.interact_pointer_pos())
+        {
+            // (Picked as the Layers list knows it: the object, and the place
+            // in its list of the section the cut comes before.)
+            if let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)
+                && let Some(place) = self.piece_visits(i).iter().position(|v| v.column == k)
+            {
+                self.dock_ui.cut_picked = Some((uid, place));
+                self.dock_ui.cut_click_frame = ctx.cumulative_frame_nr();
+                self.status = tr("Cut picked. Press Delete to take it away: the two sections sew as one.").into();
+            }
+            return true;
+        }
+        hot.is_some()
+    }
+
+    /// A travel line's two pieces (the one it leaves, the one it comes to),
+    /// fused into one satin sewn on through, with no travel between: Delete
+    /// on the yellow line.
+    pub(crate) fn fuse_at_route(&mut self, uid: usize) {
+        let ways = self.connections();
+        let Some(c) = ways.iter().find(|c| c.uid == uid) else { return };
+        let (Some(&from), Some(&to)) = (c.way.first(), c.way.last()) else { return };
+        let d = &self.design;
+        let at = |want_end: bool, q: P| {
+            (0..d.satin_columns.len())
+                .filter_map(|e| {
+                    let (s, f) = *d.column_ends.get(e)?;
+                    Some(((if want_end { f } else { s }).dist(q), e))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .filter(|(dist, _)| *dist < 5.0)
+                .map(|(_, e)| e)
+        };
+        let (Some(e1), Some(e2)) = (at(true, from), at(false, to)) else {
+            self.status = tr("That travel line isn't between two pieces of satin.").into();
+            return;
+        };
+        let ((s1, c1, t1), (s2, c2, t2)) = (d.satin_columns[e1], d.satin_columns[e2]);
+        if s1 != s2 {
+            self.status = tr("Those pieces are of two objects: fuse works on the pieces of one traced shape.").into();
+            return;
+        }
+        let mut made = None;
+        match self.structural(|doc| {
+            made = Some(doc.fuse_columns(s1, &[(c1, t1), (c2, t2)])?);
+            Ok(())
+        }) {
+            Ok(()) => {
+                if let Some(n) = made {
+                    self.select_index(Some(n));
+                }
+                self.route_active = None;
+                self.status = tr("Fused: one satin through there, no travel line. Z changes its angle lines.").into();
+            }
+            Err(e) => {
+                self.undo.pop();
+                self.status = format!("{}: {e}", tr("Couldn't fuse them"));
+            }
+        }
+    }
+
     /// Merge the sections picked in Join Pieces, in the order picked: each
     /// sewn straight on from the one before, the cuts between them gone.
     pub(crate) fn merge_picked(&mut self) {
@@ -384,6 +549,20 @@ impl Studio {
                     }
                 }
             }
+            // Touching end to end (a stroke and the corner it turns, say):
+            // fused into one satin, sewn in one pass.
+            let order: Vec<(usize, bool)> = merged.iter().map(|s| (s.column, s.turned)).collect();
+            let mut made = None;
+            let fused = self.structural(|d| {
+                made = Some(d.fuse_columns(i, &order)?);
+                Ok(())
+            });
+            if let (Ok(()), Some(n)) = (fused, made) {
+                self.select_index(Some(n));
+                self.status = tr("Fused: one satin through there, sewn in one pass. Z changes its angle lines.").into();
+                return;
+            }
+            self.undo.pop();
             let n = merged.len();
             for (k, st) in merged.iter_mut().enumerate() {
                 if k + 1 < n {

@@ -47,8 +47,8 @@ pub struct ViewTools {
     pub join_end: Option<(usize, usize)>,
     /// Join Pieces: the section whose green dot is being dragged.
     pub section_turn: Option<(usize, usize)>,
-    /// Join Pieces: the pen point (an open end of a path) clicked first.
-    pub join_open: Option<(usize, zigzag::pathtools::End, zigzag::geom::P)>,
+    /// Join Pieces: the pen point clicked first (object uid, where).
+    pub join_point: Option<(usize, zigzag::geom::P)>,
     /// The design's sections, and the plan they're of (see `Studio::sections`).
     pub sections_kept: std::cell::RefCell<Option<(u64, Vec<crate::pieces::Section>)>>,
     /// Rails (N): the point picked on the first rail, for the rung.
@@ -121,7 +121,7 @@ impl Default for ViewTools {
             join_pick: (0, Vec::new()),
             join_end: None,
             section_turn: None,
-            join_open: None,
+            join_point: None,
             sections_kept: std::cell::RefCell::new(None),
             rail_from: None,
             rung_drag: None,

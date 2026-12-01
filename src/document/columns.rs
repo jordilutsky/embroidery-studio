@@ -268,6 +268,148 @@ impl Document {
         Ok((find(uid).ok_or_else(|| anyhow!("lost"))?, find(uid_j).ok_or_else(|| anyhow!("lost"))?))
     }
 
+    /// Fuse filled satin `i`'s columns `steps` (in that order, each sewn
+    /// from its end where it says), which touch end to end, into one
+    /// hand-built satin: their rails run on from one into the next, so
+    /// it's sewn in one pass, no cut, no travel, no restart; its rungs
+    /// there to change (Z). Put just after the object, which no longer sews
+    /// those columns. All or nothing. Returns the new object.
+    pub fn fuse_columns(&mut self, i: usize, steps: &[(usize, bool)]) -> Result<usize> {
+        let mut next = self.clone();
+        let made = next.fuse_columns_in(i, steps)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn fuse_columns_in(&mut self, i: usize, steps: &[(usize, bool)]) -> Result<usize> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
+            bail!("select a filled shape sewn in satin");
+        }
+        if steps.len() < 2 {
+            bail!("pick two pieces or more to fuse");
+        }
+        let columns: Vec<Rails> = crate::design::satin_rails(s).into_iter().filter_map(|r| r.ok()).collect();
+        let mut fused: Option<Rails> = None;
+        for &(c, turned) in steps {
+            let r = columns.get(c).ok_or_else(|| anyhow!("that piece isn't there any more"))?;
+            if r.closed {
+                bail!("a ring can't be fused with another piece");
+            }
+            let r = if turned { satin::reversed(r) } else { r.clone() };
+            match fused.as_mut() {
+                None => fused = Some(r),
+                Some(f) => {
+                    let (fa, fb) = (*f.a.last().unwrap(), *f.b.last().unwrap());
+                    let (ra, rb) = (r.a[0], r.b[0]);
+                    let width = fa.dist(fb).max(1.0);
+                    let straight = fa.dist(ra) + fb.dist(rb);
+                    let swapped = fa.dist(rb) + fb.dist(ra);
+                    let (na, nb) = if straight <= swapped { (r.a, r.b) } else { (r.b, r.a) };
+                    if straight.min(swapped) > width * 1.5 {
+                        bail!("those pieces don't touch end to end");
+                    }
+                    let skip = |rail: &Vec<P>, at: P| if rail[0].dist(at) < 1.0 { 1 } else { 0 };
+                    let (sa, sb) = (skip(&na, fa), skip(&nb, fb));
+                    f.a.extend_from_slice(&na[sa..]);
+                    f.b.extend_from_slice(&nb[sb..]);
+                }
+            }
+        }
+        let mut rails = fused.unwrap();
+        rails.sync = Vec::new();
+        let label = format!("fused{}", steps[0].0 + 1);
+        let held: Vec<usize> = steps.iter().map(|s| s.0).collect();
+        self.add_rails_after(i, &rails, &held, &label)
+    }
+
+    /// A two-rail satin made of `rails` (with rungs along it), the stitch
+    /// settings of satin `i`, put just after it; `i` no longer sews its
+    /// columns `held`. Returns the new object.
+    fn add_rails_after(&mut self, i: usize, rails: &Rails, held: &[usize], label: &str) -> Result<usize> {
+        let s = &self.shapes[i];
+        let uid = s.uid;
+        let color = s.color;
+        let name = self.name_of(i);
+        let mut params = s.params.clone();
+        params.kind = Some(Kind::Satin);
+        params.rails = Some((1, 2));
+        for clear in [&mut params.border, &mut params.overlap, &mut params.cut, &mut params.mitred] {
+            *clear = None;
+        }
+        (params.width, params.start, params.end) = (None, None, None);
+        (params.trim, params.join, params.trim_before, params.stop) = (None, None, None, None);
+        (params.order, params.pieces, params.held, params.letters, params.splits) = (None, None, None, None, None);
+        {
+            let s = &mut self.shapes[i];
+            let mut have = s.params.held.take().unwrap_or_default();
+            for &c in held {
+                if !have.contains(&c) {
+                    have.push(c);
+                }
+            }
+            have.sort_unstable();
+            s.params.held = Some(have);
+            s.params.pieces = None;
+        }
+        self.sync()?;
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("the object went away"))?;
+        let m = self.mm_to_user()?;
+        let made_id;
+        let edit = {
+            let doc = roxmltree::Document::parse(&self.xml).context("parsing document")?;
+            let by_id = super::elements_by_id(&doc);
+            let tokens = params.tokens().join("_");
+            let mut id = format!("{name}_{label}_{tokens}");
+            let mut n = 2;
+            while by_id.contains_key(id.as_str()) {
+                id = format!("{name}_{label}_#{n}_{tokens}");
+                n += 1;
+            }
+            let hex = format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2]);
+            let d = bezier::to_svg_d(&bezier::transform(&rails_path(rails), [0.1, 0.0, 0.0, 0.1, 0.0, 0.0]));
+            let node = *by_id
+                .get(self.shapes[i].id.as_str())
+                .ok_or_else(|| anyhow!("element {} not found", self.shapes[i].id))?;
+            let groups: Vec<_> = node
+                .ancestors()
+                .skip(1)
+                .filter(|a| a.is_element() && *a != doc.root_element())
+                .collect();
+            let inside = groups
+                .iter()
+                .rev()
+                .filter_map(|g| g.attribute("transform"))
+                .fold(IDENTITY, |all, t| affine_mul(all, super::edit::parse_transform(t)));
+            let (at, undo) = match affine_inv(inside) {
+                Some(out) if groups.iter().all(|g| g.tag_name().name() == "g") => (node.range().end, out),
+                _ => {
+                    let top = groups.last().copied().unwrap_or(node);
+                    (top.range().end, IDENTITY)
+                }
+            };
+            self.next_group += 1;
+            let el = format!(
+                "\n<g id=\"tl-drawing-{}\" transform=\"{}\"><path id=\"{}\" d=\"{d}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"0.2\" stroke-linejoin=\"round\"/></g>",
+                self.next_group,
+                super::edit::fmt_matrix(affine_mul(undo, m)),
+                xml_escape(&id)
+            );
+            made_id = id;
+            (at..at, el)
+        };
+        self.xml = super::apply_edits(&self.xml, vec![edit]);
+        let map = self.uid_map(&HashMap::new());
+        self.import(&map)?;
+        let n = self
+            .shapes
+            .iter()
+            .position(|s| s.id == made_id)
+            .ok_or_else(|| anyhow!("the fused satin wasn't made"))?;
+        self.shapes[n].color = color;
+        Ok(n)
+    }
+
     /// Cut filled satin `i` along the line from `a` to `b` (design units)
     /// before it's cut into columns (its `splits`): Split (Y) at a sharp
     /// point, Shift+N, and a crossing's edges. Each part ends on the line.
@@ -779,6 +921,28 @@ mod tests {
         let lines: Vec<(P, P)> = j.ways[way].to_vec();
         d.remove_splits(j.shape, &lines).unwrap();
         assert_eq!(d.junctions()[0].set, None);
+    }
+
+    #[test]
+    fn touching_pieces_fuse_into_one_satin_sewn_in_one_pass() {
+        // An L: a stem and a foot, two columns meeting at the corner.
+        const L: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <path id="L_satin" fill="#123456" d="M10 10 L14 10 L14 36 L40 36 L40 40 L10 40 Z"/>
+        </svg>"##;
+        let mut d = Document::from_svg(L, "t", None).unwrap();
+        let plan = d.plan();
+        let order: Vec<(usize, bool)> = plan.satin_columns.iter().filter(|c| c.0 == 0).map(|c| (c.1, c.2)).collect();
+        assert!(order.len() >= 2, "an L in pieces: {order:?}");
+        let made = d.fuse_columns(0, &order).unwrap();
+        assert_eq!(d.shapes[made].params.rails, Some((1, 2)));
+        let after = d.plan();
+        // The L's own columns all held out; the fused satin sews them all,
+        // one column, no cut inside it.
+        let left: Vec<_> = after.satin_columns.iter().filter(|c| c.0 != made).collect();
+        assert!(left.is_empty(), "{left:?}");
+        assert_eq!(after.satin_columns.iter().filter(|c| c.0 == made).count(), 1);
+        assert_eq!(after.trim_count(), 0);
+        assert!(after.per_shape[made] > 0);
     }
 
     #[test]

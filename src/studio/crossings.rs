@@ -55,7 +55,7 @@ impl Studio {
             for &(a, b) in &j.ways[way] {
                 painter.line_segment([to_s(a), to_s(b)], Stroke::new(if j.set.is_some() { 3.0 } else { 2.0 }, p.error));
             }
-            egui::Area::new(ui.id().with(("crossing", n)))
+            egui::Area::new(egui::Id::new(("tq-crossing", n)))
                 .fixed_pos(to_s(j.center) + egui::vec2(18.0, -12.0))
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {

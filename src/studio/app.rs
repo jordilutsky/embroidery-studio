@@ -2682,6 +2682,17 @@ impl Studio {
         if self.lettering.typing.is_some() {
             return;
         }
+        // A travel line (yellow) clicked or pointed at: Delete fuses the two
+        // pieces it runs between into one satin, sewn on through, no travel.
+        if let Some(uid) = self.route_active.or(self.route_hover)
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Delete)
+                    || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
+            })
+        {
+            self.fuse_at_route(uid);
+            return;
+        }
         // A cut picked in the Layers list (between a satin's pieces):
         // Delete or Backspace takes that cut away, not what's selected.
         // Escape lets go of it.
