@@ -3080,6 +3080,21 @@ impl Studio {
             return;
         }
         let (a, b) = (&all[visits[k - 1].column], &all[visits[k].column]);
+        // A trim asked for (Shift+Y, or a trim before set by hand): taken
+        // away, and the split it was made with stays.
+        if let Some(&first) = b.shapes.first()
+            && self.doc.shapes.get(first).is_some_and(|s| s.params.trim_before == Some(true))
+        {
+            let ok = self.structural(|d| {
+                d.shapes[first].params.trim_before = None;
+                Ok(())
+            });
+            if ok.is_ok() {
+                self.status = tr("Trim removed: the split stays, and the thread sews straight on.").into();
+            }
+            self.dock_ui.cut_picked = None;
+            return;
+        }
         self.view_tools.join_pick = (self.replans, vec![(a.b, a.r), (b.b, b.r)]);
         self.merge_picked();
         self.dock_ui.cut_picked = None;

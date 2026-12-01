@@ -1284,6 +1284,10 @@ impl Studio {
         if self.tool == Tool::Walk && t != Tool::Walk {
             self.view_tools.walk.clear();
         }
+        // (Y alone: Split without the trim; Shift+Y turns it on after.)
+        if t == Tool::Split {
+            self.view_tools.split_trim = false;
+        }
         if t != self.tool {
             self.auto_hide_agent();
         }
@@ -1345,6 +1349,15 @@ impl Studio {
             } else {
                 tr("Start and end dots hidden (D shows them).").into()
             };
+            return;
+        }
+        // Shift+Y: Split + Trim (before Y alone).
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Y))
+        {
+            self.set_tool(Tool::Split);
+            self.view_tools.split_trim = true;
+            self.status = tr("Split + Trim: click the inner corner, then the tip. The thread is trimmed at the line.").into();
             return;
         }
         // Shift+W: the selected points as a walking path (before W alone).

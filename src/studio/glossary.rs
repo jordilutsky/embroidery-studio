@@ -320,6 +320,7 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "Click a point on one rail, then on the other (at a V: the inner corner, then the tip).",
                 "Each half ends on that line, so neither stretches across the point.",
                 "J joins the halves back into one run, uncut.",
+                "Shift+Y: the same, and the thread is trimmed at the line (a red cut, removable like any other).",
             ],
         ),
         Tool::Walk => (

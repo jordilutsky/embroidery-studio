@@ -238,22 +238,26 @@ impl Studio {
                 Some(from) if from.rail != hit.rail => {
                     self.view_tools.rail_from = None;
                     let mut made = None;
-                    // Y: the line a side of both halves, meeting at the tip
-                    // (the second point). Shift+N: the line their end.
+                    // Y and Shift+N: each half ends on the line (a mitred
+                    // corner). Shift+Y: the thread trimmed there too (the
+                    // second half's trim before).
                     let split = self.tool == Tool::Split;
+                    let trim = split && self.view_tools.split_trim;
                     let done = self.structural(|d| {
-                        made = Some(if split {
-                            d.split_satin(r.i, from.at, hit.at)?
-                        } else {
-                            d.cut_satin(r.i, from.at, hit.at)?
-                        });
+                        let (x, y) = d.cut_satin(r.i, from.at, hit.at)?;
+                        if trim {
+                            d.shapes[y].params.trim_before = Some(true);
+                        }
+                        made = Some((x, y));
                         Ok(())
                     });
                     match (done, made) {
                         (Ok(()), Some((_, second))) => {
                             self.select_index(Some(second));
-                            self.status = if split {
-                                tr("Split: two columns, each between its outer edge and the split line, meeting at the tip.").into()
+                            self.status = if trim {
+                                tr("Split and trimmed: two columns, each ending on the line, the thread cut there.").into()
+                            } else if split {
+                                tr("Split: two columns, each ending on the line. J fuses them back into one run.").into()
                             } else {
                                 tr("Cut across: two satins, each ending on the line. Click the next pair.").into()
                             };
@@ -613,9 +617,8 @@ impl Studio {
         };
         match self.view_tools.split_from.take() {
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split => {
-                // Y: the piece the line is in, taken over by hand, then
-                // split with the line a side of both halves (inner corner
-                // first, then the tip).
+                // Y: the piece the line is in, taken over by hand, then cut
+                // along it, each half ending on it (a mitred corner).
                 let mid = (a + q) * 0.5;
                 let column = zigzag::design::satin_rails(&self.doc.shapes[i])
                     .into_iter()
@@ -630,16 +633,25 @@ impl Studio {
                     return;
                 };
                 let mut made = None;
+                let trim = self.view_tools.split_trim;
                 match self.structural(|d| {
                     let j = d.manual_piece(i, c)?;
-                    made = Some(d.split_satin(j, a, q)?);
+                    let (x, y) = d.cut_satin(j, a, q)?;
+                    if trim {
+                        d.shapes[y].params.trim_before = Some(true);
+                    }
+                    made = Some((x, y));
                     Ok(())
                 }) {
                     Ok(()) => {
                         if let Some((_, second)) = made {
                             self.select_index(Some(second));
                         }
-                        self.status = tr("Split: two columns, each between its outer edge and the split line, meeting at the tip. J fuses them back into one run.").into();
+                        self.status = if trim {
+                            tr("Split and trimmed: two columns, each ending on the line, the thread cut there.").into()
+                        } else {
+                            tr("Split: two columns, each ending on the line. J fuses them back into one run.").into()
+                        };
                     }
                     Err(e) => {
                         self.undo.pop();

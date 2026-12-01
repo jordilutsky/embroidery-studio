@@ -73,6 +73,8 @@ pub struct ViewTools {
     /// Walking: a walking path's end being dragged (object uid, its last
     /// point or its first).
     pub walk_drag: Option<(usize, bool)>,
+    /// Split + Trim (Shift+Y): Split, and the thread trimmed at the line.
+    pub split_trim: bool,
     /// Crossings: those found, and the plan they're of.
     pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
     pub points: bool,
@@ -144,6 +146,7 @@ impl Default for ViewTools {
             show_dots: false,
             edge_first: None,
             walk_drag: None,
+            split_trim: false,
             crossings: None,
             points: false,
             gpu_stitches: true,
