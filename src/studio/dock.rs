@@ -935,7 +935,7 @@ impl DockState {
             "stitch_types_collapse": self.stitch_types_collapse,
             "stitch_order": self.stitch_order.iter().map(|k| kind_name(*k)).collect::<Vec<_>>(),
             "agent_auto_hide": self.agent_auto_hide,
-            "units": self.units.suffix(),
+            "units": self.units.key(),
             "task_bar": self.task_bar,
             "agent_share": self.agent_share,
             "agent_float_h": self.agent_float_h,
@@ -8828,7 +8828,7 @@ mod tests {
     fn the_unit_is_remembered() {
         let f = std::env::temp_dir().join(format!("tl-units-{}.json", std::process::id()));
         let mut d = DockState::load_from(Some(f.clone()));
-        assert_eq!(d.units, crate::units::Unit::Mm, "millimetres to start");
+        assert_eq!(d.units, crate::units::Unit::In, "inches to start");
         d.units = crate::units::Unit::In;
         d.save();
         assert_eq!(

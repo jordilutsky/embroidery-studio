@@ -15,16 +15,20 @@ use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Unit {
-    #[default]
     Mm,
     Cm,
+    /// Inches: what Threadquarters starts in.
+    #[default]
     In,
+    /// Inches, with every readout in millimetres too: `4.25 in (108 mm)`.
+    /// Fields, rulers and the grid are in inches.
+    InMm,
     Pt,
     Px,
 }
 
 impl Unit {
-    pub const ALL: [Unit; 5] = [Unit::Mm, Unit::Cm, Unit::In, Unit::Pt, Unit::Px];
+    pub const ALL: [Unit; 6] = [Unit::Mm, Unit::Cm, Unit::In, Unit::InMm, Unit::Pt, Unit::Px];
 
     /// Millimetres in one of this unit. Pixels are CSS/SVG pixels (1/96
     /// in), as SVG files are read; points are 1/72 in.
@@ -32,7 +36,7 @@ impl Unit {
         match self {
             Unit::Mm => 1.0,
             Unit::Cm => 10.0,
-            Unit::In => 25.4,
+            Unit::In | Unit::InMm => 25.4,
             Unit::Pt => 25.4 / 72.0,
             Unit::Px => 25.4 / 96.0,
         }
@@ -42,7 +46,7 @@ impl Unit {
         match self {
             Unit::Mm => "mm",
             Unit::Cm => "cm",
-            Unit::In => "in",
+            Unit::In | Unit::InMm => "in",
             Unit::Pt => "pt",
             Unit::Px => "px",
         }
@@ -55,6 +59,7 @@ impl Unit {
             Unit::Mm => "Millimeters",
             Unit::Cm => "Centimeters",
             Unit::In => "Inches",
+            Unit::InMm => "Inches + Millimeters",
             Unit::Pt => "Points",
             Unit::Px => "Pixels",
         }
@@ -71,6 +76,7 @@ impl Unit {
                 || u.label().to_ascii_lowercase().strip_suffix('s') == Some(n)
                 || n == zigzag::i18n::tr(u.label()).to_lowercase()
                 || (*u == Unit::In && (n == "inch" || n == "\""))
+                || (*u == Unit::InMm && n == "in+mm")
         })
     }
 
@@ -79,7 +85,7 @@ impl Unit {
         match self {
             Unit::Mm | Unit::Pt | Unit::Px => 1,
             Unit::Cm => 2,
-            Unit::In => 3,
+            Unit::In | Unit::InMm => 3,
         }
     }
 
@@ -104,9 +110,24 @@ impl Unit {
         if s == "-0" { "0".into() } else { s.into() }
     }
 
-    /// Design units `v` as a readout: `12.5 mm`, `0.492 in`.
+    /// Design units `v` as a readout: `12.5 mm`, `0.492 in`; with both,
+    /// `0.492 in (12.5 mm)`.
     pub fn fmt(self, v: f64) -> String {
-        format!("{} {}", self.number(self.amount(v)), self.suffix())
+        let s = format!("{} {}", self.number(self.amount(v)), self.suffix());
+        if self == Unit::InMm {
+            format!("{s} ({})", Unit::Mm.fmt(v))
+        } else {
+            s
+        }
+    }
+
+    /// What the setting is saved as: its suffix, but for inches and
+    /// millimetres both (whose suffix is the inch's).
+    pub fn key(self) -> &'static str {
+        match self {
+            Unit::InMm => "in+mm",
+            u => u.suffix(),
+        }
     }
 
     /// Millimetres `mm` as a readout in this unit.
@@ -119,7 +140,7 @@ impl Unit {
     /// tenths); 1, 2, 5 × 10ⁿ otherwise.
     fn ladder(self) -> &'static [f64] {
         match self {
-            Unit::In => &[
+            Unit::In | Unit::InMm => &[
                 1.0 / 32.0,
                 1.0 / 16.0,
                 0.125,
@@ -384,6 +405,20 @@ mod tests {
                 assert!((k - k.round()).abs() < 1e-9, "{u:?} {scale}: {m} {big}");
             }
         }
+    }
+
+    #[test]
+    fn inches_with_millimetres_too() {
+        // Fields and rulers in inches; every readout says millimetres too.
+        assert_eq!(Unit::InMm.fmt(254.0), "1 in (25.4 mm)");
+        assert_eq!(Unit::InMm.fmt(1079.5), "4.25 in (108 mm)");
+        assert!(close(Unit::InMm.to_units(1.0), 254.0));
+        // Saved under its own name, read back as itself; plain inches stay.
+        assert_eq!(Unit::named(Unit::InMm.key()), Some(Unit::InMm));
+        assert_eq!(Unit::named(Unit::In.key()), Some(Unit::In));
+        assert_eq!(Unit::named("in"), Some(Unit::In));
+        // Inches to start.
+        assert_eq!(Unit::default(), Unit::In);
     }
 
     #[test]
