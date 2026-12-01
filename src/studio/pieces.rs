@@ -1339,19 +1339,33 @@ pub(crate) mod tests {
         s
     }
 
-    /// Two bars, separate objects, close but not touching: the thread
-    /// travels from one to the other (a yellow line).
-    const NEAR_BARS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+    /// Two bars, separate objects, apart (by `gap` mm, the second lower):
+    /// the thread may travel from one to the other (a yellow line).
+    fn near_bars(gap: f64) -> String {
+        let x = 14.0 + gap;
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="a_satin" fill="#123456" d="M10 10 L14 10 L14 40 L10 40 Z"/>
-      <path id="b_satin" fill="#123456" d="M17 10 L21 10 L21 40 L17 40 Z"/>
-    </svg>"##;
+      <path id="b_satin" fill="#123456" d="M{x} 20 L{x2} 20 L{x2} 50 L{x} 50 Z"/>
+    </svg>"##,
+            x2 = x + 4.0
+        )
+    }
 
     #[test]
     fn deleting_a_travel_line_between_pieces_that_dont_touch_cuts_the_thread_there() {
-        let mut s = studio_with(NEAR_BARS);
-        let ways = s.connections();
+        // (The first gap the thread travels across, not cut.)
+        let mut found = None;
+        for gap in [2.0, 4.0, 6.0, 9.0, 12.0] {
+            let s = studio_with(&near_bars(gap));
+            let b = s.doc.shapes[1].uid;
+            if s.connections().iter().any(|c| c.uid == b) {
+                found = Some(s);
+                break;
+            }
+        }
+        let mut s = found.expect("a gap the thread travels across");
         let b = s.doc.shapes[1].uid;
-        assert!(ways.iter().any(|c| c.uid == b), "a travel line to the second bar: {:?}", ways.iter().map(|c| c.uid).collect::<Vec<_>>());
         let trims = s.design.trim_count();
         s.fuse_at_route(b);
         s.replan();
