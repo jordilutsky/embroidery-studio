@@ -238,14 +238,25 @@ impl Studio {
                 Some(from) if from.rail != hit.rail => {
                     self.view_tools.rail_from = None;
                     let mut made = None;
+                    // Y: the line a side of both halves, meeting at the tip
+                    // (the second point). Shift+N: the line their end.
+                    let split = self.tool == Tool::Split;
                     let done = self.structural(|d| {
-                        made = Some(d.cut_satin(r.i, from.at, hit.at)?);
+                        made = Some(if split {
+                            d.split_satin(r.i, from.at, hit.at)?
+                        } else {
+                            d.cut_satin(r.i, from.at, hit.at)?
+                        });
                         Ok(())
                     });
                     match (done, made) {
                         (Ok(()), Some((_, second))) => {
                             self.select_index(Some(second));
-                            self.status = tr("Cut across: two satins, each ending on the line. Click the next pair, or J to join them.").into();
+                            self.status = if split {
+                                tr("Split: two columns, each between its outer edge and the split line, meeting at the tip.").into()
+                            } else {
+                                tr("Cut across: two satins, each ending on the line. Click the next pair.").into()
+                            };
                         }
                         (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
                         _ => {}
@@ -253,7 +264,11 @@ impl Studio {
                 }
                 _ => {
                     self.view_tools.rail_from = Some(hit);
-                    self.status = tr("Now click the point on the other rail, where the cut ends.").into();
+                    self.status = if self.tool == Tool::Split {
+                        tr("Now click the tip of the point.").into()
+                    } else {
+                        tr("Now click the point on the other rail, where the cut ends.").into()
+                    };
                 }
             }
         } else if n_tool {
@@ -597,6 +612,41 @@ impl Studio {
             return;
         };
         match self.view_tools.split_from.take() {
+            Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split => {
+                // Y: the piece the line is in, taken over by hand, then
+                // split with the line a side of both halves (inner corner
+                // first, then the tip).
+                let mid = (a + q) * 0.5;
+                let column = zigzag::design::satin_rails(&self.doc.shapes[i])
+                    .into_iter()
+                    .filter_map(|r| r.ok())
+                    .position(|r| {
+                        r.outline().first().is_some_and(|ring| {
+                            zigzag::geom::point_inside(std::slice::from_ref(ring), zigzag::geom::FillRule::EvenOdd, mid)
+                        })
+                    });
+                let Some(c) = column else {
+                    self.status = tr("Draw the line inside the point: from its inner corner to its tip.").into();
+                    return;
+                };
+                let mut made = None;
+                match self.structural(|d| {
+                    let j = d.manual_piece(i, c)?;
+                    made = Some(d.split_satin(j, a, q)?);
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        if let Some((_, second)) = made {
+                            self.select_index(Some(second));
+                        }
+                        self.status = tr("Split: two columns, each between its outer edge and the split line, meeting at the tip. J fuses them back into one run.").into();
+                    }
+                    Err(e) => {
+                        self.undo.pop();
+                        self.status = format!("{}: {e}", tr("Couldn't split it"));
+                    }
+                }
+            }
             Some(a) if a.dist(q) > 1.0 => match self.structural(|d| d.add_split(i, a, q)) {
                 Ok(()) => self.status = tr("Cut along that line: each part ends on it. Click the next pair.").into(),
                 Err(e) => self.status = format!("{}: {e}", tr("Couldn't cut it")),

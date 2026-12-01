@@ -157,6 +157,19 @@ impl Document {
         Ok(n)
     }
 
+    /// Split (Y): hand-built satin `i` split along the line from `p` (the
+    /// inner corner of a point) to `q` (its tip), the line a SIDE of each
+    /// half: on each half the rail `p` is on runs on down the line to `q`,
+    /// so each half lies between its own outer edge and the split line, and
+    /// both end at the tip, where their rails meet. Neither stretches across
+    /// the point. All or nothing. Returns both halves.
+    pub fn split_satin(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let mut next = self.clone();
+        let made = next.cut_satin_how(i, p, q, true)?;
+        *self = next;
+        Ok(made)
+    }
+
     /// Cut two-rail satin `i` across, along the line from `p` to `q` (one
     /// on each rail, or near them): two satins, each ending on that line,
     /// which is a rung of both, so the stitches there lie along it and
@@ -165,12 +178,19 @@ impl Document {
     /// object; the second is a copy of it. All or nothing. Returns both.
     pub fn cut_satin(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
         let mut next = self.clone();
-        let made = next.cut_satin_in(i, p, q)?;
+        let made = next.cut_satin_how(i, p, q, false)?;
         *self = next;
         Ok(made)
     }
 
     fn cut_satin_in(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        self.cut_satin_how(i, p, q, false)
+    }
+
+    /// [`Document::cut_satin`] (`side` false: the line the end of both
+    /// halves, a rung of both) or [`Document::split_satin`] (`side` true:
+    /// the line a side of both, run on from the rail `p` is on).
+    fn cut_satin_how(&mut self, i: usize, p: P, q: P, side: bool) -> Result<(usize, usize)> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
         let (ra, rb) = s
             .params
@@ -197,11 +217,8 @@ impl Document {
             near(&rail_a, q).ok_or_else(|| anyhow!("no rail"))?,
             near(&rail_b, q).ok_or_else(|| anyhow!("no rail"))?,
         );
-        let (on_a, on_b) = if pa.2.dist(p) + qb.2.dist(q) <= pb.2.dist(p) + qa.2.dist(q) {
-            (pa, qb)
-        } else {
-            (qa, pb)
-        };
+        let p_on_a = pa.2.dist(p) + qb.2.dist(q) <= pb.2.dist(p) + qa.2.dist(q);
+        let (on_a, on_b) = if p_on_a { (pa, qb) } else { (qa, pb) };
         // Each rail in two, at its end of the line.
         let halves = |sp: &SubPath, (a, t, _): (usize, f64, P)| -> Result<(SubPath, SubPath)> {
             let mut one: BezPath = vec![sp.clone()];
@@ -225,13 +242,28 @@ impl Document {
             }
             Ok((SubPath { anchors: first, closed: false }, SubPath { anchors: second, closed: false }))
         };
-        let (a1, a2) = halves(&rail_a, on_a)?;
-        let (b1, b2) = halves(&rail_b, on_b)?;
+        let (mut a1, mut a2) = halves(&rail_a, on_a)?;
+        let (mut b1, mut b2) = halves(&rail_b, on_b)?;
         let line = SubPath { anchors: vec![Anchor::corner(on_a.2), Anchor::corner(on_b.2)], closed: false };
+        // Split (Y): the line a side of both halves. The rail the inner
+        // corner (`p`) is on runs on down the line to the tip (`q`), on each
+        // half; both rails of each half then meet at the tip.
+        if side {
+            let (tip, from_p_rail1, from_p_rail2) = if p_on_a {
+                (on_b.2, &mut a1, &mut a2)
+            } else {
+                (on_a.2, &mut b1, &mut b2)
+            };
+            from_p_rail1.anchors.push(Anchor::corner(tip));
+            from_p_rail2.anchors.insert(0, Anchor::corner(tip));
+        }
         // The rungs it had, each to the half it's in (by where it meets
         // the first rail).
-        let mut first: BezPath = vec![a1.clone(), b1, ];
-        let mut second: BezPath = vec![a2.clone(), b2, line.clone()];
+        let mut first: BezPath = vec![a1.clone(), b1];
+        let mut second: BezPath = vec![a2.clone(), b2];
+        if !side {
+            second.push(line.clone());
+        }
         for (s, sp) in path.iter().enumerate() {
             if s == ra || s == rb || sp.anchors.len() < 2 {
                 continue;
@@ -248,7 +280,9 @@ impl Document {
                 second.push(sp.clone());
             }
         }
-        first.push(line);
+        if !side {
+            first.push(line);
+        }
         let uid = s.uid;
         // The second half: a copy of the object, the same stitch settings.
         let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
@@ -1088,6 +1122,35 @@ mod tests {
         let plan = d.plan();
         assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
         assert!(plan.per_shape[k] > 0);
+    }
+
+    #[test]
+    fn y_splits_a_point_with_the_line_a_side_of_both_halves_meeting_at_the_tip() {
+        // A V, hand-built: a stem of the H taken over, then split from a
+        // point on one rail (the inner corner) to one on the other (the tip).
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let path = d.edit_path(made).unwrap();
+        let at = |sp: &SubPath, f: f64| {
+            let n = sp.anchors.len();
+            let (a, b) = (sp.anchors[0].p, sp.anchors[n - 1].p);
+            a + (b - a) * f
+        };
+        let (inner, tip) = (at(&path[0], 0.45), at(&path[1], 0.55));
+        let (x, y) = d.split_satin(made, inner, tip).unwrap();
+        for k in [x, y] {
+            let p = d.edit_path(k).unwrap();
+            // Both rails reach the tip: it's where the half ends (or begins).
+            let reach = |sp: &SubPath| sp.anchors.iter().any(|a| a.p.dist(tip) < 1e-6);
+            assert!(reach(&p[0]) && reach(&p[1]), "both rails of each half meet at the tip");
+            // The inner corner is on one rail only, and the split line is no
+            // rung (it's part of a rail).
+            assert!(p[2..].iter().all(|sp| !(sp.anchors.len() == 2
+                && sp.anchors.iter().any(|a| a.p.dist(inner) < 1e-6)
+                && sp.anchors.iter().any(|a| a.p.dist(tip) < 1e-6))));
+        }
+        let plan = d.plan();
+        assert!(plan.per_shape[x] > 0 && plan.per_shape[y] > 0, "{:?}", plan.notes);
     }
 
     #[test]
