@@ -542,7 +542,15 @@ impl Document {
         let (best, turn_a, turn_b) = options.iter().copied().min_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
         let width = a1.0.dist(a1.1).max(a0.0.dist(a0.1)).max(1.0);
         if best > width * 1.5 {
-            bail!("those satins don't touch end to end");
+            bail!(
+                "those satins don't touch end to end (ends {:?} {:?} and {:?} {:?}: {:.0} apart, {:.0} wide)",
+                a0,
+                a1,
+                b0,
+                b1,
+                best,
+                width
+            );
         }
         let ra = if turn_a { satin::reversed(&ra) } else { ra };
         let rb = if turn_b { satin::reversed(&rb) } else { rb };
