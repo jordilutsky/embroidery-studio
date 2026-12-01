@@ -341,7 +341,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::ShapeBuilder => Icon::ShapeBuilder,
         Tool::Knife => Icon::Knife,
         Tool::Angle => Icon::Angle,
-        Tool::JoinPieces => Icon::Join,
+        Tool::JoinPieces => Icon::JoinPieces,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,

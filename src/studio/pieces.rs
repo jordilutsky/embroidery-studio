@@ -81,7 +81,7 @@ impl Studio {
         painter: &egui::Painter,
         rect: Rect,
     ) {
-        self.want_cursor(Glyph::Cross(Some(Icon::Join)));
+        self.want_cursor(Glyph::Cross(Some(Icon::JoinPieces)));
         let p = crate::theme::pal(ui.ctx());
         let dots = self.piece_dots(rect);
         if dots.is_empty() {

@@ -285,7 +285,7 @@ impl Studio {
                     Tool::Hand => Icon::Hand,
                     Tool::Text => Icon::Text,
                     Tool::Angle => Icon::Angle,
-                    Tool::JoinPieces => Icon::Join,
+                    Tool::JoinPieces => Icon::JoinPieces,
                     _ => continue,
                 };
                 // (The names in `TOOLS`, translated here: see its note.)

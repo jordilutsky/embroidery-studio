@@ -121,6 +121,9 @@ pub enum Icon {
     /// A smooth curve through three points: Simplify.
     Simplify,
     Join,
+    /// Join Pieces: two pieces of satin, the end of one (red) linked to
+    /// the start of the next (green).
+    JoinPieces,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -537,6 +540,16 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::JoinPieces => {
+            // Two pieces of satin, side by side...
+            let thick = Stroke::new(side * 0.16, c);
+            p.line_segment([at(0.1, 0.22), at(0.34, 0.66)], thick);
+            p.line_segment([at(0.66, 0.34), at(0.9, 0.78)], thick);
+            // ...the first one's end linked to the next one's start.
+            line(&[(0.36, 0.72), (0.64, 0.28)]);
+            p.circle_filled(at(0.36, 0.72), side * 0.12, Color32::from_rgb(255, 59, 48));
+            p.circle_filled(at(0.64, 0.28), side * 0.12, Color32::from_rgb(52, 199, 89));
         }
         Icon::Join => {
             line(&[(0.08, 0.86), (0.5, 0.3)]);
