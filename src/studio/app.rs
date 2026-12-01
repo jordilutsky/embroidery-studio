@@ -2655,6 +2655,24 @@ impl Studio {
         if self.lettering.typing.is_some() {
             return;
         }
+        // A cut picked in the Layers list (between a satin's pieces):
+        // Delete or Backspace takes that cut away, not what's selected.
+        // Escape lets go of it.
+        if let Some((uid, k)) = self.dock_ui.cut_picked {
+            if ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Delete)
+                    || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
+            }) {
+                if let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) {
+                    self.remove_piece_cut(i, k);
+                }
+                return;
+            }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+                self.dock_ui.cut_picked = None;
+                return;
+            }
+        }
         // Reviewing an agent's work: its own keys (and while something
         // covers the canvas, nothing else).
         if self.review_keys(ctx) {

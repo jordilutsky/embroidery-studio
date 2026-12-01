@@ -5,9 +5,17 @@ name: Check
 
 on:
   workflow_dispatch:
+    inputs:
+      update_po:
+        description: Write the translation files again for new interface text, and commit them
+        type: boolean
+        default: false
   push:
     branches-ignore: [main]
     paths-ignore: ['**.md', 'docs/**']
+
+permissions:
+  contents: write
 
 jobs:
   test:
@@ -22,6 +30,16 @@ jobs:
           shared-key: check
       - name: Compile everything, tests included
         run: cargo test --locked --features gui,ble --no-run
+      # New interface text has to be listed for translation (a test checks
+      # po/zigzag.pot is current). This writes it, and each language's file.
+      - name: Update the translation files
+        if: inputs.update_po
+        run: |
+          ZIGZAG_UPDATE_PO=1 cargo test --locked --features gui,ble --bin zigzag-studio language:: 2>&1 | tail -20 || true
+          git config user.name "jordilutsky"
+          git config user.email "jordilutsky@users.noreply.github.com"
+          git add po/
+          git diff --cached --quiet || { git commit -m "Update the translation files for new interface text" && git push; }
       - name: Run the tests
         run: cargo test --locked --features gui,ble --no-fail-fast 2>&1 | tee test-output.txt
       - name: Summary of failures

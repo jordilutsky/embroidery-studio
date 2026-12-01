@@ -169,6 +169,27 @@ enum ObjRow {
         depth: usize,
         visit: LetterVisit,
     },
+    /// A piece of a satin whose row is open (one of the columns it's cut
+    /// into), listed under it in the order sewn: not an object, a place
+    /// to see where the thread is cut between its pieces, take a cut
+    /// away, and drag the pieces into another order.
+    Piece {
+        /// The object.
+        i: usize,
+        depth: usize,
+        /// Its place in the object's list.
+        k: usize,
+        visit: PieceVisit,
+    },
+}
+
+/// A piece of a satin as the plan sews it: which of its columns, whether
+/// sewn from its end, and how the thread came to it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PieceVisit {
+    pub column: usize,
+    pub turned: bool,
+    pub arrival: zigzag::design::Arrival,
 }
 
 /// One stretch of a text's sewing that's in one letter: which glyph (its
@@ -468,6 +489,15 @@ pub struct DockUi {
     /// Each open text's letters as sewn, and the plan that's of (see
     /// `Studio::letter_visits`).
     letters: std::collections::HashMap<usize, (u64, std::rc::Rc<Vec<LetterVisit>>)>,
+    /// Each open satin's pieces as sewn, and the plan that's of (see
+    /// `Studio::piece_visits`). (`open_texts` says which are open.)
+    pieces: std::collections::HashMap<usize, (u64, std::rc::Rc<Vec<PieceVisit>>)>,
+    /// A piece being dragged to another place among its object's pieces:
+    /// the object (uid) and the piece's place in its list.
+    piece_drag: Option<(usize, usize)>,
+    /// The cut picked in the list (clicked), for Delete to take away: the
+    /// object (uid) and the place of the piece the cut comes before.
+    pub(crate) cut_picked: Option<(usize, usize)>,
     /// Its color blocks, as worked out for the frame being drawn.
     seq_runs: Vec<SeqRun>,
     /// Its objects in the order last listed from a plan of the document
@@ -2982,6 +3012,83 @@ impl Studio {
         if let Some((_, visits)) = self.dock_ui.letters.get(&uid) {
             rows.extend(visits.iter().map(|v| ObjRow::Letter { i, depth, visit: v.clone() }));
         }
+        if let Some((_, visits)) = self.dock_ui.pieces.get(&uid) {
+            rows.extend(
+                visits
+                    .iter()
+                    .enumerate()
+                    .map(|(k, v)| ObjRow::Piece { i, depth, k, visit: v.clone() }),
+            );
+        }
+    }
+
+    /// Object `i`'s pieces (a satin's columns) in the order the plan sews
+    /// them, with how the thread comes to each.
+    pub(crate) fn piece_visits(&self, i: usize) -> Vec<PieceVisit> {
+        let d = &self.design;
+        d.satin_columns
+            .iter()
+            .zip(d.column_arrivals.iter().chain(std::iter::repeat(&Default::default())))
+            .filter(|((s, _, _), _)| *s == i)
+            .map(|(&(_, column, turned), &arrival)| PieceVisit { column, turned, arrival })
+            .collect()
+    }
+
+    /// Whether object `i` is sewn in pieces to list under it: a satin cut
+    /// into two or more columns (not a text: its letters are listed).
+    pub(crate) fn has_pieces(&self, i: usize) -> bool {
+        !self.doc.is_lettering(i) && self.design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2
+    }
+
+    /// Object `i`'s pieces as steps, the way the plan sews them now, each
+    /// with what's said of the thread after it (kept from its `pieces`).
+    fn piece_steps(&self, i: usize) -> Vec<zigzag::params::PieceStep> {
+        let said = self.doc.shapes.get(i).and_then(|s| s.params.pieces.clone()).unwrap_or_default();
+        self.piece_visits(i)
+            .into_iter()
+            .map(|v| zigzag::params::PieceStep {
+                column: v.column,
+                turned: v.turned,
+                after: said.iter().find(|s| s.column == v.column).and_then(|s| s.after),
+            })
+            .collect()
+    }
+
+    /// Take away the cut before object `i`'s piece `k` (its place in the
+    /// list): the piece before it sews on to it, uncut. The order sewn now
+    /// is kept as it is (set on the object), so it isn't sewn another way
+    /// round to make up for it. One undo step.
+    pub(crate) fn remove_piece_cut(&mut self, i: usize, k: usize) {
+        let mut steps = self.piece_steps(i);
+        if k == 0 || k >= steps.len() {
+            return;
+        }
+        steps[k - 1].after = Some(zigzag::params::Link::Run);
+        if self
+            .structural(|d| {
+                d.shapes[i].params.pieces = Some(steps);
+                Ok(())
+            })
+            .is_ok()
+        {
+            self.status = tr("Cut removed: the thread sews on to the next piece.").into();
+        }
+        self.dock_ui.cut_picked = None;
+    }
+
+    /// Move object `i`'s piece from place `from` in its list to before the
+    /// piece at `to` (the length of the list: last). One undo step.
+    pub(crate) fn move_piece(&mut self, i: usize, from: usize, to: usize) {
+        let mut steps = self.piece_steps(i);
+        if from >= steps.len() || to > steps.len() || to == from || to == from + 1 {
+            return;
+        }
+        let step = steps.remove(from);
+        steps.insert(if to > from { to - 1 } else { to }, step);
+        let _ = self.structural(|d| {
+            d.shapes[i].params.pieces = Some(steps);
+            Ok(())
+        });
     }
 
     /// The letters of each open text in the order they're sewn, with how
@@ -3002,17 +3109,27 @@ impl Studio {
             return;
         }
         self.dock_ui.letters.retain(|uid, _| open.contains(uid));
+        self.dock_ui.pieces.retain(|uid, _| open.contains(uid));
         if !self.sequence_planned() {
             return;
         }
         for uid in open {
-            if self.dock_ui.letters.get(&uid).is_some_and(|l| l.0 == self.replans) {
+            if self.dock_ui.letters.get(&uid).is_some_and(|l| l.0 == self.replans)
+                || self.dock_ui.pieces.get(&uid).is_some_and(|l| l.0 == self.replans)
+            {
                 continue;
             }
             let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) else {
                 self.dock_ui.open_texts.remove(&uid);
                 continue;
             };
+            if !self.doc.is_lettering(i) {
+                if self.dock_ui.pieces.get(&uid).is_none_or(|l| l.0 != self.replans) {
+                    let visits = self.piece_visits(i);
+                    self.dock_ui.pieces.insert(uid, (self.replans, std::rc::Rc::new(visits)));
+                }
+                continue;
+            }
             let visits = self.letter_visits(i);
             self.dock_ui.letters.insert(uid, (self.replans, std::rc::Rc::new(visits)));
         }
@@ -3630,6 +3747,11 @@ impl Studio {
         let rows = self.object_rows();
         // A letter's row: what's said of the thread after it.
         let mut letter_cmd: Option<(usize, usize, Option<zigzag::params::Link>)> = None;
+        // Pieces' rows as drawn (object uid, object, place, row), for a
+        // piece dragged among them; and a cut whose scissors were clicked.
+        let mut piece_rows: Vec<(usize, usize, usize, Rect)> = Vec::new();
+        let mut uncut: Option<(usize, usize)> = None;
+        let mut cut_clicked = false;
         let mut open_text: Option<usize> = None;
         // The list fills its dock when it's alone there; sharing, it's as
         // tall as its rows, up to a third of the dock (then it scrolls).
@@ -4078,6 +4200,94 @@ impl Studio {
                             drop_at = *drop;
                             (*i, *depth, within)
                         }
+                        ObjRow::Piece { i, depth, k, visit } => {
+                            // Its name, and above it, where the thread is
+                            // cut on the way to it, a red line: click it to
+                            // pick it (Delete takes it away), or the
+                            // scissors that show over it.
+                            let (i, depth, k) = (*i, *depth, *k);
+                            let uid = self.doc.shapes.get(i).map_or(0, |s| s.uid);
+                            let (rect, resp) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), ROW),
+                                Sense::click_and_drag(),
+                            );
+                            piece_rows.push((uid, i, k, rect));
+                            let indent = depth as f32 * NEST + GUTTER;
+                            let painter = ui.painter();
+                            let held = self.dock_ui.piece_drag == Some((uid, k));
+                            if resp.hovered() || held {
+                                painter.rect_filled(row_body(rect), 5.0, p.hover);
+                            }
+                            let name = tr!("Piece {n}", n = visit.column + 1);
+                            row_name(
+                                painter,
+                                Rect::from_min_max(
+                                    Pos2::new(rect.left() + indent + 30.0, rect.top()),
+                                    Pos2::new(rect.right() - 8.0, rect.bottom()),
+                                ),
+                                &name,
+                                p.secondary,
+                            );
+                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, &name));
+                            if resp.drag_started() {
+                                self.dock_ui.piece_drag = Some((uid, k));
+                            }
+                            // Dragging a piece of this object over this row:
+                            // where it'd go, above or below it.
+                            if let Some((from_uid, _)) = self.dock_ui.piece_drag
+                                && from_uid == uid
+                                && let Some(at) = ui.input(|inp| inp.pointer.interact_pos())
+                                && rect.y_range().contains(at.y)
+                            {
+                                let y = if at.y < rect.center().y { rect.top() } else { rect.bottom() };
+                                painter.line_segment(
+                                    [Pos2::new(rect.left() + indent + 24.0, y), Pos2::new(rect.right() - 6.0, y)],
+                                    Stroke::new(2.0, p.accent),
+                                );
+                            }
+                            if k > 0 && visit.arrival == zigzag::design::Arrival::Cut {
+                                let y = rect.top() + 1.0;
+                                let line = Rect::from_min_max(
+                                    Pos2::new(rect.left() + indent + 24.0, y - 4.0),
+                                    Pos2::new(rect.right() - 6.0, y + 4.0),
+                                );
+                                let cut = ui
+                                    .interact(line, ui.scope_id().with(("cut before", uid, k)), Sense::click())
+                                    .on_hover_text(tr("The thread is cut here. Click to pick the cut, then press Delete"));
+                                cut.widget_info(|| {
+                                    egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Cut before this piece"))
+                                });
+                                let picked = self.dock_ui.cut_picked == Some((uid, k));
+                                let near = ui.rect_contains_pointer(line.expand2(Vec2::new(0.0, 6.0)));
+                                painter.line_segment(
+                                    [Pos2::new(line.left(), y), Pos2::new(line.right(), y)],
+                                    Stroke::new(if picked || near { 2.5 } else { 1.5 }, p.error),
+                                );
+                                if cut.clicked() {
+                                    self.dock_ui.cut_picked = Some((uid, k));
+                                    cut_clicked = true;
+                                }
+                                if near || picked {
+                                    let sc = Rect::from_center_size(
+                                        Pos2::new(line.right() - 11.0, y),
+                                        Vec2::splat(18.0),
+                                    );
+                                    let scissors = ui
+                                        .interact(sc, ui.scope_id().with(("uncut", uid, k)), Sense::click())
+                                        .on_hover_text(tr("Remove this cut"));
+                                    scissors.widget_info(|| {
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Remove this cut"))
+                                    });
+                                    painter.rect_filled(sc, 5.0, p.dock);
+                                    painter.rect_stroke(sc, 5.0, Stroke::new(1.0, p.error), egui::StrokeKind::Inside);
+                                    paint_mark(painter, sc, Mark::Trim, p.error);
+                                    if scissors.clicked() {
+                                        uncut = Some((i, k));
+                                    }
+                                }
+                            }
+                            continue;
+                        }
                         ObjRow::Letter { i, depth, visit } => {
                             // Its name (the letter), and the place for what
                             // the thread does after it, in the column the
@@ -4211,7 +4421,8 @@ impl Studio {
                     // A text: an arrow to list its letters under it.
                     // (Painted below, over the row's own background.)
                     let mut letters_arrow: Option<(Rect, bool, bool)> = None;
-                    if self.doc.is_lettering(i) && !hidden {
+                    let in_pieces = self.has_pieces(i);
+                    if (self.doc.is_lettering(i) || in_pieces) && !hidden {
                         let uid = self.doc.shapes[i].uid;
                         let open = self.dock_ui.open_texts.contains(&uid);
                         let at = Rect::from_center_size(
@@ -4220,9 +4431,18 @@ impl Studio {
                         );
                         let arrow = ui
                             .interact(at, ui.scope_id().with(("letters of", uid)), Sense::click())
-                            .on_hover_text(tr("List its letters, to set the thread between them"));
+                            .on_hover_text(if in_pieces {
+                                tr("List its pieces in sewing order, with the cuts between them")
+                            } else {
+                                tr("List its letters, to set the thread between them")
+                            });
                         arrow.widget_info(|| {
-                            egui::WidgetInfo::selected(egui::Role::Button, true, open, tr("Letters"))
+                            egui::WidgetInfo::selected(
+                                egui::Role::Button,
+                                true,
+                                open,
+                                if in_pieces { tr("Pieces") } else { tr("Letters") },
+                            )
                         });
                         letters_arrow = Some((at, open, arrow.hovered()));
                         if arrow.clicked() {
@@ -4739,6 +4959,40 @@ impl Studio {
             && !self.dock_ui.open_texts.remove(&uid)
         {
             self.dock_ui.open_texts.insert(uid);
+        }
+        // A cut stays picked only until a click somewhere else, so Delete
+        // never takes away a cut picked a while ago instead of what's
+        // selected since.
+        if !cut_clicked && ui.input(|inp| inp.pointer.any_click()) {
+            self.dock_ui.cut_picked = None;
+        }
+        // A cut between pieces taken away by its scissors.
+        if let Some((i, k)) = uncut
+            && i < self.doc.shapes.len()
+        {
+            self.remove_piece_cut(i, k);
+        }
+        // A piece let go of among its object's pieces: put there.
+        if let Some((uid, from)) = self.dock_ui.piece_drag
+            && ui.input(|inp| !inp.pointer.any_down())
+        {
+            self.dock_ui.piece_drag = None;
+            let at = ui.input(|inp| inp.pointer.interact_pos().or(inp.pointer.latest_pos()));
+            let mine: Vec<&(usize, usize, usize, Rect)> =
+                piece_rows.iter().filter(|r| r.0 == uid).collect();
+            if let (Some(at), Some(&&(_, i, _, _))) = (at, mine.first()) {
+                // Before the first row whose middle is below the pointer
+                // (none: last).
+                let to = mine
+                    .iter()
+                    .find(|r| at.y < r.3.center().y)
+                    .map_or(mine.len(), |r| r.2);
+                let inside = mine.first().is_some_and(|r| at.y >= r.3.top() - ROW)
+                    && mine.last().is_some_and(|r| at.y <= r.3.bottom() + ROW);
+                if inside {
+                    self.move_piece(i, from, to);
+                }
+            }
         }
         // What a letter says of the thread after it: kept on its text.
         if let Some((i, glyph, how)) = letter_cmd
@@ -7994,7 +8248,7 @@ mod tests {
                 .iter()
                 .map(|r| match r {
                     ObjRow::Group { members, part, .. } => (part.len(), members.len()),
-                    ObjRow::Item { .. } | ObjRow::Letter { .. } => (0, 0),
+                    ObjRow::Item { .. } | ObjRow::Letter { .. } | ObjRow::Piece { .. } => (0, 0),
                 })
                 .collect()
         };
@@ -8009,7 +8263,7 @@ mod tests {
             .into_iter()
             .filter_map(|r| match r {
                 ObjRow::Group { part, .. } => Some(part),
-                ObjRow::Item { .. } | ObjRow::Letter { .. } => None,
+                ObjRow::Item { .. } | ObjRow::Letter { .. } | ObjRow::Piece { .. } => None,
             })
             .collect();
         assert_eq!(listed, [vec![4, 3], vec![1, 0]]);
@@ -8046,7 +8300,7 @@ mod tests {
                 .iter()
                 .filter_map(|r| match r {
                     ObjRow::Group { open, .. } => Some(*open),
-                    ObjRow::Item { .. } | ObjRow::Letter { .. } => None,
+                    ObjRow::Item { .. } | ObjRow::Letter { .. } | ObjRow::Piece { .. } => None,
                 })
                 .collect()
         };
