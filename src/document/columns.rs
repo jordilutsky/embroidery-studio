@@ -461,8 +461,9 @@ impl Document {
 
     fn satin_from_edges_in(&mut self, i: usize, rail_a: &[P], rail_b: &[P]) -> Result<usize> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
-        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
-            bail!("select a filled shape sewn in satin");
+        // (A satin, or an outline only, Don't Stitch, to build satin on.)
+        if !matches!(s.geometry, Geometry::Fill { .. }) || !matches!(s.params.kind, Some(Kind::Satin) | Some(Kind::Skip)) {
+            bail!("select a filled shape (sewn in satin, or Don't Stitch to see just its outline)");
         }
         if rail_a.len() < 2 || rail_b.len() < 2 {
             bail!("pick two edges of the outline");

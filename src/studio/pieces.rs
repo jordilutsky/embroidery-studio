@@ -722,6 +722,54 @@ impl Studio {
         // Pieces of different traced objects that touch end to end (a
         // stroke of the W in one, the next stroke in another): the two
         // pieces where they meet taken over by hand and fused into one.
+        // (Any number picked: each fused on to the one before, in the order
+        // picked, the app working out where and which way round.)
+        if picked.len() > 2 && picked.iter().all(|s| !s.entries.is_empty()) {
+            let d = &self.design;
+            // Each section's pieces, by object (uid) and column.
+            let parts: Vec<Vec<(usize, usize)>> = picked
+                .iter()
+                .map(|s| {
+                    s.entries
+                        .iter()
+                        .map(|&e| {
+                            let (k, c, _) = d.satin_columns[e];
+                            (self.doc.shapes[k].uid, c)
+                        })
+                        .collect()
+                })
+                .collect();
+            let mut made = None;
+            let fused = self.structural(|doc| {
+                let find = |doc: &zigzag::document::Document, u: usize| {
+                    doc.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow::anyhow!("lost"))
+                };
+                // Every piece taken over by hand (one at a time: columns of
+                // one object are counted as they were, the held ones kept).
+                let mut by_hand: Vec<usize> = Vec::new();
+                for part in &parts {
+                    for &(u, c) in part {
+                        let k = find(doc, u)?;
+                        let m = if doc.shapes[k].params.rails.is_some() { k } else { doc.manual_piece(k, c)? };
+                        by_hand.push(doc.shapes[m].uid);
+                    }
+                }
+                // Fused one on to the next.
+                let first = by_hand[0];
+                for &u in &by_hand[1..] {
+                    let (a, b) = (find(doc, first)?, find(doc, u)?);
+                    doc.fuse_satins(a, b)?;
+                }
+                made = Some(find(doc, first)?);
+                Ok(())
+            });
+            if let (Ok(()), Some(n)) = (fused, made) {
+                self.select_index(Some(n));
+                self.status = tr("Fused: all of those are one satin now, sewn straight through. Z changes its angle lines.").into();
+                return;
+            }
+            self.undo.pop();
+        }
         if picked.len() == 2
             && let (Some(&ea), Some(&eb)) = (picked[0].entries.last(), picked[1].entries.first())
         {

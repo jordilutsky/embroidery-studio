@@ -420,6 +420,48 @@ impl Studio {
             };
             return;
         }
+        // N with Option on a filled shape's outline (Don't Stitch, to see
+        // just the outline): its edges as rails, the satin between them.
+        if resp.clicked()
+            && ui.input(|k| k.modifiers.alt)
+            && let Some(i) = self.sel_index()
+            && matches!(self.doc.shapes.get(i).map(|s| &s.geometry), Some(zigzag::svg::Geometry::Fill { .. }))
+            && let Some(q) = resp.interact_pointer_pos().map(to_d)
+        {
+            let Some(edge) = self.outline_edge(i, q, tol * 2.0) else {
+                self.status = tr("Option-click right on the outline's edge.").into();
+                return;
+            };
+            match self.view_tools.edge_first.take() {
+                Some(first) => {
+                    let mut made = None;
+                    match self.structural(|d| {
+                        made = Some(d.satin_from_edges(i, &first, &edge)?);
+                        Ok(())
+                    }) {
+                        Ok(()) => {
+                            if let Some(k) = made {
+                                self.select_index(Some(k));
+                            }
+                            self.status = tr("Satin made between those two edges. N adds angle lines, Z turns them.").into();
+                        }
+                        Err(e) => {
+                            self.undo.pop();
+                            self.status = format!("{}: {e}", tr("Couldn't make it"));
+                        }
+                    }
+                }
+                None => {
+                    self.view_tools.edge_first = Some(edge);
+                    self.status = tr("First rail picked. Option-click the edge across from it.").into();
+                }
+            }
+            return;
+        }
+        if let Some(first) = &self.view_tools.edge_first {
+            let pts: Vec<Pos2> = first.iter().map(|&q| to_s(q)).collect();
+            painter.add(egui::Shape::line(pts, Stroke::new(4.0, RAIL)));
+        }
         // N: a point on one rail line, then on another.
         if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
             painter.line_segment([to_s(from.at), h], Stroke::new(1.5, RUNG));
