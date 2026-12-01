@@ -3388,30 +3388,33 @@ mod tests {
     #[test]
     fn align_lines_objects_up_on_the_selection_and_distribute_spreads_them() {
         let mut h = three_squares();
-        let all: Vec<usize> = (0..3).collect();
-        h.state_mut().set_selection(&all);
+        let all = |h: &Harness<'_, Studio>| ["aa", "bb", "cc"].map(|n| h.state().doc.shapes.iter().position(|s| s.id == n).unwrap());
+        let b = |h: &Harness<'_, Studio>| all(h).map(|i| shape_bounds(&h.state().doc.shapes[i]));
+        let was = b(&h);
+        let sel = all(&h);
+        h.state_mut().set_selection(&sel);
         h.state_mut().align_objects(crate::commands::ObjAlign::Left);
         h.run_steps(2);
-        for i in 0..3 {
-            let b = shape_bounds(&h.state().doc.shapes[i]);
-            assert!((b.min.x - 50.0).abs() < 0.01, "left edge at 5 mm: {}", b.min.x);
+        for x in b(&h) {
+            assert!((x.min.x - was[0].min.x).abs() < 0.01, "left edges on the leftmost: {} {}", x.min.x, was[0].min.x);
         }
-        h.state_mut().set_selection(&all);
+        let sel = all(&h);
+        h.state_mut().set_selection(&sel);
         h.state_mut().align_objects(crate::commands::ObjAlign::Bottom);
         h.run_steps(2);
-        for i in 0..3 {
-            let b = shape_bounds(&h.state().doc.shapes[i]);
-            assert!((b.max.y - 500.0).abs() < 0.01, "bottom at 50 mm: {}", b.max.y);
+        for x in b(&h) {
+            assert!((x.max.y - was[2].max.y).abs() < 0.01, "bottoms on the lowest");
         }
         // Undo is one step for all of them.
         h.state_mut().run_action(crate::commands::Action::Undo);
         h.run_steps(2);
-        assert!((shape_bounds(&h.state().doc.shapes[0]).max.y - 150.0).abs() < 0.01);
+        assert!((b(&h)[0].max.y - was[0].max.y).abs() < 0.01);
         // Spread down: centers evenly apart between the first and last.
-        h.state_mut().set_selection(&all);
+        let sel = all(&h);
+        h.state_mut().set_selection(&sel);
         h.state_mut().align_objects(crate::commands::ObjAlign::SpreadDown);
         h.run_steps(2);
-        let cy: Vec<f64> = (0..3).map(|i| shape_bounds(&h.state().doc.shapes[i]).center().y).collect();
+        let cy: Vec<f64> = b(&h).iter().map(|x| x.center().y).collect();
         assert!(((cy[1] - cy[0]) - (cy[2] - cy[1])).abs() < 0.01, "{cy:?}");
     }
 

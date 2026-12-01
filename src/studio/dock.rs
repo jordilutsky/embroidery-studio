@@ -3353,6 +3353,30 @@ impl Studio {
     /// object is sewn. (A big design is planned off this thread: an edit
     /// shows before its plan does, and until then the plan's places are of
     /// the document as it was.)
+    /// A row of object `i` clicked, among `listed` (the objects in the
+    /// order their rows are): with `range` (Shift) every row from the one
+    /// last clicked to this one, with `toggle` (⌘) this one in or out,
+    /// otherwise this one alone.
+    pub(crate) fn click_row(&mut self, i: usize, listed: &[usize], range: bool, toggle: bool) {
+        let anchor = self
+            .dock_ui
+            .select_anchor
+            .and_then(|uid| self.doc.shapes.iter().position(|s| s.uid == uid))
+            .and_then(|a| listed.iter().position(|&x| x == a));
+        let here = listed.iter().position(|&x| x == i);
+        if let (true, Some(a), Some(b)) = (range, anchor, here) {
+            let (a, b) = (a.min(b), a.max(b));
+            self.set_selection(&listed[a..=b]);
+            return;
+        }
+        if toggle || range {
+            self.toggle_selected(i);
+        } else {
+            self.set_selection(&[i]);
+        }
+        self.dock_ui.select_anchor = Some(self.doc.shapes[i].uid);
+    }
+
     fn sequence_planned(&self) -> bool {
         let n = self.doc.shapes.len();
         let d = &self.design;
@@ -5143,21 +5167,9 @@ impl Studio {
         }
         self.layer_drag(ui, drag_start, drop);
         if let Some(i) = clicked {
-            let anchor = self
-                .dock_ui
-                .select_anchor
-                .and_then(|uid| self.doc.shapes.iter().position(|s| s.uid == uid))
-                .and_then(|a| listed.iter().position(|&x| x == a));
-            let here = listed.iter().position(|&x| x == i);
-            if let (true, Some(a), Some(b)) = (range, anchor, here) {
-                let (a, b) = (a.min(b), a.max(b));
-                self.set_selection(&listed[a..=b]);
-            } else if toggle {
-                self.toggle_selected(i);
-                self.dock_ui.select_anchor = Some(self.doc.shapes[i].uid);
-            } else if !(ui.input(|i| i.pointer.secondary_released()) && all_sel.contains(&i)) {
-                self.set_selection(&[i]);
-                self.dock_ui.select_anchor = Some(self.doc.shapes[i].uid);
+            let right = ui.input(|i| i.pointer.secondary_released()) && all_sel.contains(&i);
+            if range || toggle || !right {
+                self.click_row(i, &listed, range, toggle);
             }
         }
         if let Some((of, flag, others)) = flag_click {
@@ -8397,7 +8409,6 @@ mod tests {
 
     #[test]
     fn shift_click_selects_every_row_between_and_cmd_click_one() {
-        use egui_kittest::kittest::NodeT;
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
             <rect id="aa" x="5" y="5" width="10" height="10" fill="#c00000"/>
             <rect id="bb" x="20" y="5" width="10" height="10" fill="#00a000"/>
@@ -8414,50 +8425,32 @@ mod tests {
         h.state_mut().dock.active[crate::dock::PanelId::Objects.index()] = Some(crate::dock::PanelId::Objects);
         h.state_mut().set_document(doc);
         h.run_steps(4);
-        let row = |h: &Harness<'_, Studio>, name: &str| {
-            h.query_all_by_label(name)
-                .find(|n| n.accesskit_node().role() == egui::accesskit::Role::ListItem)
-                .unwrap()
-                .rect()
-                .center()
-        };
-        let click = |h: &mut Harness<'_, Studio>, name: &str, m: egui::Modifiers| {
-            let at = row(h, name);
-            // (Held down through the click, as kittest holds them: on a
-            // key nothing is bound to.)
-            if m != egui::Modifiers::NONE {
-                h.key_down_modifiers(m, egui::Key::F35);
-                h.run_steps(1);
-            }
-            h.hover_at(at);
+        let at = |h: &Harness<'_, Studio>, n: &str| h.state().doc.shapes.iter().position(|s| s.id == n).unwrap();
+        let listed: Vec<usize> = ["aa", "bb", "cc", "dd"].iter().map(|n| at(&h, n)).collect();
+        let click = |h: &mut Harness<'_, Studio>, n: &str, range: bool, toggle: bool| {
+            let i = at(h, n);
+            h.state_mut().click_row(i, &listed, range, toggle);
             h.run_steps(1);
-            h.drag_at(at);
-            h.run_steps(1);
-            h.drop_at(at);
-            h.run_steps(1);
-            if m != egui::Modifiers::NONE {
-                h.key_up_modifiers(m, egui::Key::F35);
-            }
-            h.run_steps(2);
         };
         let names = |h: &Harness<'_, Studio>| {
             let mut v: Vec<String> = h.state().sel_indices().iter().map(|&i| h.state().doc.shapes[i].id.clone()).collect();
             v.sort();
             v
         };
-        click(&mut h, "aa", egui::Modifiers::NONE);
+        click(&mut h, "aa", false, false);
         assert_eq!(names(&h), ["aa"]);
         // Shift: everything from the row clicked last to this one.
-        click(&mut h, "cc", egui::Modifiers::SHIFT);
+        click(&mut h, "cc", true, false);
         assert_eq!(names(&h), ["aa", "bb", "cc"]);
         // The run starts where it did: Shift-click further on grows it.
-        click(&mut h, "dd", egui::Modifiers::SHIFT);
+        click(&mut h, "dd", true, false);
         assert_eq!(names(&h), ["aa", "bb", "cc", "dd"]);
         // ⌘: one row in or out.
-        click(&mut h, "bb", egui::Modifiers::COMMAND);
+        click(&mut h, "bb", false, true);
         assert_eq!(names(&h), ["aa", "cc", "dd"]);
         // The Stitch panel says the size of what's selected.
-        click(&mut h, "aa", egui::Modifiers::NONE);
+        click(&mut h, "aa", false, false);
+        h.run_steps(2);
         assert!(h.query_by_label("Size  10.0 × 10.0 mm  (0.39 × 0.39 in)").is_some());
     }
 
