@@ -70,6 +70,8 @@ pub struct ViewTools {
     /// The pointer's on an angle line (a right-click there cuts, not the
     /// menu).
     pub over_rung: bool,
+    /// A travel line's green end being dragged: (its object's uid, where).
+    pub route_end_drag: Option<(usize, zigzag::geom::P)>,
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
@@ -166,6 +168,7 @@ impl Default for ViewTools {
             close_from: None,
             pick_start: None,
             over_rung: false,
+            route_end_drag: None,
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,

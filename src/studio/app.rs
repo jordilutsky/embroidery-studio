@@ -3029,6 +3029,36 @@ impl Studio {
                 painter.circle_filled(at, if hot { 6.0 } else { 4.5 }, edge);
                 painter.circle_filled(at, if hot { 5.0 } else { 3.5 }, yellow);
             }
+            // Its end: the green start dot of what it leads to. Drag it to
+            // where that's to start (a satin: either of its ends; a fill or
+            // a run: anywhere on its outline).
+            if let Some(&end) = way.last() {
+                let at = self.view.to_screen(rect, end);
+                let green = Color32::from_rgb(52, 199, 89);
+                let resp = ui
+                    .interact(
+                        Rect::from_center_size(at, Vec2::splat(18.0)),
+                        ui.make_persistent_id(("route-end", uid)),
+                        Sense::drag(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::Grab)
+                    .on_hover_text(tr("Drag to where the next piece starts"));
+                on_it |= resp.hovered() || resp.dragged();
+                if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
+                    let q = self.view.to_design(rect, p);
+                    self.view_tools.route_end_drag = Some((uid, q));
+                    painter.line_segment([at, p], egui::Stroke::new(1.5, yellow));
+                    painter.circle_filled(p, 7.0, green);
+                } else if resp.drag_stopped()
+                    && let Some((u, q)) = self.view_tools.route_end_drag.take()
+                    && u == uid
+                {
+                    self.move_route_end(end, q);
+                }
+                let big = resp.hovered() || resp.dragged();
+                painter.circle_filled(at, if big { 8.0 } else { 6.5 }, edge);
+                painter.circle_filled(at, if big { 7.0 } else { 5.5 }, green);
+            }
             // And, in the middle of each stretch, where one can be added.
             if held.is_none() {
                 for k in 0..base.len() - 1 {

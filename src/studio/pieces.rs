@@ -709,6 +709,18 @@ impl Studio {
         }
     }
 
+    /// A travel line's end (`end`, where the next piece starts now) moved
+    /// to `at`: that piece starts there (a satin at whichever of its ends
+    /// is nearer; a fill or a run, anywhere on its outline).
+    pub(crate) fn move_route_end(&mut self, end: P, at: P) {
+        let all = self.sections();
+        let Some(sec) = all.iter().min_by(|a, b| a.start.dist(end).total_cmp(&b.start.dist(end))).cloned() else {
+            return;
+        };
+        self.drop_dot(&sec, true, at);
+        self.status = tr("It starts there now; the travel line follows.").into();
+    }
+
     /// The travel line to object `uid` taken away, the thread cut there
     /// instead: after satin piece `e` (its place in the plan's columns),
     /// when it's in the same object; else before the object it leads to.
@@ -743,7 +755,11 @@ impl Studio {
         if !s.entries.is_empty() {
             let (from, other) = if start { (s.start, s.end) } else { (s.end, s.start) };
             if at.dist(other) < at.dist(from) {
-                self.turn_section(s);
+                // (A hand-built satin: its rails turned round.)
+                match s.shapes[..] {
+                    [i] if self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some()) => self.switch_direction(i),
+                    _ => self.turn_section(s),
+                }
             }
             return;
         }
@@ -1374,6 +1390,31 @@ pub(crate) mod tests {
         s.replan();
         assert_eq!(s.design.trim_count(), trims + 1, "cut there now: {}", s.status);
         assert!(!s.connections().iter().any(|c| c.uid == b), "no travel line to it");
+    }
+
+    #[test]
+    fn dragging_a_travel_lines_green_end_moves_where_the_next_piece_starts() {
+        let mut found = None;
+        for gap in [2.0, 4.0, 6.0, 9.0, 12.0] {
+            let mut s = studio_with(&near_bars(gap));
+            s.doc.settings.connect_mm = 20.0;
+            s.replan();
+            let b = s.doc.shapes[1].uid;
+            if s.connections().iter().any(|c| c.uid == b) {
+                found = Some(s);
+                break;
+            }
+        }
+        let mut s = found.expect("a gap the thread travels across");
+        let b = s.doc.shapes[1].uid;
+        let end = *s.connections().iter().find(|c| c.uid == b).unwrap().way.last().unwrap();
+        let sec = s.sections().into_iter().find(|x| x.shapes.contains(&1)).unwrap();
+        let (from, to) = (sec.start, sec.end);
+        assert!(from.dist(end) < 5.0, "the line ends where it starts: {from:?} {end:?}");
+        s.move_route_end(end, to);
+        s.replan();
+        let sec = s.sections().into_iter().find(|x| x.shapes.contains(&1)).unwrap();
+        assert!(sec.start.dist(to) < sec.start.dist(from), "starts at the other end now: {:?} (was {from:?}, dragged to {to:?}); {}", sec.start, s.status);
     }
 
     #[test]
