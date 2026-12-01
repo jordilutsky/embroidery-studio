@@ -191,8 +191,15 @@ pub(crate) struct PieceVisit {
     pub turned: bool,
     pub arrival: zigzag::design::Arrival,
     /// Where the thread is cut on the way to it (the end of the piece
-    /// before), when it is: for the red dot on the canvas.
+    /// before), when it is: for the red line on the canvas.
     pub cut_at: Option<zigzag::geom::P>,
+    /// Where it's begun (its first stitch).
+    pub start: Option<zigzag::geom::P>,
+    /// Its place in the plan's `satin_columns` (a satin's piece), if it is.
+    pub entry: Option<usize>,
+    /// Its outline (a satin's piece: its column between its rails), for
+    /// the thumbnail and for lighting it on the canvas.
+    pub outline: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
 }
 
 /// One stretch of a text's sewing that's in one letter: which glyph (its
@@ -498,6 +505,8 @@ pub struct DockUi {
     /// The frame a cut was picked on the canvas in: a click that picked
     /// one there isn't a click elsewhere that lets go of it.
     pub(crate) cut_click_frame: u64,
+    /// The piece pointed at in the list, lit on the canvas.
+    pub(crate) piece_hover: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
     /// A piece being dragged to another place among its object's pieces:
     /// the object (uid) and the piece's place in its list.
     piece_drag: Option<(usize, usize)>,
@@ -3028,11 +3037,40 @@ impl Studio {
         }
     }
 
-    /// Object `i`'s sections (each stretch of stitching between one cut
-    /// and the next that sews it), in sewing order: each by its number among
-    /// the design's sections (as Join Pieces numbers them), and where the
-    /// thread is cut on the way to it.
+    /// Object `i`'s pieces in the order sewn: a satin's, the columns it's
+    /// cut into (each with its outline, and how the thread comes to it:
+    /// cut, jump or sewn on); anything else, its sections (the stretches
+    /// between cuts).
     pub(crate) fn piece_visits(&self, i: usize) -> Vec<PieceVisit> {
+        let d = &self.design;
+        let entries: Vec<usize> = (0..d.satin_columns.len()).filter(|&e| d.satin_columns[e].0 == i).collect();
+        if !entries.is_empty() {
+            let info = self.satin_info_shown(i);
+            let mut out: Vec<PieceVisit> = Vec::new();
+            let mut prev_end: Option<zigzag::geom::P> = None;
+            for e in entries {
+                let (_, column, turned) = d.satin_columns[e];
+                let arrival = d.column_arrivals.get(e).copied().unwrap_or_default();
+                let ends = d.column_ends.get(e).copied();
+                let outline = info.as_ref().and_then(|info| {
+                    let (a, b) = info.rails.get(column)?;
+                    let mut ring = a.clone();
+                    ring.extend(b.iter().rev().copied());
+                    Some(std::rc::Rc::new(ring))
+                });
+                out.push(PieceVisit {
+                    column,
+                    turned,
+                    arrival: if out.is_empty() { zigzag::design::Arrival::Sewn } else { arrival },
+                    cut_at: prev_end.filter(|_| !out.is_empty() && arrival == zigzag::design::Arrival::Cut),
+                    start: ends.map(|x| x.0),
+                    entry: Some(e),
+                    outline,
+                });
+                prev_end = ends.map(|x| x.1);
+            }
+            return out;
+        }
         let all = self.sections();
         let mut out = Vec::new();
         for (k, s) in all.iter().enumerate() {
@@ -3045,28 +3083,33 @@ impl Studio {
                 turned: false,
                 arrival: if out.is_empty() { zigzag::design::Arrival::Sewn } else { zigzag::design::Arrival::Cut },
                 cut_at,
+                start: Some(s.start),
+                entry: None,
+                outline: None,
             });
         }
         out
     }
 
-    /// Whether object `i` is sewn in more than one section: cut somewhere
-    /// along the way, whatever it is (satin, fill, run; traced, drawn or
-    /// text).
+    /// Whether object `i` is sewn in pieces to list under it: a satin cut
+    /// into two or more, or anything sewn in two or more sections.
     pub(crate) fn has_pieces(&self, i: usize) -> bool {
-        self.sections().iter().filter(|s| s.shapes.contains(&i)).count() >= 2
+        self.design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2
+            || self.sections().iter().filter(|s| s.shapes.contains(&i)).count() >= 2
     }
 
     /// Object `i`'s pieces as steps, the way the plan sews them now, each
     /// with what's said of the thread after it (kept from its `pieces`).
     pub(crate) fn piece_steps(&self, i: usize) -> Vec<zigzag::params::PieceStep> {
         let said = self.doc.shapes.get(i).and_then(|s| s.params.pieces.clone()).unwrap_or_default();
-        self.piece_visits(i)
-            .into_iter()
-            .map(|v| zigzag::params::PieceStep {
-                column: v.column,
-                turned: v.turned,
-                after: said.iter().find(|s| s.column == v.column).and_then(|s| s.after),
+        self.design
+            .satin_columns
+            .iter()
+            .filter(|c| c.0 == i)
+            .map(|&(_, column, turned)| zigzag::params::PieceStep {
+                column,
+                turned,
+                after: said.iter().find(|s| s.column == column).and_then(|s| s.after),
             })
             .collect()
     }
@@ -3075,13 +3118,34 @@ impl Studio {
     /// list): it and the section before are merged, sewn as one run.
     pub(crate) fn remove_piece_cut(&mut self, i: usize, k: usize) {
         let visits = self.piece_visits(i);
-        let all = self.sections();
         if k == 0 || k >= visits.len() {
             return;
         }
+        if visits[k].entry.is_some() {
+            // A satin's pieces: the one before sews on to it, uncut; the
+            // order as sewn now kept. (A trim asked for there, Shift+Y's or
+            // by hand, is taken away the same way.)
+            let mut steps = self.piece_steps(i);
+            if k >= steps.len() {
+                return;
+            }
+            steps[k - 1].after = Some(zigzag::params::Link::Run);
+            if self
+                .structural(|d| {
+                    d.shapes[i].params.pieces = Some(steps);
+                    Ok(())
+                })
+                .is_ok()
+            {
+                self.status = tr("Cut removed: the thread sews on to the next piece.").into();
+            }
+            self.dock_ui.cut_picked = None;
+            return;
+        }
+        // Sections (not a satin's pieces): a trim asked for is taken away,
+        // the split it was made with kept; else the two sections merged.
+        let all = self.sections();
         let (a, b) = (&all[visits[k - 1].column], &all[visits[k].column]);
-        // A trim asked for (Shift+Y, or a trim before set by hand): taken
-        // away, and the split it was made with stays.
         if let Some(&first) = b.shapes.first()
             && self.doc.shapes.get(first).is_some_and(|s| s.params.trim_before == Some(true))
         {
@@ -3100,48 +3164,19 @@ impl Studio {
         self.dock_ui.cut_picked = None;
     }
 
-    /// Move object `i`'s section from place `from` in its list to before
-    /// the section at `to` (the length of the list: last). Its satin pieces
-    /// are moved there in the object's order. One undo step.
+    /// Move object `i`'s piece from place `from` in its list to before
+    /// the piece at `to` (the length of the list: last). One undo step.
     pub(crate) fn move_piece(&mut self, i: usize, from: usize, to: usize) {
-        let visits = self.piece_visits(i);
-        if from >= visits.len() || to > visits.len() || to == from || to == from + 1 {
-            return;
-        }
-        let all = self.sections();
-        let cols = |k: usize| -> Vec<usize> {
-            all[visits[k].column]
-                .entries
-                .iter()
-                .filter_map(|&e| self.design.satin_columns.get(e))
-                .filter(|c| c.0 == i)
-                .map(|c| c.1)
-                .collect()
-        };
-        let moving = cols(from);
-        if moving.is_empty() {
-            self.status = tr("Only a satin's sections can be put in another order here.").into();
-            return;
-        }
         let mut steps = self.piece_steps(i);
-        let mut taken = Vec::new();
-        steps.retain(|s| {
-            if moving.contains(&s.column) {
-                taken.push(*s);
-                false
-            } else {
-                true
-            }
-        });
-        let at = if to < visits.len() {
-            let target = cols(to);
-            steps.iter().position(|s| target.contains(&s.column)).unwrap_or(steps.len())
-        } else {
-            steps.len()
-        };
-        for (k, s) in taken.into_iter().enumerate() {
-            steps.insert(at + k, s);
+        if steps.is_empty() {
+            self.status = tr("Only a satin's pieces can be put in another order here.").into();
+            return;
         }
+        if from >= steps.len() || to > steps.len() || to == from || to == from + 1 {
+            return;
+        }
+        let step = steps.remove(from);
+        steps.insert(if to > from { to - 1 } else { to }, step);
         let _ = self.structural(|d| {
             d.shapes[i].params.pieces = Some(steps);
             Ok(())
@@ -4278,16 +4313,49 @@ impl Studio {
                             if resp.hovered() || held {
                                 painter.rect_filled(row_body(rect), 5.0, p.hover);
                             }
-                            let name = tr!("Section {n}", n = visit.column + 1);
+                            let name = tr!("Piece {n}", n = k + 1);
+                            // Its picture: the piece itself, in its thread,
+                            // as a Cricut layer shows it.
+                            let thumb = Rect::from_min_size(
+                                Pos2::new(rect.left() + indent + 22.0, rect.top() + 2.0),
+                                Vec2::new(ROW * 1.6, ROW - 4.0),
+                            );
+                            painter.rect_filled(thumb, 3.0, p.control);
+                            if let Some(ring) = &visit.outline {
+                                let color = self.doc.shapes.get(i).map_or(Color32::BLACK, |s| {
+                                    Color32::from_rgb(s.color[0], s.color[1], s.color[2])
+                                });
+                                let (mut lo, mut hi) = (ring[0], ring[0]);
+                                for q in ring.iter() {
+                                    lo = zigzag::geom::P::new(lo.x.min(q.x), lo.y.min(q.y));
+                                    hi = zigzag::geom::P::new(hi.x.max(q.x), hi.y.max(q.y));
+                                }
+                                let inner = thumb.shrink(2.0);
+                                let sc = ((inner.width() as f64) / (hi.x - lo.x).max(1e-6))
+                                    .min((inner.height() as f64) / (hi.y - lo.y).max(1e-6));
+                                let off = inner.center()
+                                    - Vec2::new(((hi.x - lo.x) * sc / 2.0) as f32, ((hi.y - lo.y) * sc / 2.0) as f32);
+                                let pts: Vec<Pos2> = ring
+                                    .iter()
+                                    .map(|q| off + Vec2::new(((q.x - lo.x) * sc) as f32, ((q.y - lo.y) * sc) as f32))
+                                    .collect();
+                                painter.add(egui::Shape::closed_line(pts, Stroke::new(1.6, color)));
+                            }
                             row_name(
                                 painter,
                                 Rect::from_min_max(
-                                    Pos2::new(rect.left() + indent + 30.0, rect.top()),
+                                    Pos2::new(thumb.right() + 8.0, rect.top()),
                                     Pos2::new(rect.right() - 8.0, rect.bottom()),
                                 ),
-                                &name,
-                                p.secondary,
+                                &format!("{}", k + 1),
+                                p.tertiary,
                             );
+                            // Pointed at: the piece lit on the canvas.
+                            if resp.hovered()
+                                && let Some(ring) = &visit.outline
+                            {
+                                self.dock_ui.piece_hover = Some(ring.clone());
+                            }
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, &name));
                             if resp.drag_started() {
                                 self.dock_ui.piece_drag = Some((uid, k));

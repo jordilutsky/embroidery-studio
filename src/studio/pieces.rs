@@ -404,12 +404,16 @@ impl Studio {
     /// sections are listed in Layers, and for everything in Join Pieces.
     /// True when the press was on one (the Select tool leaves it be).
     pub fn cuts_canvas(&mut self, ctx: &egui::Context, resp: &egui::Response, rect: Rect) -> bool {
-        let all = self.sections();
-        if all.len() < 2 {
-            return false;
+        let p = crate::theme::pal(ctx);
+        let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(rect);
+        // The piece pointed at in the Layers list, lit.
+        if let Some(ring) = self.dock_ui.piece_hover.take() {
+            let pts: Vec<Pos2> = ring.iter().map(|&q| self.view.to_screen(rect, q)).collect();
+            painter.add(egui::Shape::closed_line(pts.clone(), Stroke::new(5.0, Color32::from_black_alpha(120))));
+            painter.add(egui::Shape::closed_line(pts, Stroke::new(3.0, p.accent)));
         }
         let shown: Vec<usize> = if self.tool == crate::app::Tool::JoinPieces {
-            (0..self.doc.shapes.len()).collect()
+            (0..self.doc.shapes.len()).filter(|&i| self.has_pieces(i)).collect()
         } else {
             self.dock_ui
                 .open_texts
@@ -417,194 +421,46 @@ impl Studio {
                 .filter_map(|uid| self.doc.shapes.iter().position(|s| s.uid == *uid))
                 .collect()
         };
-        if shown.is_empty() {
+        // Each cut: (object uid, its place in the object's list, from, to).
+        let mut cuts: Vec<(usize, usize, Pos2, Pos2)> = Vec::new();
+        for i in shown {
+            let uid = self.doc.shapes[i].uid;
+            for (k, v) in self.piece_visits(i).iter().enumerate() {
+                if let (Some(a), Some(b)) = (v.cut_at, v.start)
+                    && k > 0
+                {
+                    cuts.push((uid, k, self.view.to_screen(rect, a), self.view.to_screen(rect, b)));
+                }
+            }
+        }
+        if cuts.is_empty() {
             return false;
         }
-        // Each cut: before section k (k ≥ 1), with the objects either side.
-        let mut cuts: Vec<(usize, Pos2, Pos2, usize)> = Vec::new();
-        for k in 1..all.len() {
-            let (a, b) = (&all[k - 1], &all[k]);
-            let Some(&i) = b.shapes.first() else { continue };
-            if !shown.iter().any(|s| a.shapes.contains(s) || b.shapes.contains(s)) {
-                continue;
-            }
-            let uid = self.doc.shapes.get(i).map_or(0, |s| s.uid);
-            cuts.push((k, self.view.to_screen(rect, a.end), self.view.to_screen(rect, b.start), uid));
-        }
-        let p = crate::theme::pal(ctx);
-        let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(rect);
         let near = |pos: Option<Pos2>| {
             let pos = pos?;
             cuts.iter()
-                .map(|c| (segment_dist(pos, c.1, c.2), *c))
+                .map(|c| (segment_dist(pos, c.2, c.3), *c))
                 .filter(|(d, _)| *d <= 6.0)
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, c)| c)
         };
         let hot = near(resp.hover_pos());
-        let picked_k = self.dock_ui.cut_picked.and_then(|(uid, k)| {
-            let i = self.doc.shapes.iter().position(|s| s.uid == uid)?;
-            self.piece_visits(i).get(k).map(|v| v.column)
-        });
-        for &(k, a, b, _) in &cuts {
-            let lit = hot.is_some_and(|h| h.0 == k) || picked_k == Some(k);
+        for &(uid, k, a, b) in &cuts {
+            let lit = hot.is_some_and(|h| (h.0, h.1) == (uid, k)) || self.dock_ui.cut_picked == Some((uid, k));
             painter.add(egui::Shape::dashed_line(&[a, b], Stroke::new(if lit { 3.0 } else { 1.8 }, p.error), 6.0, 4.0));
         }
         if hot.is_some() {
             self.want_cursor(Glyph::Cross(None));
         }
         if resp.clicked()
-            && let Some((k, _, _, uid)) = near(resp.interact_pointer_pos())
+            && let Some((uid, k, _, _)) = near(resp.interact_pointer_pos())
         {
-            // (Picked as the Layers list knows it: the object, and the place
-            // in its list of the section the cut comes before.)
-            if let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)
-                && let Some(place) = self.piece_visits(i).iter().position(|v| v.column == k)
-            {
-                self.dock_ui.cut_picked = Some((uid, place));
-                self.dock_ui.cut_click_frame = ctx.cumulative_frame_nr();
-                self.status = tr("Cut picked. Press Delete to take it away: the two sections sew as one.").into();
-            }
+            self.dock_ui.cut_picked = Some((uid, k));
+            self.dock_ui.cut_click_frame = ctx.cumulative_frame_nr();
+            self.status = tr("Cut picked. Press Delete to take it away: the thread sews straight on.").into();
             return true;
         }
         hot.is_some()
-    }
-
-    /// A travel line's two pieces (the one it leaves, the one it comes to),
-    /// fused into one satin sewn on through, with no travel between: Delete
-    /// on the yellow line.
-    pub(crate) fn fuse_at_route(&mut self, uid: usize) {
-        let ways = self.connections();
-        let Some(c) = ways.iter().find(|c| c.uid == uid) else { return };
-        let (Some(&from), Some(&to)) = (c.way.first(), c.way.last()) else { return };
-        let d = &self.design;
-        let at = |want_end: bool, q: P| {
-            (0..d.satin_columns.len())
-                .filter_map(|e| {
-                    let (s, f) = *d.column_ends.get(e)?;
-                    Some(((if want_end { f } else { s }).dist(q), e))
-                })
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .filter(|(dist, _)| *dist < 5.0)
-                .map(|(_, e)| e)
-        };
-        let (Some(e1), Some(e2)) = (at(true, from), at(false, to)) else {
-            self.status = tr("That travel line isn't between two pieces of satin.").into();
-            return;
-        };
-        let ((s1, c1, t1), (s2, c2, t2)) = (d.satin_columns[e1], d.satin_columns[e2]);
-        if s1 != s2 {
-            self.status = tr("Those pieces are of two objects: fuse works on the pieces of one traced shape.").into();
-            return;
-        }
-        let mut made = None;
-        match self.structural(|doc| {
-            made = Some(doc.fuse_columns(s1, &[(c1, t1), (c2, t2)])?);
-            Ok(())
-        }) {
-            Ok(()) => {
-                if let Some(n) = made {
-                    self.select_index(Some(n));
-                }
-                self.route_active = None;
-                self.status = tr("Fused: one satin through there, no travel line. Z changes its angle lines.").into();
-            }
-            Err(e) => {
-                self.undo.pop();
-                self.status = format!("{}: {e}", tr("Couldn't fuse them"));
-            }
-        }
-    }
-
-    /// D: each section's start (green) and end (red), of what's selected
-    /// (everything, nothing selected).
-    pub fn section_dots(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
-        if !self.view_tools.show_dots {
-            return;
-        }
-        let p = crate::theme::pal(ui.ctx());
-        let sel = self.sel_indices();
-        for s in self.sections() {
-            if !sel.is_empty() && !s.shapes.iter().any(|k| sel.contains(k)) {
-                continue;
-            }
-            for (q, start) in [(s.start, true), (s.end, false)] {
-                let at = self.view.to_screen(rect, q);
-                painter.circle_filled(at, 6.0, Color32::WHITE);
-                painter.circle_filled(at, 4.5, dot_color(start, &p));
-            }
-        }
-    }
-
-    /// Switch start and end (the Stitch panel, dots showing): the green and
-    /// red of object `i` swapped, so it sews the other way. A section picked
-    /// in Join Pieces: that one; else each of the object's sections. A fill
-    /// or run: its start and end points swapped. One undo step.
-    pub(crate) fn switch_direction(&mut self, i: usize) {
-        let all = self.sections();
-        let picked: Vec<Section> = self
-            .view_tools
-            .join_pick
-            .1
-            .iter()
-            .filter_map(|&(b, r)| all.iter().find(|s| (s.b, s.r) == (b, r) && s.shapes == vec![i]).cloned())
-            .collect();
-        let mine: Vec<Section> = if picked.is_empty() {
-            all.iter().filter(|s| s.shapes.contains(&i) && !s.entries.is_empty()).cloned().collect()
-        } else {
-            picked
-        };
-        let is_satin = self.doc.shapes.get(i).is_some_and(|s| s.params.kind == Some(zigzag::params::Kind::Satin));
-        if is_satin && self.doc.shapes[i].params.rails.is_none() && !mine.is_empty() {
-            // Each section's pieces, in the other order, each the other way.
-            let mut steps = self.piece_steps(i);
-            for s in &mine {
-                let cols: Vec<usize> = s
-                    .entries
-                    .iter()
-                    .filter_map(|&e| self.design.satin_columns.get(e))
-                    .filter(|c| c.0 == i)
-                    .map(|c| c.1)
-                    .collect();
-                let first = steps.iter().position(|x| cols.contains(&x.column)).unwrap_or(0);
-                let mut part: Vec<PieceStep> = Vec::new();
-                steps.retain(|x| {
-                    if cols.contains(&x.column) {
-                        part.push(*x);
-                        false
-                    } else {
-                        true
-                    }
-                });
-                part.reverse();
-                for st in part.iter_mut() {
-                    st.turned = !st.turned;
-                }
-                for (k, st) in part.into_iter().enumerate() {
-                    steps.insert((first + k).min(steps.len()), st);
-                }
-            }
-            if self.set_pieces(i, steps) {
-                self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
-            }
-            return;
-        }
-        // A hand-built satin, a fill, a run: its start and end points swapped
-        // (placed where it starts and ends now, when not set).
-        let Some(sec) = all.iter().find(|s| s.shapes.contains(&i)) else { return };
-        let last = all.iter().rev().find(|s| s.shapes.contains(&i)).unwrap_or(sec);
-        let (from, to) = (sec.start, last.end);
-        let done = self.structural(|d| {
-            let s = &mut d.shapes[i];
-            let at = |q: P| zigzag::design::outline_param(&s.geometry, q);
-            let (start, end) = (s.params.start.or_else(|| at(from)), s.params.end.or_else(|| at(to)));
-            s.params.start = end;
-            s.params.end = start;
-            Ok(())
-        });
-        if done.is_ok() {
-            self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
-        }
     }
 
     /// Merge the sections picked in Join Pieces, in the order picked: each
