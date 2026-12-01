@@ -124,7 +124,7 @@ pub enum Icon {
     /// Join Pieces: two pieces of satin, the end of one (red) linked to
     /// the start of the next (green).
     JoinPieces,
-    /// Manual: a satin's two rails with rungs across them.
+    /// Manual: a switch, flipped from automatic to manual.
     Manual,
     /// Rails: two rails, a rung across with its red and green ends.
     Rails,
@@ -585,12 +585,11 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
             }
         }
         Icon::Manual => {
-            arc(0.5, 1.15, 0.78, -2.45, -0.69);
-            arc(0.5, 1.15, 0.42, -2.45, -0.69);
-            for a in [-2.2_f32, -1.57, -0.94] {
-                let (x, y) = (a.cos(), a.sin());
-                line(&[(0.5 + 0.42 * x, 1.15 + 0.42 * y), (0.5 + 0.78 * x, 1.15 + 0.78 * y)]);
-            }
+            // A switch, flipped from automatic to manual.
+            let track = Rect::from_center_size(at(0.5, 0.5), Vec2::new(side * 0.84, side * 0.46));
+            p.rect_stroke(track, side * 0.23, s, eframe::egui::StrokeKind::Inside);
+            p.circle_filled(at(0.71, 0.5), side * 0.16, c);
+        }
         }
         Icon::JoinPieces => {
             // Two pieces of satin, side by side...
