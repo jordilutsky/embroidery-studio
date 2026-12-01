@@ -735,6 +735,19 @@ impl Document {
         self.set_path(i, &path)
     }
 
+    /// Hand-built satin `i` cut across at `p`: along the line through `p`
+    /// from one rail to the other (each rail's nearest point). Returns both
+    /// halves, the second starting on the line.
+    pub fn cut_satin_at(&mut self, i: usize, p: P) -> Result<(usize, usize)> {
+        let (path, ra, rb) = self.rails_of(i)?;
+        let (qa, qb) = (nearest_on_line(p, &rail_line(&path[ra])).1, nearest_on_line(p, &rail_line(&path[rb])).1);
+        // (A little past each rail, so the line surely crosses both.)
+        let d = qb - qa;
+        let len = qa.dist(qb).max(1e-6);
+        let over = d * (5.0 / len);
+        self.cut_satin(i, qa - over, qb + over)
+    }
+
     /// Shape `i`'s path and its two rails' places in it.
     fn rails_of(&self, i: usize) -> Result<(BezPath, usize, usize)> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no object {i}"))?;
@@ -1318,6 +1331,19 @@ fn nearest_on_line(p: P, line: &[P]) -> (f64, P) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_satin_built_by_hand_cut_at_a_point_is_two_satins_meeting_there() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <path id="bar satin rails=1+2" d="M 10 2 L 50 2 M 10 6 L 50 6 M 12 1 L 12 7 M 48 1 L 48 7" fill="none" stroke="#000" stroke-width="0.5"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = d.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        let path = d.edit_path(i).unwrap();
+        let mid = (path[0].anchors[0].p + path[1].anchors[1].p) * 0.5;
+        d.cut_satin_at(i, mid).unwrap();
+        assert_eq!(d.shapes.iter().filter(|s| s.params.rails.is_some()).count(), 2);
+    }
 
     #[test]
     fn rails_widen_evenly_and_only_where_points_are_picked() {

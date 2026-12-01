@@ -89,6 +89,9 @@ pub struct ViewTools {
     pub scratch_dot_drag: Option<(usize, bool)>,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
+    /// A travel line's red start (where the thread leaves the piece before)
+    /// being dragged: (its object's uid, where).
+    pub route_start_drag: Option<(usize, zigzag::geom::P)>,
     /// N: the automatic satin picked to edit (uid); till then N works
     /// nothing out for it.
     pub edit_auto: Option<usize>,
@@ -202,6 +205,7 @@ impl Default for ViewTools {
             fit_preview: None,
             scratch_dot_drag: None,
             route_end_drag: None,
+            route_start_drag: None,
             edit_auto: None,
             rung_drag: None,
             walk: Vec::new(),

@@ -740,6 +740,23 @@ impl Studio {
             // (A satin starts at one of its two ends, and may end where it
             // started, its underlay out and the satin back: dropped well
             // away from where it starts, it's the other end.)
+            let (_, far) = d.column_ends[e];
+            let rails = self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some());
+            // Dropped in the middle of a satin built by hand: it's cut
+            // there, and the new piece starts on the cut.
+            if rails && at.dist(s) > 20.0 && at.dist(far) > 20.0 {
+                let mut made = None;
+                if self.structural(|doc| {
+                    made = Some(doc.cut_satin_at(i, at)?);
+                    Ok(())
+                }).is_ok()
+                    && let Some((_, second)) = made
+                {
+                    self.select_index(Some(second));
+                    self.status = tr("Cut there: the new piece starts where you dropped the green dot.").into();
+                    return;
+                }
+            }
             if at.dist(s) > 20.0 {
                 if self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some()) {
                     self.switch_direction(i);
@@ -759,6 +776,39 @@ impl Studio {
         if let Some(sec) = all.iter().find(|s| s.shapes.len() == 1 && s.start.dist(end) < 5.0).cloned() {
             self.drop_dot(&sec, true, at);
             self.status = tr("It starts there now; the travel line follows.").into();
+        }
+    }
+
+    /// A travel line's red start (where the thread leaves the piece before,
+    /// at `start`) let go at `at`: that piece ends there instead (a satin:
+    /// sewn the other way when dropped at its other end; a fill or a run:
+    /// anywhere on its outline).
+    pub(crate) fn move_route_start(&mut self, start: P, at: P) {
+        let d = &self.design;
+        let piece = (0..d.satin_columns.len())
+            .filter_map(|e| d.column_ends.get(e).map(|&(s, f)| (f.dist(start), e, s, f)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .filter(|x| x.0 < 5.0);
+        if let Some((_, e, s, f)) = piece {
+            let (i, column, _) = d.satin_columns[e];
+            if at.dist(s) < at.dist(f) {
+                if self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some()) {
+                    self.switch_direction(i);
+                } else {
+                    let mut steps = self.piece_steps(i);
+                    if let Some(st) = steps.iter_mut().find(|x| x.column == column) {
+                        st.turned = !st.turned;
+                    }
+                    self.set_pieces(i, steps);
+                }
+                self.status = tr("It ends there now; the travel line leaves from there.").into();
+            }
+            return;
+        }
+        let all = self.sections();
+        if let Some(sec) = all.iter().find(|s| s.shapes.len() == 1 && s.end.dist(start) < 5.0).cloned() {
+            self.drop_dot(&sec, false, at);
+            self.status = tr("It ends there now; the travel line leaves from there.").into();
         }
     }
 

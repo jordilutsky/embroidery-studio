@@ -3112,6 +3112,35 @@ impl Studio {
                 painter.circle_filled(at, if big { 8.0 } else { 6.5 }, edge);
                 painter.circle_filled(at, if big { 7.0 } else { 5.5 }, green);
             }
+            // Its start: a red dot where the thread leaves the piece before
+            // (the needle lifts there). Drag it to where that piece is to end.
+            if let Some(&start) = way.first() {
+                let at = self.view.to_screen(rect, start);
+                let red = Color32::from_rgb(255, 59, 48);
+                let resp = ui
+                    .interact(
+                        Rect::from_center_size(at, Vec2::splat(18.0)),
+                        ui.make_persistent_id(("route-start", uid)),
+                        Sense::drag(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::Grab)
+                    .on_hover_text(tr("Drag to where the piece before should end"));
+                on_it |= resp.hovered() || resp.dragged();
+                if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
+                    let q = self.view.to_design(rect, p);
+                    self.view_tools.route_start_drag = Some((uid, q));
+                    painter.line_segment([at, p], egui::Stroke::new(1.5, yellow));
+                    painter.circle_filled(p, 7.0, red);
+                } else if resp.drag_stopped()
+                    && let Some((u, q)) = self.view_tools.route_start_drag.take()
+                    && u == uid
+                {
+                    self.move_route_start(start, q);
+                }
+                let big = resp.hovered() || resp.dragged();
+                painter.circle_filled(at, if big { 8.0 } else { 6.5 }, edge);
+                painter.circle_filled(at, if big { 7.0 } else { 5.5 }, red);
+            }
             // And, in the middle of each stretch, where one can be added.
             if held.is_none() {
                 for k in 0..base.len() - 1 {
