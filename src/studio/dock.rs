@@ -3044,7 +3044,7 @@ impl Studio {
 
     /// Object `i`'s pieces as steps, the way the plan sews them now, each
     /// with what's said of the thread after it (kept from its `pieces`).
-    fn piece_steps(&self, i: usize) -> Vec<zigzag::params::PieceStep> {
+    pub(crate) fn piece_steps(&self, i: usize) -> Vec<zigzag::params::PieceStep> {
         let said = self.doc.shapes.get(i).and_then(|s| s.params.pieces.clone()).unwrap_or_default();
         self.piece_visits(i)
             .into_iter()

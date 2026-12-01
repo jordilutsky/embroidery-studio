@@ -15,7 +15,7 @@ use crate::app::Studio;
 use crate::cursors::Glyph;
 use zigzag::i18n::tr;
 use crate::icons::Icon;
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use zigzag::geom::P;
 use zigzag::params::{Link, PieceStep};
 
