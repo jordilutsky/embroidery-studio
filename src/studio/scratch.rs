@@ -756,6 +756,7 @@ impl Studio {
             Next,
             Switch(usize),
             HideDots,
+            Done,
         }
         let mut act: Option<Do> = None;
         egui::Window::new("tq-tool-popup")
@@ -766,9 +767,18 @@ impl Studio {
             .show(ctx, |ui| {
                 ui.set_max_width(260.0);
                 if n_or_y {
-                    ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
+                        if ui
+                            .button(tr("Done"))
+                            .on_hover_text(tr("Put the tool down: back to the arrow (Esc, or press its key again)"))
+                            .clicked()
+                        {
+                            act = Some(Do::Done);
+                        }
+                    });
                     if !scratch.is_empty() {
-                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws an orange wall where a stroke should break. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
+                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Shift+click twice draws a wall where a stroke should break; Y across a satin made here cuts it in two. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
                         ui.horizontal(|ui| {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
@@ -815,6 +825,11 @@ impl Studio {
             });
         match act {
             None => {}
+            Some(Do::Done) => {
+                self.drop_half_done();
+                self.set_tool(Tool::Select);
+                self.status = tr("Tool put down: back to the arrow.").into();
+            }
             Some(Do::Edit) => {
                 self.view_tools.edit_auto = fills.first().and_then(|&i| self.doc.shapes.get(i)).map(|s| s.uid);
             }

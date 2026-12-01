@@ -1185,6 +1185,16 @@ impl Studio {
             Action::EditRoute => self.edit_route_as_path(),
             Action::ClearRoute => self.clear_routes(),
             Action::AddText => self.open_text_window(),
+            // A satin tool's key pressed again while it's the tool: it's put
+            // down (back to the arrow), as Esc does.
+            Action::Tool(t)
+                if self.tool == t
+                    && matches!(t, Tool::Rails | Tool::Split | Tool::AngleLines | Tool::JoinPieces | Tool::Manual | Tool::NeedleFit) =>
+            {
+                self.drop_half_done();
+                self.set_tool(Tool::Select);
+                self.status = tr("Tool put down: back to the arrow.").into();
+            }
             Action::Tool(t) => self.set_tool(t),
             Action::ToggleGrid => self.view_tools.grid = !self.view_tools.grid,
             Action::Units(u) => self.set_units(u),
