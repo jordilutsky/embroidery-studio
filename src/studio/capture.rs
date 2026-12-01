@@ -9,7 +9,7 @@
 //!
 //! For pictures taken by a script, `ZIGZAG_CAPTURE_STILL=<seconds>` saves one
 //! screenshot that long after launch and then quits, and
-//! `ZIGZAG_CAPTURE_SHOW=settings` (or `settings-general`, `settings-agent`, `cloud`, `wlan`, `wlan-sent`, `wlan-none`, `wlan-permission`, `wlan-several`, `wlan-connecting`, `usb`, `usb-sent`, `usb-none` in a development build,
+//! `ZIGZAG_CAPTURE_SHOW=settings` (or `pieces`, `settings-general`, `settings-agent`, `cloud`, `wlan`, `wlan-sent`, `wlan-none`, `wlan-permission`, `wlan-several`, `wlan-connecting`, `usb`, `usb-sent`, `usb-none` in a development build,
 //! with `ZIGZAG_CAPTURE_MACHINE` for the machine,
 //! `issues`…) opens that window first.
 //!

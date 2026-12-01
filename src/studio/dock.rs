@@ -3098,9 +3098,11 @@ impl Studio {
     /// every stitch of the text), for the texts that are open.
     fn refresh_letters(&mut self) {
         // (For a screenshot: every text's letters listed.)
-        if std::mem::take(&mut self.dock_ui.peek_letters) {
+        // (Once there's a plan: a satin's pieces are the plan's.)
+        if self.dock_ui.peek_letters && self.sequence_planned() {
+            self.dock_ui.peek_letters = false;
             for i in 0..self.doc.shapes.len() {
-                if self.doc.is_lettering(i) {
+                if self.doc.is_lettering(i) || self.has_pieces(i) {
                     self.dock_ui.open_texts.insert(self.doc.shapes[i].uid);
                 }
             }

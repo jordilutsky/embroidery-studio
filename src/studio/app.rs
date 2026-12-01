@@ -482,6 +482,12 @@ impl Studio {
                 Ok("row-command") => s.dock_ui.peek_command = true,
                 // Every text's letters listed under it.
                 Ok("letters") => s.dock_ui.peek_letters = true,
+                // Every object sewn in pieces listed (and every text's
+                // letters), with Join Pieces' dots on the canvas.
+                Ok("pieces") => {
+                    s.dock_ui.peek_letters = true;
+                    s.tool = Tool::JoinPieces;
+                }
                 // File › Share… on the design.
                 Ok("share") => {
                     s.open_share();
