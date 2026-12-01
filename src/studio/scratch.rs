@@ -460,6 +460,26 @@ impl Studio {
             }
             return;
         }
+        // Y: a line across a satin made here cuts it in two (two objects,
+        // each ending on the line). Walls are Shift+N.
+        if self.tool == Tool::Split {
+            if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
+                painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, Color32::from_rgb(255, 140, 0)));
+                painter.circle_filled(to_s(a), 4.5, Color32::from_rgb(255, 140, 0));
+            }
+            if !resp.clicked() {
+                return;
+            }
+            let Some(q) = snap.or(hover) else { return };
+            match self.view_tools.split_from.take() {
+                Some(a) if a.dist(q) > 1.0 => self.y_cut_made(a, q),
+                _ => {
+                    self.view_tools.split_from = Some(q);
+                    self.status = tr("Y: now click on the other side of the satin. It's cut in two along your line.").into();
+                }
+            }
+            return;
+        }
         if !resp.clicked() {
             return;
         }
@@ -468,6 +488,41 @@ impl Studio {
             return;
         };
         self.scratch_click(srcs, q, shift);
+    }
+
+    /// Y on a satin built by hand: cut along `a`–`b` into two objects, each
+    /// ending on the line (the second selected). The stroke being built is
+    /// let go of, so a next angle line doesn't make the whole stroke again.
+    pub(crate) fn y_cut_made(&mut self, a: P, b: P) {
+        let cands: Vec<usize> = (0..self.doc.shapes.len())
+            .rev()
+            .filter(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some() && s.params.kind == Some(Kind::Satin) && !s.params.hidden()
+            })
+            .collect();
+        let mut made = None;
+        let done = self.structural(|d| {
+            for &k in &cands {
+                if let Ok(x) = d.cut_satin(k, a, b) {
+                    made = Some(x);
+                    return Ok(());
+                }
+            }
+            anyhow::bail!("{}", tr("the line doesn't cross a satin made here: draw it from one side of the satin to the other"))
+        });
+        match (done, made) {
+            (Ok(()), Some((_, second))) => {
+                self.view_tools.scratch_rungs.clear();
+                self.view_tools.scratch_made = None;
+                self.view_tools.scratch_label = None;
+                self.view_tools.scratch_from = None;
+                self.select_index(Some(second));
+                self.status = tr("Split: two satins now, each ending on your line.").into();
+            }
+            (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't split it")),
+            _ => {}
+        }
     }
 
     /// N from scratch: angle line `rung` of the stroke being built taken
@@ -855,6 +910,24 @@ mod tests {
         (0..s.doc.shapes.len())
             .filter(|&k| s.doc.shapes[k].id.contains("_scratch") && s.doc.shapes[k].params.rails.is_some())
             .collect()
+    }
+
+    #[test]
+    fn y_across_a_satin_made_from_scratch_cuts_it_into_two_objects() {
+        let (mut s, lo, hi) = scratch_bar();
+        for y in [lo.y + 50.0, hi.y - 50.0] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(hi.x, y), false);
+        }
+        assert_eq!(made(&s).len(), 1);
+        let mid = (lo.y + hi.y) / 2.0;
+        s.y_cut_made(P::new(lo.x, mid), P::new(hi.x, mid));
+        let satins: Vec<usize> = (0..s.doc.shapes.len())
+            .filter(|&k| s.doc.shapes[k].params.rails.is_some())
+            .collect();
+        assert_eq!(satins.len(), 2, "two objects: {}", s.status);
+        assert!(s.view_tools.scratch_rungs.is_empty(), "the stroke let go of");
     }
 
     #[test]
