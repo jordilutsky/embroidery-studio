@@ -395,6 +395,41 @@ impl Studio {
                 .find(|&(a, b)| project(a, b, h).1 <= tol)
         });
         self.view_tools.over_rung = on_rung.is_some();
+        self.view_tools.rung_hover = on_rung;
+        // A purple dot dragged: that end of the angle line moves (along the
+        // outline or a wall), and the satin is made again when let go.
+        let dot_at = |pos: Pos2| {
+            self.view_tools.scratch_rungs.iter().enumerate().find_map(|(k, &(a, b))| {
+                if to_s(a).distance(pos) <= REACH {
+                    Some((k, false))
+                } else if to_s(b).distance(pos) <= REACH {
+                    Some((k, true))
+                } else {
+                    None
+                }
+            })
+        };
+        if resp.drag_started()
+            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(d) = dot_at(pos)
+        {
+            self.view_tools.rung_drag = Some(d);
+        }
+        if let Some((k, end)) = self.view_tools.rung_drag {
+            if let (Some(q), Some(r)) = (snap.or(hover), self.view_tools.scratch_rungs.get_mut(k)) {
+                if end {
+                    r.1 = q;
+                } else {
+                    r.0 = q;
+                }
+            }
+            if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                self.view_tools.rung_drag = None;
+                self.scratch_rebuild(srcs);
+                self.status = tr("Angle line moved.").into();
+            }
+            return;
+        }
         if resp.secondary_clicked()
             && let Some((a, b)) = on_rung
             && let Some(m) = self.view_tools.scratch_made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
@@ -433,6 +468,30 @@ impl Studio {
             return;
         };
         self.scratch_click(srcs, q, shift);
+    }
+
+    /// N from scratch: angle line `rung` of the stroke being built taken
+    /// away (Delete on it), and the satin made again from the rest (with
+    /// fewer than two left, taken away too).
+    pub(crate) fn scratch_remove_rung(&mut self, rung: (P, P)) {
+        let before = self.view_tools.scratch_rungs.len();
+        self.view_tools
+            .scratch_rungs
+            .retain(|&(a, b)| !(a.dist(rung.0) < 0.5 && b.dist(rung.1) < 0.5));
+        if self.view_tools.scratch_rungs.len() == before {
+            return;
+        }
+        self.view_tools.rung_hover = None;
+        if self.view_tools.scratch_rungs.len() >= 2 {
+            let srcs = self.scratch_shapes();
+            self.scratch_rebuild(&srcs);
+            self.status = tr("Angle line taken away.").into();
+        } else if let Some(m) = self.view_tools.scratch_made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u)) {
+            if self.structural(|d| d.delete(m)).is_ok() {
+                self.view_tools.scratch_made = None;
+                self.status = tr("Angle line taken away: one left, so no satin yet. Click across for another.").into();
+            }
+        }
     }
 
     /// A click at `q` (on the outline or a wall) while building from
@@ -796,6 +855,27 @@ mod tests {
         (0..s.doc.shapes.len())
             .filter(|&k| s.doc.shapes[k].id.contains("_scratch") && s.doc.shapes[k].params.rails.is_some())
             .collect()
+    }
+
+    #[test]
+    fn an_angle_line_deleted_leaves_the_satin_made_from_the_rest() {
+        let (mut s, lo, hi) = scratch_bar();
+        for y in [lo.y + 50.0, (lo.y + hi.y) / 2.0, hi.y - 50.0] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(hi.x, y), false);
+        }
+        assert_eq!(s.view_tools.scratch_rungs.len(), 3);
+        let middle = s.view_tools.scratch_rungs[1];
+        s.scratch_remove_rung(middle);
+        assert_eq!(s.view_tools.scratch_rungs.len(), 2, "{}", s.status);
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "one satin, made again");
+        assert_eq!(s.doc.edit_path(m[0]).unwrap().len(), 4, "rails and two angle lines");
+        // Down to one: no satin.
+        let first = s.view_tools.scratch_rungs[0];
+        s.scratch_remove_rung(first);
+        assert!(made(&s).is_empty(), "{}", s.status);
     }
 
     #[test]

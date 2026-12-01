@@ -4400,7 +4400,9 @@ impl Studio {
                                 Sense::click_and_drag(),
                             );
                             piece_rows.push((uid, i, k, rect));
-                            let indent = depth as f32 * NEST + GUTTER;
+                            // (Close in under its object, the picture just
+                            // past the eyes: not a whole level further in.)
+                            let indent = depth.saturating_sub(1) as f32 * NEST + GUTTER + 12.0;
                             let painter = ui.painter();
                             let held = self.dock_ui.piece_drag == Some((uid, k));
                             if resp.hovered() || held {

@@ -73,6 +73,11 @@ pub struct ViewTools {
     /// The pointer's on an angle line (a right-click there cuts, not the
     /// menu).
     pub over_rung: bool,
+    /// N from scratch: the angle line under the pointer (Delete takes it
+    /// away), and one whose purple dot is being dragged (its place in
+    /// `scratch_rungs`, which end).
+    pub rung_hover: Option<(zigzag::geom::P, zigzag::geom::P)>,
+    pub rung_drag: Option<(usize, bool)>,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
     /// N: the automatic satin picked to edit (uid); till then N works
@@ -179,6 +184,8 @@ impl Default for ViewTools {
             close_from: None,
             pick_start: None,
             over_rung: false,
+            rung_hover: None,
+            rung_drag: None,
             route_end_drag: None,
             edit_auto: None,
             rung_drag: None,

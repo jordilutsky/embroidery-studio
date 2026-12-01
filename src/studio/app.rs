@@ -2713,6 +2713,17 @@ impl Studio {
             self.status = tr("Let go: back to Select.").into();
             return;
         }
+        // An angle line pointed at (N from scratch): Delete takes it away.
+        if self.tool == Tool::Rails
+            && let Some(rung) = self.view_tools.rung_hover
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Delete)
+                    || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
+            })
+        {
+            self.scratch_remove_rung(rung);
+            return;
+        }
         // A split line or wall picked or pointed at (Y, N): Delete takes it
         // away, back to how it was before it was drawn.
         if matches!(self.tool, Tool::Split | Tool::Rails) {
