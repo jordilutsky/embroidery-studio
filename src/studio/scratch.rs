@@ -611,6 +611,7 @@ impl Studio {
             .collect();
         let scratch = self.scratch_shapes();
         enum Do {
+            Edit,
             Scratch,
             Auto,
             Next,
@@ -643,7 +644,9 @@ impl Studio {
                             if ui.button(tr("Start from scratch")).on_hover_text(tr("Solid with a pink outline, nothing sewn: you draw every angle line")).clicked() {
                                 act = Some(Do::Scratch);
                             }
-                            ui.label(egui::RichText::new(tr("or click the satin to edit")).weak());
+                            if ui.button(tr("Edit the automatic satin")).on_hover_text(tr("Its rails and angle lines, to change (can take a moment on a big shape)")).clicked() {
+                                act = Some(Do::Edit);
+                            }
                         });
                     } else {
                         ui.label(tr("Select a shape: then start it from scratch, or edit its satin."));
@@ -673,6 +676,9 @@ impl Studio {
             });
         match act {
             None => {}
+            Some(Do::Edit) => {
+                self.view_tools.edit_auto = fills.first().and_then(|&i| self.doc.shapes.get(i)).map(|s| s.uid);
+            }
             Some(Do::Scratch) => {
                 let uids: Vec<usize> = fills.iter().map(|&i| self.doc.shapes[i].uid).collect();
                 let done = self.structural(|d| {

@@ -72,6 +72,9 @@ pub struct ViewTools {
     pub over_rung: bool,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
+    /// N: the automatic satin picked to edit (uid); till then N works
+    /// nothing out for it.
+    pub edit_auto: Option<usize>,
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
@@ -169,6 +172,7 @@ impl Default for ViewTools {
             pick_start: None,
             over_rung: false,
             route_end_drag: None,
+            edit_auto: None,
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,

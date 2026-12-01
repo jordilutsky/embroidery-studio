@@ -179,6 +179,13 @@ impl Studio {
             self.free_rails_canvas(ui, resp, painter, rect, cutting);
             return;
         }
+        // N on an automatic satin: nothing worked out (it can take a
+        // while on a big traced shape) till "Edit the automatic satin" is
+        // picked in the pop-up; Z, straight away.
+        let target = target.filter(|&i| !n_tool || self.view_tools.edit_auto == self.doc.shapes.get(i).map(|s| s.uid));
+        if n_tool && !cutting && self.railed().is_none() && target.is_none() {
+            return;
+        }
         if !cutting
             && self.railed().is_none()
             && let Some(i) = target
