@@ -616,6 +616,21 @@ impl Studio {
             }
             return;
         }
+        // A hand-built satin: its rails turned round, so it's sewn from the
+        // other end.
+        if is_satin && let Some((ra, rb)) = self.doc.shapes[i].params.rails {
+            let Ok(mut path) = self.doc.edit_path(i) else { return };
+            let (ra, rb) = (ra as usize - 1, rb as usize - 1);
+            if ra >= path.len() || rb >= path.len() {
+                return;
+            }
+            path[ra] = zigzag::bezier::reversed(&path[ra]);
+            path[rb] = zigzag::bezier::reversed(&path[rb]);
+            if self.structural(|d| d.set_path(i, &path)).is_ok() {
+                self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
+            }
+            return;
+        }
         let Some(sec) = all.iter().find(|s| s.shapes.contains(&i)) else { return };
         let last = all.iter().rev().find(|s| s.shapes.contains(&i)).unwrap_or(sec);
         let (from, to) = (sec.start, last.end);
