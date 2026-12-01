@@ -195,10 +195,12 @@ impl Studio {
         let mut made = None;
         let done = self.structural(|d| {
             let k = d.add_drawing_path(&path, color, zigzag::params::Kind::Run)?;
+            let uid = d.shapes[k].uid;
             d.shapes[k].params.walk = Some(true);
             d.shapes[k].params.join = Some(zigzag::params::Join::Run);
             d.sync()?;
-            made = Some(k);
+            // (Found again by its uid: saving its settings can move it.)
+            made = d.shapes.iter().position(|s| s.uid == uid);
             Ok(())
         });
         match (done, made) {

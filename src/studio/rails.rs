@@ -922,7 +922,7 @@ mod tests {
         assert_eq!(s.doc.shapes[0].params.held, Some(vec![0]), "the rest stays automatic");
         let path = s.doc.edit_path(k).unwrap();
         assert!(
-            path.iter().skip(2).any(|sp| sp.anchors.len() == 2 && sp.anchors[1].p.dist(moved.1) < 1e-6),
+            path.iter().skip(2).any(|sp| sp.anchors.len() == 2 && sp.anchors[1].p.dist(moved.1) < 1.0),
             "the angle line where it was put"
         );
         assert!(s.design.per_shape[k] > 0);

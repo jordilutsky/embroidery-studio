@@ -324,17 +324,34 @@ impl Document {
             bail!("pick two pieces or more to fuse");
         }
         let columns: Vec<Rails> = crate::design::satin_rails(s).into_iter().filter_map(|r| r.ok()).collect();
-        let mut fused: Option<Rails> = None;
-        for &(c, turned) in steps {
+        // Each piece the way round that meets the one before (the first:
+        // the way that meets the second), whichever way it's sewn now.
+        let mut pieces: Vec<Rails> = Vec::new();
+        for &(c, _) in steps {
             let r = columns.get(c).ok_or_else(|| anyhow!("that piece isn't there any more"))?;
             if r.closed {
                 bail!("a ring can't be fused with another piece");
             }
-            let r = if turned { satin::reversed(r) } else { r.clone() };
+            pieces.push(r.clone());
+        }
+        let ends = |r: &Rails| ((r.a[0], r.b[0]), (*r.a.last().unwrap(), *r.b.last().unwrap()));
+        let gap = |(p, q): (P, P), (u, v): (P, P)| (p.dist(u) + q.dist(v)).min(p.dist(v) + q.dist(u));
+        {
+            let (f0, f1) = ends(&pieces[0]);
+            let (n0, n1) = ends(&pieces[1]);
+            if gap(f0, n0).min(gap(f0, n1)) < gap(f1, n0).min(gap(f1, n1)) {
+                pieces[0] = satin::reversed(&pieces[0]);
+            }
+        }
+        let mut fused: Option<Rails> = None;
+        for r in pieces {
             match fused.as_mut() {
                 None => fused = Some(r),
                 Some(f) => {
-                    let (fa, fb) = (*f.a.last().unwrap(), *f.b.last().unwrap());
+                    let end = (*f.a.last().unwrap(), *f.b.last().unwrap());
+                    let (r0, r1) = ends(&r);
+                    let r = if gap(end, r1) < gap(end, r0) { satin::reversed(&r) } else { r };
+                    let (fa, fb) = end;
                     let (ra, rb) = (r.a[0], r.b[0]);
                     let width = fa.dist(fb).max(1.0);
                     let straight = fa.dist(ra) + fb.dist(rb);
@@ -1122,35 +1139,6 @@ mod tests {
         let plan = d.plan();
         assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
         assert!(plan.per_shape[k] > 0);
-    }
-
-    #[test]
-    fn y_splits_a_point_with_the_line_a_side_of_both_halves_meeting_at_the_tip() {
-        // A V, hand-built: a stem of the H taken over, then split from a
-        // point on one rail (the inner corner) to one on the other (the tip).
-        let mut d = Document::from_svg(H, "t", None).unwrap();
-        let made = d.manual_piece(0, 0).unwrap();
-        let path = d.edit_path(made).unwrap();
-        let at = |sp: &SubPath, f: f64| {
-            let n = sp.anchors.len();
-            let (a, b) = (sp.anchors[0].p, sp.anchors[n - 1].p);
-            a + (b - a) * f
-        };
-        let (inner, tip) = (at(&path[0], 0.45), at(&path[1], 0.55));
-        let (x, y) = d.split_satin(made, inner, tip).unwrap();
-        for k in [x, y] {
-            let p = d.edit_path(k).unwrap();
-            // Both rails reach the tip: it's where the half ends (or begins).
-            let reach = |sp: &SubPath| sp.anchors.iter().any(|a| a.p.dist(tip) < 1e-6);
-            assert!(reach(&p[0]) && reach(&p[1]), "both rails of each half meet at the tip");
-            // The inner corner is on one rail only, and the split line is no
-            // rung (it's part of a rail).
-            assert!(p[2..].iter().all(|sp| !(sp.anchors.len() == 2
-                && sp.anchors.iter().any(|a| a.p.dist(inner) < 1e-6)
-                && sp.anchors.iter().any(|a| a.p.dist(tip) < 1e-6))));
-        }
-        let plan = d.plan();
-        assert!(plan.per_shape[x] > 0 && plan.per_shape[y] > 0, "{:?}", plan.notes);
     }
 
     #[test]

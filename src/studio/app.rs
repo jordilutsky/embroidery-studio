@@ -480,6 +480,10 @@ impl Studio {
             if let Some(k) = std::env::var("ZIGZAG_CAPTURE_SELECT").ok().and_then(|v| v.parse::<usize>().ok()) {
                 s.select_index(Some(k));
             }
+            // (And the agent's panel out of the way: ZIGZAG_CAPTURE_NO_AGENT.)
+            if std::env::var_os("ZIGZAG_CAPTURE_NO_AGENT").is_some() && s.dock.visible(crate::dock::PanelId::Agent) {
+                s.dock.toggle(crate::dock::PanelId::Agent);
+            }
             match std::env::var("ZIGZAG_CAPTURE_SHOW").as_deref() {
                 // The Stitch Lines view.
                 Ok("lines") => s.view_tools.stitch_view = crate::canvas::StitchView::Lines,
