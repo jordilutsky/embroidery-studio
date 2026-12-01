@@ -121,6 +121,16 @@ impl Studio {
                         d.column_ends.get(e).is_some_and(|&(a, _)| run.pts.iter().any(|q| q.dist(a) < 1e-6))
                     })
                     .collect();
+                // Its dots: where its satin begins and ends (its first piece's
+                // first stitch, its last piece's last), not the travel that
+                // may lead into it.
+                let (start, end) = match (entries.first(), entries.last()) {
+                    (Some(&f), Some(&l)) => (
+                        d.column_ends.get(f).map_or(start, |x| x.0),
+                        d.column_ends.get(l).map_or(end, |x| x.1),
+                    ),
+                    _ => (start, end),
+                };
                 out.push(Section { b, r, start, end, shapes, entries });
             }
         }
@@ -560,6 +570,44 @@ impl Studio {
                 return;
             }
             self.undo.pop();
+        }
+        // Pieces of different traced objects that touch end to end (a
+        // stroke of the W in one, the next stroke in another): the two
+        // pieces where they meet taken over by hand and fused into one.
+        if picked.len() == 2
+            && let (Some(&ea), Some(&eb)) = (picked[0].entries.last(), picked[1].entries.first())
+        {
+            let d = &self.design;
+            let ((sa, ca, _), (sb, cb, _)) = (d.satin_columns[ea], d.satin_columns[eb]);
+            if sa != sb {
+                let (ua, ub) = (self.doc.shapes[sa].uid, self.doc.shapes[sb].uid);
+                let mut made = None;
+                let fused = self.structural(|doc| {
+                    let find = |doc: &zigzag::document::Document, u: usize| {
+                        doc.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow::anyhow!("lost"))
+                    };
+                    let by_hand = |doc: &mut zigzag::document::Document, u: usize, c: usize| -> anyhow::Result<usize> {
+                        let k = find(doc, u)?;
+                        if doc.shapes[k].params.rails.is_some() {
+                            Ok(doc.shapes[k].uid)
+                        } else {
+                            let m = doc.manual_piece(k, c)?;
+                            Ok(doc.shapes[m].uid)
+                        }
+                    };
+                    let ma = by_hand(doc, ua, ca)?;
+                    let mb = by_hand(doc, ub, cb)?;
+                    let (a, b) = (find(doc, ma)?, find(doc, mb)?);
+                    made = Some(doc.fuse_satins(a, b)?);
+                    Ok(())
+                });
+                if let (Ok(()), Some(n)) = (fused, made) {
+                    self.select_index(Some(n));
+                    self.status = tr("Fused: those two pieces are one satin now, sewn straight through. Z changes its angle lines.").into();
+                    return;
+                }
+                self.undo.pop();
+            }
         }
         // Sections of different objects: each object sews straight on into
         // the next, uncut, and the next is put right after it.
