@@ -868,6 +868,24 @@ mod tests {
         let second = s.doc.shapes.iter().position(|x| x.uid == uid).unwrap();
         let (a2, _) = s.piece_span(second).unwrap();
         assert!(a2.dist(b) < a2.dist(a), "starts at the end clicked: {a2:?} (was {a:?}, clicked {b:?})");
+        // And the machine really sews it from there: its first satin stitch
+        // is nearer that end.
+        let d = &s.design;
+        let mut first: Option<P> = None;
+        'find: for (bk, block) in d.blocks.iter().enumerate() {
+            for (rk, run) in block.runs.iter().enumerate() {
+                for (k, &(from, sh)) in d.stitch_shapes[bk][rk].iter().enumerate() {
+                    if sh == second {
+                        let to = d.stitch_shapes[bk][rk].get(k + 1).map_or(run.pts.len(), |m| m.0);
+                        // (Past any travel in: the stitches from the middle on.)
+                        first = run.pts[from..to].get((to - from) / 4).copied();
+                        break 'find;
+                    }
+                }
+            }
+        }
+        let f = first.expect("it's sewn");
+        assert!(f.dist(b) < f.dist(a), "sewn from the end clicked: {f:?}, near {b:?} not {a:?}");
         assert_eq!(s.view_tools.pick_start, None);
     }
 }

@@ -1059,6 +1059,16 @@ impl Studio {
     /// Where object `i` is sewn from and to now (its first piece's first
     /// stitch, its last piece's last).
     pub(crate) fn piece_span(&self, i: usize) -> Option<(P, P)> {
+        // A hand-built satin: the ends of its rails (it's sewn from their
+        // starts to their ends).
+        if let Some((ra, rb)) = self.doc.shapes.get(i).and_then(|s| s.params.rails)
+            && let Ok(path) = self.doc.edit_path(i)
+            && let (Some(a), Some(b)) = (path.get(ra as usize - 1), path.get(rb as usize - 1))
+            && let (Some(a0), Some(a1), Some(b0), Some(b1)) =
+                (a.anchors.first(), a.anchors.last(), b.anchors.first(), b.anchors.last())
+        {
+            return Some(((a0.p + b0.p) * 0.5, (a1.p + b1.p) * 0.5));
+        }
         let d = &self.design;
         let entries: Vec<usize> = (0..d.satin_columns.len()).filter(|&e| d.satin_columns[e].0 == i).collect();
         let first = d.column_ends.get(*entries.first()?)?.0;
