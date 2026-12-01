@@ -473,6 +473,154 @@ impl Studio {
         hot.is_some()
     }
 
+    /// D: each section's start (green) and end (red), of what's selected
+    /// (everything, nothing selected).
+    pub fn section_dots(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
+        if !self.view_tools.show_dots {
+            return;
+        }
+        let p = crate::theme::pal(ui.ctx());
+        let sel = self.sel_indices();
+        for s in self.sections() {
+            if !sel.is_empty() && !s.shapes.iter().any(|k| sel.contains(k)) {
+                continue;
+            }
+            for (q, start) in [(s.start, true), (s.end, false)] {
+                let at = self.view.to_screen(rect, q);
+                painter.circle_filled(at, 6.0, Color32::WHITE);
+                painter.circle_filled(at, 4.5, dot_color(start, &p));
+            }
+        }
+    }
+
+    /// Switch start and end (the Stitch panel, dots showing): the green and
+    /// red of object `i` swapped, so it sews the other way. A section picked
+    /// in Join Pieces: that one; else each of the object's sections. A fill
+    /// or run: its start and end points swapped. One undo step.
+    pub(crate) fn switch_direction(&mut self, i: usize) {
+        let all = self.sections();
+        let picked: Vec<Section> = self
+            .view_tools
+            .join_pick
+            .1
+            .iter()
+            .filter_map(|&(b, r)| all.iter().find(|s| (s.b, s.r) == (b, r) && s.shapes == vec![i]).cloned())
+            .collect();
+        let mine: Vec<Section> = if picked.is_empty() {
+            all.iter().filter(|s| s.shapes.contains(&i) && !s.entries.is_empty()).cloned().collect()
+        } else {
+            picked
+        };
+        let is_satin = self.doc.shapes.get(i).is_some_and(|s| s.params.kind == Some(zigzag::params::Kind::Satin));
+        if is_satin && self.doc.shapes[i].params.rails.is_none() && !mine.is_empty() {
+            let mut steps = self.piece_steps(i);
+            for s in &mine {
+                let cols: Vec<usize> = s
+                    .entries
+                    .iter()
+                    .filter_map(|&e| self.design.satin_columns.get(e))
+                    .filter(|c| c.0 == i)
+                    .map(|c| c.1)
+                    .collect();
+                let first = steps.iter().position(|x| cols.contains(&x.column)).unwrap_or(0);
+                let mut part: Vec<PieceStep> = Vec::new();
+                steps.retain(|x| {
+                    if cols.contains(&x.column) {
+                        part.push(*x);
+                        false
+                    } else {
+                        true
+                    }
+                });
+                part.reverse();
+                for st in part.iter_mut() {
+                    st.turned = !st.turned;
+                }
+                for (k, st) in part.into_iter().enumerate() {
+                    steps.insert((first + k).min(steps.len()), st);
+                }
+            }
+            if self.set_pieces(i, steps) {
+                self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
+            }
+            return;
+        }
+        let Some(sec) = all.iter().find(|s| s.shapes.contains(&i)) else { return };
+        let last = all.iter().rev().find(|s| s.shapes.contains(&i)).unwrap_or(sec);
+        let (from, to) = (sec.start, last.end);
+        let done = self.structural(|d| {
+            let s = &mut d.shapes[i];
+            let at = |q: P| zigzag::design::outline_param(&s.geometry, q);
+            let (start, end) = (s.params.start.or_else(|| at(from)), s.params.end.or_else(|| at(to)));
+            s.params.start = end;
+            s.params.end = start;
+            Ok(())
+        });
+        if done.is_ok() {
+            self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
+        }
+    }
+
+    /// A travel line's two pieces (the one it leaves, the one it comes to),
+    /// fused into one satin sewn on through, with no travel between: Delete
+    /// on the yellow line.
+    pub(crate) fn fuse_at_route(&mut self, uid: usize) {
+        let ways = self.connections();
+        let Some(c) = ways.iter().find(|c| c.uid == uid) else { return };
+        let (Some(&from), Some(&to)) = (c.way.first(), c.way.last()) else { return };
+        let d = &self.design;
+        let at = |want_end: bool, q: P| {
+            (0..d.satin_columns.len())
+                .filter_map(|e| {
+                    let (s, f) = *d.column_ends.get(e)?;
+                    Some(((if want_end { f } else { s }).dist(q), e))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .filter(|(dist, _)| *dist < 5.0)
+                .map(|(_, e)| e)
+        };
+        let (Some(e1), Some(e2)) = (at(true, from), at(false, to)) else {
+            self.status = tr("That travel line isn't between two pieces of satin.").into();
+            return;
+        };
+        let ((s1, c1, t1), (s2, c2, t2)) = (d.satin_columns[e1], d.satin_columns[e2]);
+        let mut made = None;
+        let done = if s1 == s2 {
+            self.structural(|doc| {
+                made = Some(doc.fuse_columns(s1, &[(c1, t1), (c2, t2)])?);
+                Ok(())
+            })
+        } else {
+            // (Two objects: each piece taken over by hand, then fused.)
+            let (ua, ub) = (self.doc.shapes[s1].uid, self.doc.shapes[s2].uid);
+            self.structural(|doc| {
+                let find = |doc: &zigzag::document::Document, u: usize| {
+                    doc.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow::anyhow!("lost"))
+                };
+                let ka = find(doc, ua)?;
+                let ma = if doc.shapes[ka].params.rails.is_some() { ua } else { let m = doc.manual_piece(ka, c1)?; doc.shapes[m].uid };
+                let kb = find(doc, ub)?;
+                let mb = if doc.shapes[kb].params.rails.is_some() { ub } else { let m = doc.manual_piece(kb, c2)?; doc.shapes[m].uid };
+                let (a, b) = (find(doc, ma)?, find(doc, mb)?);
+                made = Some(doc.fuse_satins(a, b)?);
+                Ok(())
+            })
+        };
+        match done {
+            Ok(()) => {
+                if let Some(n) = made {
+                    self.select_index(Some(n));
+                }
+                self.route_active = None;
+                self.status = tr("Fused: one satin through there, no travel line. Z changes its angle lines.").into();
+            }
+            Err(e) => {
+                self.undo.pop();
+                self.status = format!("{}: {e}", tr("Couldn't fuse them"));
+            }
+        }
+    }
+
     /// Merge the sections picked in Join Pieces, in the order picked: each
     /// sewn straight on from the one before, the cuts between them gone.
     pub(crate) fn merge_picked(&mut self) {
