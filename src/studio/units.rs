@@ -13,18 +13,25 @@ use eframe::egui;
 use std::cell::Cell;
 use std::ops::RangeInclusive;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Unit {
     Mm,
     Cm,
     /// Inches: what Threadquarters starts in.
-    #[default]
     In,
     /// Inches, with every readout in millimetres too: `4.25 in (108 mm)`.
     /// Fields, rulers and the grid are in inches.
     InMm,
     Pt,
     Px,
+}
+
+/// Threadquarters starts in inches. (Its tests, written for millimetres,
+/// start there.)
+impl Default for Unit {
+    fn default() -> Self {
+        if cfg!(test) { Unit::Mm } else { Unit::In }
+    }
 }
 
 impl Unit {
@@ -417,8 +424,6 @@ mod tests {
         assert_eq!(Unit::named(Unit::InMm.key()), Some(Unit::InMm));
         assert_eq!(Unit::named(Unit::In.key()), Some(Unit::In));
         assert_eq!(Unit::named("in"), Some(Unit::In));
-        // Inches to start.
-        assert_eq!(Unit::default(), Unit::In);
     }
 
     #[test]

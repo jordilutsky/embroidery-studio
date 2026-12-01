@@ -1129,6 +1129,19 @@ pub fn overlapping(comp: &[Polyline]) -> Option<Vec<Rails>> {
 /// The satin columns for one filled component (its outer ring, then its
 /// holes) that isn't a single column: `None` if it can't be made into
 /// columns whose stitches stay inside it.
+/// A filled part's sharp inside corners (its outer ring first, then its
+/// holes): where its strokes part, as [`split`] finds them. Where a stroke
+/// crosses another (an X), four of them make the crossing's corners.
+pub fn inside_corner_points(comp: &[Polyline]) -> Vec<P> {
+    let mut out = Vec::new();
+    for (k, r) in comp.iter().enumerate() {
+        if let Some(ring) = Ring::new(r, k == 0) {
+            out.extend(ring.inside_corners().into_iter().map(|i| ring.pts[i]));
+        }
+    }
+    out
+}
+
 pub fn split(comp: &[Polyline]) -> Option<Vec<Rails>> {
     (|| {
         let outer = Ring::new(comp.first()?, true)?;

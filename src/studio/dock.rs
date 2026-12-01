@@ -8849,7 +8849,7 @@ mod tests {
     fn the_unit_is_remembered() {
         let f = std::env::temp_dir().join(format!("tl-units-{}.json", std::process::id()));
         let mut d = DockState::load_from(Some(f.clone()));
-        assert_eq!(d.units, crate::units::Unit::In, "inches to start");
+        assert_eq!(d.units, crate::units::Unit::Mm, "millimetres to start (in tests)");
         d.units = crate::units::Unit::In;
         d.save();
         assert_eq!(

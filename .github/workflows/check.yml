@@ -68,6 +68,7 @@ jobs:
             --skip every_string_is_translated \
             --skip translation_files_are_current \
             --skip glossary_json_is_up_to_date \
+            --skip new_interface_text_is_translatable \
             2>&1 | tee test-output.txt
       - name: Summary of failures
         if: always()

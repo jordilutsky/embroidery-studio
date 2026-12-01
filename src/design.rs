@@ -1246,6 +1246,19 @@ pub fn satin_rails(shape: &Shape) -> Vec<Result<Rails, (Vec<Polyline>, String)>>
 /// A column, and where its stitches run on past its ends.
 type Sewn = (Rails, satin::Laps);
 
+/// A split line (mm, as the `splits` setting has it) as a cut in design
+/// units, a little longer at each end so it's sure to cut right across.
+fn split_line(l: &[f64; 4]) -> Polyline {
+    let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+    let d = b - a;
+    let len = d.len();
+    if len < 1e-9 {
+        return vec![a, b];
+    }
+    let u = d * (1.0 / len);
+    vec![a - u * 2.0, b + u * 2.0]
+}
+
 /// [`satin_rails`], and where each column's stitches run on past its
 /// ends: one that ends against the side of another is sewn a little way
 /// under it (see [`laps`]). The columns themselves, which are what's
@@ -1314,6 +1327,17 @@ fn satin_rails_sewn(shape: &Shape) -> Vec<Result<Sewn, (Vec<Polyline>, String)>>
                 .collect()
         }
         Geometry::Fill { rings, rule } => {
+            // Cut along its split lines first (exactly, as the Knife cuts):
+            // each part ends on the line, a column end of its own.
+            let sliced: Vec<Polyline>;
+            let (rings, rule) = match p.splits.as_ref().filter(|s| !s.is_empty()) {
+                Some(lines) if !p.is_border() => {
+                    let cuts: Vec<Polyline> = lines.iter().map(|l| split_line(l)).collect();
+                    sliced = crate::boolean::slice(rings, *rule, &cuts).into_iter().flatten().collect();
+                    (&sliced, &FillRule::EvenOdd)
+                }
+                _ => (rings, rule),
+            };
             let Untangled { plain, tangles } = untangled(rings, *rule);
             if p.is_border() {
                 let w = p.width.map(mm).unwrap_or(mm(defaults::OUTLINE_SATIN_WIDTH));

@@ -1737,7 +1737,12 @@ impl Studio {
             // (Nothing else acts on a document that isn't on show.)
             return true;
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::N)) {
+        // N pins notes only while reviewing (pinning already, or notes on
+        // the canvas); otherwise N is the Rails tool's (Threadquarters).
+        let reviewing = self.review.annotating
+            || self.review.editing.is_some()
+            || (!self.review.notes.is_empty() && !self.review.hidden);
+        if reviewing && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::N)) {
             self.set_annotating(!self.review.annotating);
             return true;
         }

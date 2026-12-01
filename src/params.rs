@@ -356,6 +356,11 @@ pub struct Params {
     /// object of its own, a two-rail satin, so this one no longer sews
     /// them. By their places among the shape's columns. `held=3+5`.
     pub held: Option<Vec<usize>>,
+    /// Lines a filled satin is cut along before it's cut into columns
+    /// (mm, from one point to another): Split (Y) at a sharp point, and at
+    /// a crossing the front stroke's two edges, where the back stroke stops
+    /// and starts again. Each part ends on the line. `splits=X:Y:X:Y+…`.
+    pub splits: Option<Vec<[f64; 4]>>,
     /// Force a cut before this object; false/None lets the planner decide.
     pub trim_before: Option<bool>,
     /// Hidden: not shown and not sewn (its stitch settings are kept for
@@ -700,6 +705,7 @@ impl Params {
             letters: child.letters.clone(),
             pieces: child.pieces.clone(),
             held: child.held.clone(),
+            splits: child.splits.clone(),
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
             trim_before: child.trim_before.or(self.trim_before),
@@ -864,6 +870,16 @@ impl Params {
                     .collect();
                 self.letters = (!said.is_empty()).then_some(said);
             }
+            "splits" => {
+                let said: Option<Vec<[f64; 4]>> = v
+                    .split('+')
+                    .map(|w| {
+                        let n: Vec<f64> = w.split(':').filter_map(|x| x.parse().ok()).filter(|x: &f64| x.is_finite()).collect();
+                        (n.len() == 4).then(|| [n[0], n[1], n[2], n[3]])
+                    })
+                    .collect();
+                self.splits = said.filter(|s| !s.is_empty());
+            }
             "held" => {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.held = said.filter(|s| !s.is_empty());
@@ -923,6 +939,13 @@ impl Params {
         if let Some(steps) = self.pieces.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = steps.iter().map(PieceStep::word).collect();
             t.push(format!("pieces={}", words.join("+")));
+        }
+        if let Some(lines) = self.splits.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = lines
+                .iter()
+                .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
+                .collect();
+            t.push(format!("splits={}", words.join("+")));
         }
         if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();
