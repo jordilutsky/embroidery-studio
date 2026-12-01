@@ -316,7 +316,7 @@ impl Studio {
     }
 
     /// Open ends Join could take: of the selected paths, or (none selected) any.
-    fn joinable_ends(&mut self) -> Vec<(usize, End, P)> {
+    pub(crate) fn joinable_ends(&mut self) -> Vec<(usize, End, P)> {
         let mut idx = self.sel_indices();
         if idx.is_empty() {
             idx = (0..self.doc.shapes.len()).collect();

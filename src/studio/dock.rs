@@ -3028,31 +3028,33 @@ impl Studio {
         }
     }
 
-    /// Object `i`'s pieces (a satin's columns) in the order the plan sews
-    /// them, with how the thread comes to each.
+    /// Object `i`'s sections (each stretch of stitching between one cut
+    /// and the next that sews it), in sewing order: each by its number among
+    /// the design's sections (as Join Pieces numbers them), and where the
+    /// thread is cut on the way to it.
     pub(crate) fn piece_visits(&self, i: usize) -> Vec<PieceVisit> {
-        let d = &self.design;
-        let mut prev_end: Option<zigzag::geom::P> = None;
+        let all = self.sections();
         let mut out = Vec::new();
-        for (e, &(s, column, turned)) in d.satin_columns.iter().enumerate() {
-            if s != i {
+        for (k, s) in all.iter().enumerate() {
+            if !s.shapes.contains(&i) {
                 continue;
             }
-            let arrival = d.column_arrivals.get(e).copied().unwrap_or_default();
-            let ends = d.column_ends.get(e).copied();
-            let cut_at = prev_end.filter(|_| arrival == zigzag::design::Arrival::Cut);
-            out.push(PieceVisit { column, turned, arrival, cut_at });
-            prev_end = ends.map(|e| e.1);
+            let cut_at = (!out.is_empty()).then(|| all.get(k.wrapping_sub(1)).map(|p| p.end)).flatten();
+            out.push(PieceVisit {
+                column: k,
+                turned: false,
+                arrival: if out.is_empty() { zigzag::design::Arrival::Sewn } else { zigzag::design::Arrival::Cut },
+                cut_at,
+            });
         }
         out
     }
 
-    /// Whether object `i` is sewn in pieces to list under it: a satin cut
-    /// into two or more columns. Any object: traced, imported, drawn or a
-    /// text (whose letters are listed too). Pieces are the planner's
-    /// columns, worked out from the shape alone, not from letters.
+    /// Whether object `i` is sewn in more than one section: cut somewhere
+    /// along the way, whatever it is (satin, fill, run; traced, drawn or
+    /// text).
     pub(crate) fn has_pieces(&self, i: usize) -> bool {
-        self.design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2
+        self.sections().iter().filter(|s| s.shapes.contains(&i)).count() >= 2
     }
 
     /// Object `i`'s pieces as steps, the way the plan sews them now, each
@@ -3069,37 +3071,62 @@ impl Studio {
             .collect()
     }
 
-    /// Take away the cut before object `i`'s piece `k` (its place in the
-    /// list): the piece before it sews on to it, uncut. The order sewn now
-    /// is kept as it is (set on the object), so it isn't sewn another way
-    /// round to make up for it. One undo step.
+    /// Take away the cut before object `i`'s section `k` (its place in the
+    /// list): it and the section before are merged, sewn as one run.
     pub(crate) fn remove_piece_cut(&mut self, i: usize, k: usize) {
-        let mut steps = self.piece_steps(i);
-        if k == 0 || k >= steps.len() {
+        let visits = self.piece_visits(i);
+        let all = self.sections();
+        if k == 0 || k >= visits.len() {
             return;
         }
-        steps[k - 1].after = Some(zigzag::params::Link::Run);
-        if self
-            .structural(|d| {
-                d.shapes[i].params.pieces = Some(steps);
-                Ok(())
-            })
-            .is_ok()
-        {
-            self.status = tr("Cut removed: the thread sews on to the next piece.").into();
-        }
+        let (a, b) = (&all[visits[k - 1].column], &all[visits[k].column]);
+        self.view_tools.join_pick = (self.replans, vec![(a.b, a.r), (b.b, b.r)]);
+        self.merge_picked();
         self.dock_ui.cut_picked = None;
     }
 
-    /// Move object `i`'s piece from place `from` in its list to before the
-    /// piece at `to` (the length of the list: last). One undo step.
+    /// Move object `i`'s section from place `from` in its list to before
+    /// the section at `to` (the length of the list: last). Its satin pieces
+    /// are moved there in the object's order. One undo step.
     pub(crate) fn move_piece(&mut self, i: usize, from: usize, to: usize) {
-        let mut steps = self.piece_steps(i);
-        if from >= steps.len() || to > steps.len() || to == from || to == from + 1 {
+        let visits = self.piece_visits(i);
+        if from >= visits.len() || to > visits.len() || to == from || to == from + 1 {
             return;
         }
-        let step = steps.remove(from);
-        steps.insert(if to > from { to - 1 } else { to }, step);
+        let all = self.sections();
+        let cols = |k: usize| -> Vec<usize> {
+            all[visits[k].column]
+                .entries
+                .iter()
+                .filter_map(|&e| self.design.satin_columns.get(e))
+                .filter(|c| c.0 == i)
+                .map(|c| c.1)
+                .collect()
+        };
+        let moving = cols(from);
+        if moving.is_empty() {
+            self.status = tr("Only a satin's sections can be put in another order here.").into();
+            return;
+        }
+        let mut steps = self.piece_steps(i);
+        let mut taken = Vec::new();
+        steps.retain(|s| {
+            if moving.contains(&s.column) {
+                taken.push(*s);
+                false
+            } else {
+                true
+            }
+        });
+        let at = if to < visits.len() {
+            let target = cols(to);
+            steps.iter().position(|s| target.contains(&s.column)).unwrap_or(steps.len())
+        } else {
+            steps.len()
+        };
+        for (k, s) in taken.into_iter().enumerate() {
+            steps.insert(at + k, s);
+        }
         let _ = self.structural(|d| {
             d.shapes[i].params.pieces = Some(steps);
             Ok(())
@@ -4236,7 +4263,7 @@ impl Studio {
                             if resp.hovered() || held {
                                 painter.rect_filled(row_body(rect), 5.0, p.hover);
                             }
-                            let name = tr!("Piece {n}", n = visit.column + 1);
+                            let name = tr!("Section {n}", n = visit.column + 1);
                             row_name(
                                 painter,
                                 Rect::from_min_max(
@@ -4273,7 +4300,7 @@ impl Studio {
                                     .interact(line, ui.scope_id().with(("cut before", uid, k)), Sense::click())
                                     .on_hover_text(tr("The thread is cut here. Click to pick the cut, then press Delete"));
                                 cut.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Cut before this piece"))
+                                    egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Cut before this section"))
                                 });
                                 let picked = self.dock_ui.cut_picked == Some((uid, k));
                                 let near = ui.rect_contains_pointer(line.expand2(Vec2::new(0.0, 6.0)));
@@ -4457,7 +4484,7 @@ impl Studio {
                             .on_hover_text(if self.doc.is_lettering(i) {
                                 tr("List its letters, to set the thread between them, and its pieces")
                             } else {
-                                tr("List its pieces in sewing order, with the cuts between them")
+                                tr("List its sections in sewing order, with the cuts between them")
                             });
                         arrow.widget_info(|| {
                             egui::WidgetInfo::selected(

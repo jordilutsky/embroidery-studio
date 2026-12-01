@@ -1271,6 +1271,11 @@ impl Studio {
     }
 
     pub fn set_tool(&mut self, t: Tool) {
+        // Join Pieces: J again merges the sections picked.
+        if t == Tool::JoinPieces && self.tool == Tool::JoinPieces && !self.view_tools.join_pick.1.is_empty() {
+            self.merge_picked();
+            return;
+        }
         // Walking: W again finishes the path being drawn.
         if t == Tool::Walk && self.tool == Tool::Walk && !self.view_tools.walk.is_empty() {
             self.finish_walk();
