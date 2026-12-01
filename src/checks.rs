@@ -1104,6 +1104,32 @@ pub fn check(
             _ => {}
         }
     }
+    // A walking path (W) that isn't under satin sewn after it shows on the
+    // finished piece.
+    for (w, s) in shapes.iter().enumerate() {
+        if s.params.walk != Some(true) || s.params.hidden() {
+            continue;
+        }
+        let Geometry::Stroke { lines, .. } = &s.geometry else { continue };
+        let at = design.sew_order.iter().position(|&k| k == w).unwrap_or(0);
+        let over: Vec<(Vec<Polyline>, crate::geom::FillRule)> = design.sew_order[at..]
+            .iter()
+            .filter_map(|&k| shapes.get(k))
+            .filter(|t| t.params.kind == Some(Kind::Satin))
+            .filter_map(satin_area)
+            .collect();
+        let shows = lines
+            .iter()
+            .flat_map(|(l, _)| l.iter())
+            .any(|&q| !over.iter().any(|(rings, rule)| crate::geom::point_inside(rings, *rule, q)));
+        if shows {
+            add(
+                Some(w),
+                Level::Warning,
+                "This walking path shows: part of it isn't under satin sewn after it. Build the satin over it, or move it inside.".into(),
+            );
+        }
+    }
     // A walking path (a satin's way in, drawn by hand: its `via`) that
     // isn't under the satin sewn over it shows on the finished piece.
     for (si, way) in &design.routes {

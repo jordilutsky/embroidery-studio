@@ -2,16 +2,16 @@
 //! one stroke ends to where the next begins, inside the letter, and the
 //! satin sewn next covers it: no cut, no jump. As cursive is digitized.
 //!
-//! - W, then click out the path, then W again (or Return): it's the way
-//!   the thread comes into the satin it ends in (that satin's `via`, the
-//!   planner's hand-drawn travel): sewn through those points, uncut. It
-//!   isn't closed into a loop. Backspace takes the last point back; Esc
-//!   lets it go.
+//! - W, then click out the path, then W again (or Return): a line of
+//!   running stitches of its own, sewn uncut into the satin it ends under,
+//!   just before it. It isn't closed into a loop, and needn't end under a
+//!   satin yet. Backspace takes the last point back; Esc lets it go.
 //! - Shift+W: the selected points of a path (Direct Selection), in order,
 //!   made a walking path the same way.
 //!
-//! Its yellow route can be dragged afterwards like any route. One left in
-//! sight (not under the satin sewn over it) is a warning before export.
+//! Its points can be moved and deleted like any path's (Direct Selection).
+//! One left in sight (not under satin sewn after it) is a warning before
+//! export.
 
 use crate::app::Studio;
 use crate::cursors::Glyph;
@@ -108,38 +108,55 @@ impl Studio {
         self.finish_walk();
     }
 
-    /// The walking path drawn: the way the thread comes into the satin it
-    /// ends in, uncut. One undo step.
+    /// The walking path drawn: a line of running stitches of its own (the
+    /// `walk` setting), sewn uncut into what's sewn next, and just before
+    /// the satin it ends under (the planner sees to that), so that satin
+    /// covers it. It needn't end under one yet: build the satin over it
+    /// later (a warning says so until then). Its points can be moved or
+    /// deleted like any path's. One undo step.
     pub fn finish_walk(&mut self) {
         let pts = std::mem::take(&mut self.view_tools.walk);
         if pts.len() < 2 {
             self.status = tr("A walking path needs two points or more.").into();
             return;
         }
-        // The satin it walks into: under its last point, or (none) under
-        // the point nearest the end that's under one.
-        let into = pts.iter().rev().find_map(|&q| {
-            (0..self.doc.shapes.len()).rev().find(|&k| {
-                let s = &self.doc.shapes[k];
-                s.params.kind == Some(zigzag::params::Kind::Satin)
-                    && zigzag::checks::satin_area(s)
-                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, q))
-            })
+        // Its thread: the satin it ends under's, else what's selected, else
+        // the first object's.
+        let end = *pts.last().unwrap();
+        let under = (0..self.doc.shapes.len()).rev().find(|&k| {
+            let s = &self.doc.shapes[k];
+            s.params.kind == Some(zigzag::params::Kind::Satin)
+                && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, end))
         });
-        let Some(k) = into else {
-            self.view_tools.walk = pts;
-            self.status = tr("End the walk inside the satin it leads into, so the satin covers it.").into();
-            return;
-        };
-        let via: Vec<(f64, f64)> = pts.iter().map(|q| (q.x / 10.0, q.y / 10.0)).collect();
-        match self.structural(|d| {
-            d.shapes[k].params.via = Some(via);
+        let color = under
+            .or(self.sel_index())
+            .or((!self.doc.shapes.is_empty()).then_some(0))
+            .and_then(|k| self.doc.shapes.get(k))
+            .map_or([0, 0, 0], |s| s.color);
+        let path: zigzag::bezier::BezPath = vec![zigzag::bezier::SubPath {
+            anchors: pts.iter().map(|&q| zigzag::bezier::Anchor::corner(q)).collect(),
+            closed: false,
+        }];
+        let mut made = None;
+        let done = self.structural(|d| {
+            let k = d.add_drawing_path(&path, color, zigzag::params::Kind::Run)?;
+            d.shapes[k].params.walk = Some(true);
+            d.shapes[k].params.join = Some(zigzag::params::Join::Run);
+            d.sync()?;
+            made = Some(k);
             Ok(())
-        }) {
-            Ok(()) => {
-                self.status = tr("Walking path set: the needle walks there in running stitches, uncut, and the satin covers it.").into();
+        });
+        match (done, made) {
+            (Ok(()), Some(k)) => {
+                self.select_index(Some(k));
+                self.status = if under.is_some() {
+                    tr("Walking path made: sewn just before the satin it ends under, uncut, and covered by it.").into()
+                } else {
+                    tr("Walking path made. It isn't under a satin yet: build one over it (N), and it's covered.").into()
+                };
             }
-            Err(e) => self.status = format!("{}: {e}", tr("Couldn't set the walking path")),
+            (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't make the walking path")),
+            _ => {}
         }
     }
 }

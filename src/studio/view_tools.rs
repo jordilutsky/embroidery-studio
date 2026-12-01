@@ -60,6 +60,10 @@ pub struct ViewTools {
     pub walk: Vec<zigzag::geom::P>,
     /// Y / Shift+N on a traced satin: the point the line starts at.
     pub split_from: Option<zigzag::geom::P>,
+    /// N / Z on a traced satin: the angle line whose end is being dragged
+    /// (its place among those shown, and whether it's the end on the first
+    /// rail).
+    pub auto_rung: Option<(usize, bool)>,
     /// Crossings: those found, and the plan they're of.
     pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
     pub points: bool,
@@ -127,6 +131,7 @@ impl Default for ViewTools {
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,
+            auto_rung: None,
             crossings: None,
             points: false,
             gpu_stitches: true,

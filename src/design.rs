@@ -3205,6 +3205,31 @@ fn joined_satin(shapes: &[Shape], order: &[usize], pos: usize) -> Option<(Vec<us
     ))
 }
 
+/// `order` with each walking path (W) moved to just before the satin it
+/// ends under, so the needle walks there uncut and that satin covers it.
+/// One that ends under none stays where it is (and shows: a warning).
+fn walks_before_their_satins(shapes: &[Shape], mut order: Vec<usize>) -> Vec<usize> {
+    for w in 0..shapes.len() {
+        if shapes[w].params.walk != Some(true) || shapes[w].params.hidden() {
+            continue;
+        }
+        let Geometry::Stroke { lines, .. } = &shapes[w].geometry else { continue };
+        let Some(&end) = lines.last().and_then(|(l, _)| l.last()) else { continue };
+        let Some(t) = order.iter().copied().find(|&t| {
+            t != w
+                && shapes[t].params.kind == Some(Kind::Satin)
+                && crate::checks::satin_area(&shapes[t])
+                    .is_some_and(|(rings, rule)| crate::geom::point_inside(&rings, rule, end))
+        }) else {
+            continue;
+        };
+        order.retain(|&x| x != w);
+        let at = order.iter().position(|&x| x == t).unwrap_or(order.len());
+        order.insert(at, w);
+    }
+    order
+}
+
 fn sew_order(shapes: &[Shape], opt: &PlanOptions) -> Vec<usize> {
     let n = shapes.len();
     if !opt.hat_order {
@@ -3797,7 +3822,7 @@ pub fn plan_cached(
 
 fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanCache) -> Design {
     use std::hash::{Hash, Hasher};
-    let order = sew_order(shapes, opt);
+    let order = walks_before_their_satins(shapes, sew_order(shapes, opt));
     let geo_keys: Vec<u64> = shapes.iter().map(|s| geometry_key(&s.geometry)).collect();
     let kept = &cache.kept;
     kept.begin(shapes);

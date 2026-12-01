@@ -446,9 +446,6 @@ impl Studio {
         for &(k, a, b, _) in &cuts {
             let lit = hot.is_some_and(|h| h.0 == k) || picked_k == Some(k);
             painter.add(egui::Shape::dashed_line(&[a, b], Stroke::new(if lit { 3.0 } else { 1.8 }, p.error), 6.0, 4.0));
-            for q in [a, b] {
-                painter.circle_filled(q, if lit { 4.0 } else { 3.0 }, p.error);
-            }
         }
         if hot.is_some() {
             self.want_cursor(Glyph::Cross(None));

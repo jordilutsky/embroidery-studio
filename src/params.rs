@@ -361,6 +361,10 @@ pub struct Params {
     /// a crossing the front stroke's two edges, where the back stroke stops
     /// and starts again. Each part ends on the line. `splits=X:Y:X:Y+…`.
     pub splits: Option<Vec<[f64; 4]>>,
+    /// A walking path (W): running stitches the needle walks along, uncut,
+    /// to where the next stroke starts, sewn just before the satin it ends
+    /// under (which covers it). `walk` in an id.
+    pub walk: Option<bool>,
     /// Force a cut before this object; false/None lets the planner decide.
     pub trim_before: Option<bool>,
     /// Hidden: not shown and not sewn (its stitch settings are kept for
@@ -706,6 +710,7 @@ impl Params {
             pieces: child.pieces.clone(),
             held: child.held.clone(),
             splits: child.splits.clone(),
+            walk: child.walk,
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
             trim_before: child.trim_before.or(self.trim_before),
@@ -760,6 +765,10 @@ impl Params {
             }
             "trim" => {
                 self.trim = Some(true);
+                return;
+            }
+            "walk" => {
+                self.walk = Some(true);
                 return;
             }
             "spiral" => {
@@ -924,6 +933,9 @@ impl Params {
         }
         if self.trim == Some(true) {
             t.push("trim".into());
+        }
+        if self.walk == Some(true) {
+            t.push("walk".into());
         }
         if let Some(j) = self.join {
             t.push(format!("join={}", j.name()));

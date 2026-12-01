@@ -114,6 +114,19 @@ impl Studio {
             self.split_canvas(ui, resp, painter, rect, i);
             return;
         }
+        // N or Z on a traced satin: its own rails and angle lines (the
+        // purple ones), to change straight away.
+        if !cutting
+            && self.railed().is_none()
+            && let Some(i) = self.sel_index()
+            && self.doc.shapes.get(i).is_some_and(|s| {
+                s.params.kind == Some(zigzag::params::Kind::Satin)
+                    && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+            })
+        {
+            self.auto_rails_canvas(ui, resp, painter, rect, i, n_tool);
+            return;
+        }
         let Some(r) = self.railed() else {
             // An automatic satin: its pieces, to take one over first.
             self.view_tools.rail_from = None;
@@ -265,6 +278,190 @@ impl Studio {
         }
     }
 
+    /// N and Z on a traced (automatic) satin: the rails and angle lines it
+    /// was worked out with (purple, as the canvas shows a selected satin's).
+    /// Z: drag an angle line's end along its rail to turn it, or click a
+    /// rail to add one. N: click a point on one rail, then the other. The
+    /// first change takes that column over by hand (O), its angle lines as
+    /// they were, then makes the change: one undo step. The rest stays
+    /// automatic.
+    fn auto_rails_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+        i: usize,
+        n_tool: bool,
+    ) {
+        self.want_cursor(Glyph::Cross(Some(if n_tool { Icon::Rails } else { Icon::AngleLines })));
+        let Some(info) = self.satin_info_shown(i) else {
+            self.status = tr("Planning… the rails show in a moment.").into();
+            return;
+        };
+        let held = self.doc.shapes[i].params.held.clone().unwrap_or_default();
+        let purple = Color32::from_rgb(200, 120, 255);
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let to_d = |s: Pos2| self.view.to_design(rect, s);
+        // Each column's rails (by its place among the columns), and the
+        // angle lines across them, each to the column it's nearest.
+        let columns: Vec<(usize, &(Vec<P>, Vec<P>))> =
+            info.rails.iter().enumerate().filter(|(c, _)| !held.contains(c)).collect();
+        if columns.is_empty() {
+            return;
+        }
+        let rungs: Vec<(usize, P, P)> = info
+            .rungs
+            .iter()
+            .filter_map(|&(a, b)| {
+                let mid = (a + b) * 0.5;
+                columns
+                    .iter()
+                    .map(|(c, (ra, rb))| (near_on(ra, mid).1.min(near_on(rb, mid).1), *c))
+                    .min_by(|x, y| x.0.total_cmp(&y.0))
+                    .map(|(_, c)| {
+                        // (Its end on the column's first rail, then on its second.)
+                        let (ra, _) = &info.rails[c];
+                        if near_on(ra, a).1 <= near_on(ra, b).1 { (c, a, b) } else { (c, b, a) }
+                    })
+            })
+            .collect();
+        if ui.input(|k| k.key_pressed(egui::Key::Escape)) {
+            self.view_tools.rail_from = None;
+            self.view_tools.auto_rung = None;
+        }
+        let hover = resp.hover_pos();
+        // The rails.
+        for (_, (ra, rb)) in &columns {
+            for rail in [ra, rb] {
+                let pts: Vec<Pos2> = rail.iter().map(|&q| to_s(q)).collect();
+                painter.add(egui::Shape::line(pts, Stroke::new(2.0, purple)));
+            }
+        }
+        // The angle lines, their ends: the one under the pointer lit.
+        let mut hot: Option<(usize, bool)> = None;
+        for (k, &(_, a, b)) in rungs.iter().enumerate() {
+            if let Some(h) = hover {
+                if h.distance(to_s(a)) <= REACH {
+                    hot = Some((k, true));
+                } else if h.distance(to_s(b)) <= REACH {
+                    hot = Some((k, false));
+                }
+            }
+        }
+        for (k, &(_, a, b)) in rungs.iter().enumerate() {
+            let lit = hot.is_some_and(|h| h.0 == k);
+            painter.line_segment([to_s(a), to_s(b)], Stroke::new(if lit { 3.0 } else { 1.5 }, purple));
+            for (q, c) in [(a, Color32::from_rgb(255, 59, 48)), (b, Color32::from_rgb(52, 199, 89))] {
+                painter.rect_filled(Rect::from_center_size(to_s(q), egui::Vec2::splat(if lit { 9.0 } else { 6.0 })), 1.5, c);
+            }
+        }
+        // Z: an end dragged along its rail.
+        if !n_tool {
+            if resp.drag_started()
+                && let Some((k, first)) = hot
+            {
+                self.view_tools.auto_rung = Some((k, first));
+            }
+            if let Some((k, first)) = self.view_tools.auto_rung {
+                let Some(&(c, a, b)) = rungs.get(k) else {
+                    self.view_tools.auto_rung = None;
+                    return;
+                };
+                let (ra, rb) = &info.rails[c];
+                let rail = if first { ra } else { rb };
+                if let Some(at) = resp.interact_pointer_pos().or(hover).map(|q| near_on(rail, to_d(q)).0) {
+                    let (na, nb) = if first { (at, b) } else { (a, at) };
+                    painter.line_segment([to_s(na), to_s(nb)], Stroke::new(3.0, purple));
+                    if resp.drag_stopped() {
+                        self.view_tools.auto_rung = None;
+                        self.rung_by_hand(i, c, Some((a, b)), (na, nb));
+                    }
+                }
+                return;
+            }
+        }
+        if !resp.clicked() {
+            if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
+                painter.line_segment([to_s(from.at), h], Stroke::new(1.5, purple));
+            }
+            return;
+        }
+        let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
+        let px = self.view.scale as f64 / 10.0;
+        let tol = REACH as f64 / px;
+        // Which rail was clicked: (column, first rail or second, where).
+        let hit = columns
+            .iter()
+            .flat_map(|(c, (ra, rb))| [(*c, 0usize, near_on(ra, q)), (*c, 1usize, near_on(rb, q))])
+            .filter(|(_, _, (_, d))| *d <= tol)
+            .min_by(|x, y| x.2.1.total_cmp(&y.2.1));
+        let Some((c, side, (at, _))) = hit else {
+            self.view_tools.rail_from = None;
+            return;
+        };
+        if n_tool {
+            match self.view_tools.rail_from {
+                Some(from) if from.rail == c * 2 + (1 - side) => {
+                    self.view_tools.rail_from = None;
+                    let (a, b) = if side == 1 { (from.at, at) } else { (at, from.at) };
+                    self.rung_by_hand(i, c, None, (a, b));
+                }
+                _ => {
+                    self.view_tools.rail_from = Some(RailPoint { at, rail: c * 2 + side });
+                    self.status = tr("Now click the point on the other rail.").into();
+                }
+            }
+        } else {
+            // Z: a click on a rail adds an angle line across from there.
+            let (ra, rb) = &info.rails[c];
+            let across = near_on(if side == 0 { rb } else { ra }, at).0;
+            let (a, b) = if side == 0 { (at, across) } else { (across, at) };
+            self.rung_by_hand(i, c, None, (a, b));
+        }
+    }
+
+    /// Traced satin `i`'s column `c` taken over by hand (O), its angle lines
+    /// as they were, then `old` (the line nearest it) put where `new` is, or
+    /// (no `old`) `new` added. One undo step.
+    fn rung_by_hand(&mut self, i: usize, c: usize, old: Option<(P, P)>, new: (P, P)) {
+        let mut made = None;
+        let done = self.structural(|d| {
+            let j = d.manual_piece(i, c)?;
+            let mut path = d.edit_path(j)?;
+            if let Some((oa, ob)) = old {
+                let mid = (oa + ob) * 0.5;
+                if let Some(s) = (2..path.len())
+                    .filter(|&s| path[s].anchors.len() >= 2)
+                    .min_by(|&x, &y| {
+                        let m = |s: usize| {
+                            let sp = &path[s];
+                            (sp.anchors[0].p + sp.anchors[sp.anchors.len() - 1].p) * 0.5
+                        };
+                        m(x).dist(mid).total_cmp(&m(y).dist(mid))
+                    })
+                {
+                    path.remove(s);
+                }
+            }
+            path.push(rung(new.0, new.1));
+            d.set_path(j, &path)?;
+            made = Some(j);
+            Ok(())
+        });
+        match (done, made) {
+            (Ok(()), Some(j)) => {
+                self.select_index(Some(j));
+                self.status = tr("Angle line set: the stitches follow it. That column is by hand now; the rest stays automatic.").into();
+            }
+            (Err(e), _) => {
+                self.undo.pop();
+                self.status = format!("{}: {e}", tr("Couldn't change it"));
+            }
+            _ => {}
+        }
+    }
+
     /// Y and Shift+N on a traced satin: its points (pen points, and its
     /// sharp inside corners) as squares; click one, then another: a line
     /// between them it's cut along, each part ending on it. Lets go after
@@ -342,4 +539,21 @@ fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     }
     let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
     p.distance(a + ab * t)
+}
+
+/// The point of polyline `pts` nearest `q`, and how far.
+fn near_on(pts: &[P], q: P) -> (P, f64) {
+    let mut best = (pts.first().copied().unwrap_or(q), f64::INFINITY);
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let d = b - a;
+        let l2 = d.x * d.x + d.y * d.y;
+        let t = if l2 > 1e-12 { (((q - a).x * d.x + (q - a).y * d.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let at = a + d * t;
+        let dist = at.dist(q);
+        if dist < best.1 {
+            best = (at, dist);
+        }
+    }
+    best
 }
