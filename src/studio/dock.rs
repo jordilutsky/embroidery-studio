@@ -526,6 +526,9 @@ pub struct DockUi {
     /// The row last clicked without Shift (its object's uid): where a
     /// Shift-click's run of rows starts, as in Finder.
     pub(crate) select_anchor: Option<usize>,
+    /// A hand-built satin's rail width, mm, as last measured: (its uid,
+    /// the document's revision then, the width). Measuring reads the path.
+    pub(crate) rail_w: Option<(usize, u64, f64)>,
     /// The Layers list being drawn or acted on is the Sequence panel's.
     pub(crate) in_sequence: bool,
     /// The layers being dragged are the Sequence panel's rows.
@@ -5867,6 +5870,29 @@ impl Studio {
             0.0
         };
         let mut to_angle_tool = false;
+        // A satin built with rails (N, from scratch): how far apart they
+        // are, to set (Rails, above Density).
+        let rail_w = if current == Kind::Satin && self.doc.shapes[i].params.rails.is_some() {
+            let (uid, rev) = (self.doc.shapes[i].uid, self.doc.rev());
+            match self.dock_ui.rail_w {
+                Some((u, r, w)) if u == uid && r == rev => Some(w),
+                _ => {
+                    let w = self.doc.rail_width(i).ok();
+                    if let Some(w) = w {
+                        self.dock_ui.rail_w = Some((uid, rev, w));
+                    }
+                    w
+                }
+            }
+        } else {
+            None
+        };
+        let picked: Vec<zigzag::bezier::AnchorRef> = if self.path_edit.points_of == Some(self.doc.shapes[i].uid) {
+            self.path_edit.selected.clone()
+        } else {
+            Vec::new()
+        };
+        let mut rail_by: Option<f64> = None;
         let color_now = self.doc.shapes[i].color;
         let advanced = self.prefs.advanced;
         let pr = &mut self.doc.shapes[i].params;
@@ -6145,6 +6171,36 @@ impl Studio {
                         0.1,
                         "",
                     );
+                }
+                if let Some(w) = rail_w {
+                    fm.row(tr("Rails"), |ui, _| {
+                        let mut v = w;
+                        let r = ui.add(
+                            egui::DragValue::new(&mut v)
+                                .range(0.3..=30.0)
+                                .speed(0.05)
+                                .fixed_decimals(1)
+                                .suffix(" mm"),
+                        );
+                        let tip = if picked.is_empty() {
+                            tr("How far apart the rails are (on average). Change it and both rails move evenly in or out; tapers keep their shape. Pick points with Direct Selection (A) to change only there.")
+                        } else {
+                            tr("Only the points picked move in or out.")
+                        };
+                        let r = r.on_hover_text(tip);
+                        if (r.drag_stopped() || r.lost_focus()) && (v - w).abs() > 0.01 {
+                            rail_by = Some(v - w);
+                        }
+                        if ui.small_button("−").on_hover_text(tr("0.2 mm narrower")).clicked() {
+                            rail_by = Some(-0.2);
+                        }
+                        if ui.small_button("+").on_hover_text(tr("0.2 mm wider")).clicked() {
+                            rail_by = Some(0.2);
+                        }
+                        if !picked.is_empty() {
+                            caption(ui, tr("picked points"));
+                        }
+                    });
                 }
                 value_row(
                     fm,
@@ -6538,6 +6594,19 @@ impl Studio {
         });
         if to_angle_tool {
             self.tool = Tool::Angle;
+        }
+        if let Some(by) = rail_by {
+            let only = (!picked.is_empty()).then_some(picked.as_slice());
+            match self.structural(|d| d.widen_rails(i, by, only)) {
+                Ok(()) => {
+                    self.status = if by > 0.0 {
+                        tr!("Rails {mm} mm wider.", mm = format!("{by:.1}"))
+                    } else {
+                        tr!("Rails {mm} mm narrower.", mm = format!("{:.1}", -by))
+                    };
+                }
+                Err(e) => self.status = tr!("Couldn't change the rails: {error}", error = format!("{e:#}")),
+            }
         }
         let left_out = left_out
             + if current != Kind::Skip {

@@ -667,6 +667,86 @@ impl Document {
         Ok(uid)
     }
 
+    /// A hand-built satin's width (its `rails`): the mean distance, mm,
+    /// from each rail's points to the other rail.
+    pub fn rail_width(&self, i: usize) -> Result<f64> {
+        let (path, ra, rb) = self.rails_of(i)?;
+        let (la, lb) = (rail_line(&path[ra]), rail_line(&path[rb]));
+        let d: Vec<f64> = path[ra]
+            .anchors
+            .iter()
+            .map(|a| nearest_on_line(a.p, &lb).0)
+            .chain(path[rb].anchors.iter().map(|a| nearest_on_line(a.p, &la).0))
+            .collect();
+        if d.is_empty() {
+            bail!("the satin has no rails");
+        }
+        Ok(d.iter().sum::<f64>() / d.len() as f64 / 10.0)
+    }
+
+    /// A hand-built satin made `by_mm` wider (narrower, below 0): each
+    /// rail's points pushed half of it away from the other rail (their
+    /// handles with them), so a taper keeps its shape; the angle lines
+    /// across reach as much further. `only`: just these points (subpath,
+    /// anchor), the rest left where they are.
+    pub fn widen_rails(&mut self, i: usize, by_mm: f64, only: Option<&[bezier::AnchorRef]>) -> Result<()> {
+        let (mut path, ra, rb) = self.rails_of(i)?;
+        let half = by_mm * 10.0 / 2.0;
+        let (la, lb) = (rail_line(&path[ra]), rail_line(&path[rb]));
+        let mut moved = 0;
+        for (r, other) in [(ra, &lb), (rb, &la)] {
+            for k in 0..path[r].anchors.len() {
+                if only.is_some_and(|o| !o.contains(&(r, k))) {
+                    continue;
+                }
+                let a = path[r].anchors[k];
+                let (dist, q) = nearest_on_line(a.p, other);
+                if dist < 1e-6 {
+                    continue;
+                }
+                // (Never past the other rail: at least 0.2 mm left.)
+                let step = half.max(-(dist - 2.0) / 2.0);
+                let m = (a.p - q) * (step / dist);
+                path[r].anchors[k] = Anchor { p: a.p + m, h_in: a.h_in + m, h_out: a.h_out + m };
+                moved += 1;
+            }
+        }
+        if moved == 0 {
+            bail!("pick points on the rails (with Direct Selection) to widen them there");
+        }
+        // The angle lines across, as much longer at each end (only where
+        // the whole satin changes: picked points keep them).
+        if only.is_none() {
+            for (k, sp) in path.iter_mut().enumerate() {
+                if k == ra || k == rb || sp.anchors.len() != 2 {
+                    continue;
+                }
+                let (a, b) = (sp.anchors[0].p, sp.anchors[1].p);
+                let len = a.dist(b);
+                if len < 1e-6 {
+                    continue;
+                }
+                let u = (b - a) * (1.0 / len);
+                let (na, nb) = (a - u * half, b + u * half);
+                sp.anchors[0] = Anchor { p: na, h_in: na, h_out: na };
+                sp.anchors[1] = Anchor { p: nb, h_in: nb, h_out: nb };
+            }
+        }
+        self.set_path(i, &path)
+    }
+
+    /// Shape `i`'s path and its two rails' places in it.
+    fn rails_of(&self, i: usize) -> Result<(BezPath, usize, usize)> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no object {i}"))?;
+        let (ra, rb) = s.params.rails.ok_or_else(|| anyhow!("not a satin built with rails"))?;
+        let path = self.edit_path(i)?;
+        let (ra, rb) = (ra as usize - 1, rb as usize - 1);
+        if ra >= path.len() || rb >= path.len() || ra == rb {
+            bail!("the satin's rails aren't in its path");
+        }
+        Ok((path, ra, rb))
+    }
+
     /// A closing line (Shift+N on a shape started from scratch): where its
     /// satin's rails may cross from one edge of the outline to another,
     /// keeping a stroke to its own side at a crossing. Kept in `splits`.
@@ -1201,9 +1281,70 @@ fn open(pts: &[P]) -> SubPath {
     }
 }
 
+/// A rail as a line of points close enough to measure against.
+fn rail_line(sp: &SubPath) -> Vec<P> {
+    let mut v = Vec::new();
+    for (a, b) in sp.segments() {
+        let pts = bezier::sample(&sp.cubic(a, b), 16);
+        let skip = usize::from(!v.is_empty());
+        v.extend(pts.into_iter().skip(skip));
+    }
+    if v.is_empty() {
+        v.extend(sp.anchors.iter().map(|a| a.p));
+    }
+    v
+}
+
+/// How far `p` is from `line`, and the nearest point on it.
+fn nearest_on_line(p: P, line: &[P]) -> (f64, P) {
+    let mut best = (f64::INFINITY, p);
+    if line.len() == 1 {
+        return (p.dist(line[0]), line[0]);
+    }
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let ab = b - a;
+        let len2 = ab.x * ab.x + ab.y * ab.y;
+        let t = if len2 > 0.0 { (((p - a).x * ab.x + (p - a).y * ab.y) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let q = a + ab * t;
+        let d = p.dist(q);
+        if d < best.0 {
+            best = (d, q);
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rails_widen_evenly_and_only_where_points_are_picked() {
+        // Two rails 4 mm apart (one 2 mm and one 6 mm down), and an angle
+        // line across.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <path id="bar satin rails=1+2" d="M 10 2 L 50 2 M 10 6 L 50 6 M 30 1 L 30 7" fill="none" stroke="#000" stroke-width="0.5"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = d.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        let w = d.rail_width(i).unwrap();
+        assert!((w - 4.0).abs() < 0.01, "{w}");
+        d.widen_rails(i, 1.0, None).unwrap();
+        let i = d.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        assert!((d.rail_width(i).unwrap() - 5.0).abs() < 0.01);
+        // The angle line still reaches past both rails.
+        let path = d.edit_path(i).unwrap();
+        let ys: Vec<f64> = path[2].anchors.iter().map(|a| a.p.y).collect();
+        let (top, bottom) = (path[0].anchors[0].p.y, path[1].anchors[0].p.y);
+        assert!(ys.iter().any(|&y| y < top) && ys.iter().any(|&y| y > bottom), "{ys:?} {top} {bottom}");
+        // Narrower again, only at the first point of the top rail.
+        d.widen_rails(i, -2.0, Some(&[(0, 0)])).unwrap();
+        let path = d.edit_path(i).unwrap();
+        let gap = |k: usize| (path[1].anchors[k].p.y - path[0].anchors[k].p.y) / 10.0;
+        assert!((gap(0) - 4.0).abs() < 0.01, "picked end narrower: {}", gap(0));
+        assert!((gap(1) - 5.0).abs() < 0.01, "the other end as it was: {}", gap(1));
+    }
 
     /// An H, 20 mm tall, its stems 3 mm wide and its bar 2 mm, as one
     /// filled shape sewn in satin.
