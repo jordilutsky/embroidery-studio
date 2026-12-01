@@ -365,6 +365,10 @@ pub struct Params {
     /// to where the next stroke starts, sewn just before the satin it ends
     /// under (which covers it). `walk` in an id.
     pub walk: Option<bool>,
+    /// A rail line drawn by hand (Shift+N): an outside edge to build a satin
+    /// on, not sewn itself (Don't Stitch) until N makes a satin of two of
+    /// them. `railline` in an id.
+    pub rail_line: Option<bool>,
     /// Force a cut before this object; false/None lets the planner decide.
     pub trim_before: Option<bool>,
     /// Hidden: not shown and not sewn (its stitch settings are kept for
@@ -711,6 +715,7 @@ impl Params {
             held: child.held.clone(),
             splits: child.splits.clone(),
             walk: child.walk,
+            rail_line: child.rail_line,
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
             trim_before: child.trim_before.or(self.trim_before),
@@ -769,6 +774,10 @@ impl Params {
             }
             "walk" => {
                 self.walk = Some(true);
+                return;
+            }
+            "railline" => {
+                self.rail_line = Some(true);
                 return;
             }
             "spiral" => {
@@ -936,6 +945,9 @@ impl Params {
         }
         if self.walk == Some(true) {
             t.push("walk".into());
+        }
+        if self.rail_line == Some(true) {
+            t.push("railline".into());
         }
         if let Some(j) = self.join {
             t.push(format!("join={}", j.name()));

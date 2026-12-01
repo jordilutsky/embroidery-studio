@@ -295,7 +295,8 @@ pub fn tool(t: Tool) -> ToolEntry {
             None,
             "Build a satin by hand, rung by rung.",
             &[
-                "Select a hand-built satin (or click a piece of an automatic one to take it over).",
+                "Shift+N: draw rail lines (outside edges) point to point, where there's no edge yet: across an X, or from nothing.",
+                "N: click a point on one rail, then on the other; with two rail lines drawn, that makes the satin between them.",
                 "Click a point on one rail, then a point on the other: the stitches lie along that line there.",
                 "The stitches blend from one rung to the next.",
             ],

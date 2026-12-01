@@ -114,6 +114,16 @@ impl Studio {
             self.split_canvas(ui, resp, painter, rect, i);
             return;
         }
+        // Shift+N with no satin selected: draw rail lines (outside edges)
+        // point to point; N with no satin selected: rail line to rail line
+        // makes a satin between them.
+        let on_satin = self.sel_index().is_some_and(|i| {
+            self.doc.shapes.get(i).is_some_and(|s| s.params.kind == Some(zigzag::params::Kind::Satin))
+        });
+        if self.tool == Tool::Rails && !on_satin {
+            self.free_rails_canvas(ui, resp, painter, rect, cutting);
+            return;
+        }
         // N or Z on a traced satin: its own rails and angle lines (the
         // purple ones), to change straight away.
         if !cutting
@@ -259,7 +269,7 @@ impl Studio {
                             } else if split {
                                 tr("Split: two columns, each ending on the line. J fuses them back into one run.").into()
                             } else {
-                                tr("Cut across: two satins, each ending on the line. Click the next pair.").into()
+                                tr("Rail line drawn across: two satins, each ending on it. Click the next pair.").into()
                             };
                         }
                         (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
@@ -294,6 +304,193 @@ impl Studio {
             let mut path = r.path.clone();
             path.push(rung(hit.at, across));
             self.set_rails_path(r.i, path, tr("Angle line added. Drag its dots to tilt it."));
+        }
+    }
+
+    /// Rails drawn by hand, from nothing. Shift+N: click a point (any path's
+    /// point, or a rail line's end), then another: a rail line between them
+    /// (from a rail line's end: that line goes on). Lets go after each.
+    /// N: click a point on one rail line, then on another: a satin between
+    /// them, its first angle line there (the two lines are its rails).
+    fn free_rails_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+        drawing: bool,
+    ) {
+        self.want_cursor(Glyph::Cross(Some(Icon::Rails)));
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let to_d = |s: Pos2| self.view.to_design(rect, s);
+        let px = self.view.scale as f64 / 10.0;
+        let tol = REACH as f64 / px;
+        // The rail lines drawn so far.
+        let lines: Vec<(usize, BezPath)> = self
+            .doc
+            .shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.params.rail_line == Some(true))
+            .filter_map(|(k, _)| Some((k, self.doc.edit_path(k).ok()?)))
+            .collect();
+        for (_, path) in &lines {
+            for sp in path {
+                for (x, y) in sp.segments() {
+                    let pts: Vec<Pos2> = zigzag::bezier::sample(&sp.cubic(x, y), 12).into_iter().map(to_s).collect();
+                    painter.add(egui::Shape::line(pts, Stroke::new(2.5, RAIL)));
+                }
+            }
+        }
+        if ui.input(|k| k.key_pressed(egui::Key::Escape)) {
+            self.view_tools.rail_draw_from = None;
+            self.view_tools.rail_from = None;
+        }
+        let hover = resp.hover_pos();
+        if drawing {
+            // Points to draw from and to: every path's points.
+            let mut points: Vec<P> = Vec::new();
+            for k in 0..self.doc.shapes.len() {
+                if let Ok(path) = self.doc.edit_path(k) {
+                    points.extend(path.iter().flat_map(|sp| sp.anchors.iter().map(|a| a.p)));
+                }
+            }
+            let near = |pos: Option<Pos2>| -> Option<P> {
+                let pos = pos?;
+                points
+                    .iter()
+                    .map(|&q| (to_s(q).distance(pos), q))
+                    .filter(|(d, _)| *d <= REACH)
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|(_, q)| q)
+            };
+            let hot = near(hover);
+            if let Some(h) = hot {
+                painter.rect_stroke(Rect::from_center_size(to_s(h), egui::Vec2::splat(10.0)), 0.0, Stroke::new(1.5, RAIL), egui::StrokeKind::Inside);
+            }
+            if let (Some(a), Some(h)) = (self.view_tools.rail_draw_from, hover) {
+                painter.line_segment([to_s(a), hot.map_or(h, to_s)], Stroke::new(2.5, RAIL));
+            }
+            if !resp.clicked() {
+                return;
+            }
+            // (A point, or anywhere: a rail line needn't start on one.)
+            let Some(q) = resp.interact_pointer_pos().map(|s| near(Some(s)).unwrap_or(to_d(s))) else { return };
+            let Some(a) = self.view_tools.rail_draw_from.take() else {
+                self.view_tools.rail_draw_from = Some(q);
+                self.status = tr("Rail line: now click where it goes to.").into();
+                return;
+            };
+            if a.dist(q) < 1.0 {
+                return;
+            }
+            // From a rail line's end: that line goes on. Else a new one.
+            let goes_on = lines.iter().find_map(|(k, path)| {
+                let sp = path.first()?;
+                let (s, e) = (sp.anchors.first()?.p, sp.anchors.last()?.p);
+                if e.dist(a) < 1.0 {
+                    Some((*k, true))
+                } else if s.dist(a) < 1.0 {
+                    Some((*k, false))
+                } else {
+                    None
+                }
+            });
+            let color = self.sel_index().and_then(|k| self.doc.shapes.get(k)).map_or([0, 0, 0], |s| s.color);
+            let done = self.structural(|d| {
+                if let Some((k, at_end)) = goes_on {
+                    let mut path = d.edit_path(k)?;
+                    if let Some(sp) = path.first_mut() {
+                        if at_end {
+                            sp.anchors.push(Anchor::corner(q));
+                        } else {
+                            sp.anchors.insert(0, Anchor::corner(q));
+                        }
+                    }
+                    d.set_path(k, &path)
+                } else {
+                    let k = d.add_drawing_path(&vec![rung(a, q)], color, zigzag::params::Kind::Skip)?;
+                    d.shapes[k].params.rail_line = Some(true);
+                    d.sync()
+                }
+            });
+            self.status = match done {
+                Ok(()) => tr("Rail line drawn. Click its end to go on, or start another. N: join two rail lines into a satin.").into(),
+                Err(e) => format!("{}: {e}", tr("Couldn't draw it")),
+            };
+            return;
+        }
+        // N: a point on one rail line, then on another.
+        if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
+            painter.line_segment([to_s(from.at), h], Stroke::new(1.5, RUNG));
+        }
+        if !resp.clicked() {
+            if lines.is_empty() && resp.hovered() {
+                self.status = tr("Rails: Shift+N to draw rail lines, or select a satin.").into();
+            }
+            return;
+        }
+        let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
+        let hit = lines.iter().find_map(|(k, path)| {
+            let (_, a, t) = hit_segment(path, q, tol)?;
+            let sp = &path[0];
+            let b = if a + 1 < sp.anchors.len() { a + 1 } else { 0 };
+            Some((*k, cubic_at(&sp.cubic(a, b), t)))
+        });
+        let Some((k, at)) = hit else {
+            self.view_tools.rail_from = None;
+            return;
+        };
+        let uid = self.doc.shapes[k].uid;
+        match self.view_tools.rail_from {
+            Some(from) if from.rail != uid => {
+                self.view_tools.rail_from = None;
+                let first_uid = from.rail;
+                let mut made = None;
+                let done = self.structural(|d| {
+                    let find = |d: &zigzag::document::Document, u: usize| {
+                        d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow::anyhow!("lost"))
+                    };
+                    let (a, b) = (find(d, first_uid)?, find(d, uid)?);
+                    let ra = d.edit_path(a)?.into_iter().next().ok_or_else(|| anyhow::anyhow!("empty"))?;
+                    let mut rb = d.edit_path(b)?.into_iter().next().ok_or_else(|| anyhow::anyhow!("empty"))?;
+                    // The second the same way round as the first.
+                    let (a0, a1) = (ra.anchors[0].p, ra.anchors[ra.anchors.len() - 1].p);
+                    let (b0, b1) = (rb.anchors[0].p, rb.anchors[rb.anchors.len() - 1].p);
+                    if a0.dist(b0) + a1.dist(b1) > a0.dist(b1) + a1.dist(b0) {
+                        rb.anchors.reverse();
+                        for an in rb.anchors.iter_mut() {
+                            std::mem::swap(&mut an.h_in, &mut an.h_out);
+                        }
+                    }
+                    let s = &mut d.shapes[a].params;
+                    s.kind = Some(zigzag::params::Kind::Satin);
+                    s.rails = Some((1, 2));
+                    s.rail_line = None;
+                    d.sync()?;
+                    let a = find(d, first_uid)?;
+                    d.set_path(a, &vec![ra, rb, rung(from.at, at)])?;
+                    let b = find(d, uid)?;
+                    d.delete(b)?;
+                    made = Some(find(d, first_uid)?);
+                    Ok(())
+                });
+                match (done, made) {
+                    (Ok(()), Some(n)) => {
+                        self.select_index(Some(n));
+                        self.status = tr("Satin made between the two rail lines. Keep clicking rail to rail to add angle lines.").into();
+                    }
+                    (Err(e), _) => {
+                        self.undo.pop();
+                        self.status = format!("{}: {e}", tr("Couldn't make the satin"));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {
+                self.view_tools.rail_from = Some(RailPoint { at, rail: uid });
+                self.status = tr("Now click a point on the other rail line.").into();
+            }
         }
     }
 
@@ -612,7 +809,7 @@ impl Studio {
             return;
         }
         let Some(q) = near(resp.interact_pointer_pos()) else {
-            self.status = tr("Click one of the shape's points (the squares).").into();
+            self.status = tr("Click one of the shape's points (the squares) to draw the rail line from.").into();
             return;
         };
         match self.view_tools.split_from.take() {
@@ -660,8 +857,8 @@ impl Studio {
                 }
             }
             Some(a) if a.dist(q) > 1.0 => match self.structural(|d| d.add_split(i, a, q)) {
-                Ok(()) => self.status = tr("Cut along that line: each part ends on it. Click the next pair.").into(),
-                Err(e) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
+                Ok(()) => self.status = tr("Rail line drawn: an edge there now (at an X, the front stroke runs between your two lines and the other stops on them). Click the next pair.").into(),
+                Err(e) => self.status = format!("{}: {e}", tr("Couldn't draw the rail line")),
             },
             _ => {
                 self.view_tools.split_from = Some(q);
