@@ -61,6 +61,8 @@ pub struct ViewTools {
     pub walk: Vec<zigzag::geom::P>,
     /// Y / Shift+N on a traced satin: the point the line starts at.
     pub split_from: Option<zigzag::geom::P>,
+    /// Y / Shift+N: the shape (uid) the line is being drawn on.
+    pub split_on: Option<usize>,
     /// N / Z on a traced satin: the angle line whose end is being dragged
     /// (its place among those shown, and whether it's the end on the first
     /// rail).
@@ -144,6 +146,7 @@ impl Default for ViewTools {
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,
+            split_on: None,
             auto_rung: None,
             show_dots: false,
             edge_first: None,

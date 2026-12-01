@@ -103,13 +103,29 @@ impl Studio {
         let cutting = self.tool == Tool::Split || (n_tool && ui.input(|i| i.modifiers.shift));
         // Y or Shift+N on a traced (filled) satin: a line from one of its
         // points to another, cut along before it's cut into columns.
+        // (The traced satin selected, or else the one under the pointer, or
+        // the one a line's being drawn on.)
+        let filled_satin = |s: &zigzag::svg::Shape| {
+            s.params.kind == Some(zigzag::params::Kind::Satin)
+                && s.params.rails.is_none()
+                && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+        };
+        let under = resp.hover_pos().map(|q| self.view.to_design(rect, q)).and_then(|at| {
+            (0..self.doc.shapes.len()).rev().find(|&k| {
+                filled_satin(&self.doc.shapes[k])
+                    && zigzag::checks::satin_area(&self.doc.shapes[k])
+                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+            })
+        });
+        let cut_on = self
+            .view_tools
+            .split_on
+            .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+            .or(self.sel_index().filter(|&i| self.doc.shapes.get(i).is_some_and(filled_satin)))
+            .or(if self.sel_index().is_none() { under } else { None });
         if cutting
             && self.railed().is_none()
-            && let Some(i) = self.sel_index()
-            && self.doc.shapes.get(i).is_some_and(|s| {
-                s.params.kind == Some(zigzag::params::Kind::Satin)
-                    && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
-            })
+            && let Some(i) = cut_on
         {
             self.split_canvas(ui, resp, painter, rect, i);
             return;
@@ -839,6 +855,7 @@ impl Studio {
         }
         if ui.input(|k| k.key_pressed(egui::Key::Escape)) {
             self.view_tools.split_from = None;
+            self.view_tools.split_on = None;
         }
         let hover = resp.hover_pos();
         let near = |pos: Option<Pos2>| -> Option<P> {
@@ -863,10 +880,15 @@ impl Studio {
         if !resp.clicked() {
             return;
         }
-        let Some(q) = near(resp.interact_pointer_pos()) else {
-            self.status = tr("Click one of the shape's points (the squares) to draw the rail line from.").into();
-            return;
-        };
+        // Near a point or corner: there; else just where it was clicked.
+        let Some(at) = resp.interact_pointer_pos() else { return };
+        let q = near(Some(at)).unwrap_or_else(|| self.view.to_design(rect, at));
+        let uid = self.doc.shapes[i].uid;
+        if self.view_tools.split_from.is_none() {
+            self.view_tools.split_on = Some(uid);
+        } else {
+            self.view_tools.split_on = None;
+        }
         match self.view_tools.split_from.take() {
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split => {
                 // Y: the piece the line is in, taken over by hand, then cut
