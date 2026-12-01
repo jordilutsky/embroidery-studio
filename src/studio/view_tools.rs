@@ -57,6 +57,13 @@ pub struct ViewTools {
     pub sections_kept: std::cell::RefCell<Option<(u64, Vec<crate::pieces::Section>)>>,
     /// Rails (N): the point picked on the first rail, for the rung.
     pub rail_from: Option<crate::rails::RailPoint>,
+    /// N from scratch: the first end of the angle line being drawn, the
+    /// stroke's angle lines so far, the satin made of them (uid), and the
+    /// first end of a closing line (Shift+N).
+    pub scratch_from: Option<zigzag::geom::P>,
+    pub scratch_rungs: Vec<(zigzag::geom::P, zigzag::geom::P)>,
+    pub scratch_made: Option<usize>,
+    pub close_from: Option<zigzag::geom::P>,
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
@@ -147,6 +154,10 @@ impl Default for ViewTools {
             join_point: None,
             sections_kept: std::cell::RefCell::new(None),
             rail_from: None,
+            scratch_from: None,
+            scratch_rungs: Vec::new(),
+            scratch_made: None,
+            close_from: None,
             rung_drag: None,
             walk: Vec::new(),
             split_from: None,

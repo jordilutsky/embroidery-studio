@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 /// Rungs on a piece of satin no further apart than this (units): enough to
 /// hold its stitches square to it, as the column it came from had them.
-const RUNG_EVERY: f64 = 15.0;
+const RUNG_EVERY: f64 = 80.0;
 
 /// How far past each rail a rung reaches (of the column's width there), so
 /// that it's seen to cross both.
@@ -623,6 +623,58 @@ impl Document {
     /// settings of satin `i`, put just after it; `i` no longer sews its
     /// columns `held`. Returns the new object.
     fn add_rails_after(&mut self, i: usize, rails: &Rails, held: &[usize], label: &str) -> Result<usize> {
+        self.add_path_after(i, &rails_path(rails), held, label)
+    }
+
+    /// Start from scratch (N on a shape shown hollow): a hand-built satin
+    /// between `rail_a` and `rail_b` (stretches of shape `src`'s outline)
+    /// with just the angle lines drawn, `rungs`; it takes the place of
+    /// the one made before for the same stroke (`replace`, a uid), if any.
+    /// Returns the new satin's uid.
+    pub fn satin_from_rungs(
+        &mut self,
+        src: usize,
+        rail_a: &[P],
+        rail_b: &[P],
+        rungs: &[(P, P)],
+        replace: Option<usize>,
+    ) -> Result<usize> {
+        if rail_a.len() < 2 || rail_b.len() < 2 || rungs.len() < 2 {
+            bail!("draw two angle lines or more");
+        }
+        let mut next = self.clone();
+        if let Some(u) = replace
+            && let Some(k) = next.shapes.iter().position(|s| s.uid == u)
+        {
+            next.delete(k)?;
+        }
+        let i = next.shapes.iter().position(|s| s.uid == src).ok_or_else(|| anyhow!("the shape went away"))?;
+        let mut path = vec![rail(rail_a), rail(rail_b)];
+        for &(a, b) in rungs {
+            let over = (b - a) * RUNG_OVER;
+            path.push(open(&[a - over, b + over]));
+        }
+        let n = next.add_path_after(i, &path, &[], "scratch")?;
+        let uid = next.shapes[n].uid;
+        *self = next;
+        Ok(uid)
+    }
+
+    /// A closing line (Shift+N on a shape started from scratch): where its
+    /// satin's rails may cross from one edge of the outline to another,
+    /// keeping a stroke to its own side at a crossing. Kept in `splits`.
+    pub fn add_closing_line(&mut self, i: usize, a: P, b: P) -> Result<()> {
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        if a.dist(b) < 1.0 {
+            bail!("click two different points");
+        }
+        let mut lines = s.params.splits.take().unwrap_or_default();
+        lines.push([a.x / 10.0, a.y / 10.0, b.x / 10.0, b.y / 10.0]);
+        s.params.splits = Some(lines);
+        self.sync()
+    }
+
+    fn add_path_after(&mut self, i: usize, path: &BezPath, held: &[usize], label: &str) -> Result<usize> {
         let s = &self.shapes[i];
         let uid = s.uid;
         let color = s.color;
@@ -663,7 +715,7 @@ impl Document {
                 n += 1;
             }
             let hex = format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2]);
-            let d = bezier::to_svg_d(&bezier::transform(&rails_path(rails), [0.1, 0.0, 0.0, 0.1, 0.0, 0.0]));
+            let d = bezier::to_svg_d(&bezier::transform(path, [0.1, 0.0, 0.0, 0.1, 0.0, 0.0]));
             let node = *by_id
                 .get(self.shapes[i].id.as_str())
                 .ok_or_else(|| anyhow!("element {} not found", self.shapes[i].id))?;

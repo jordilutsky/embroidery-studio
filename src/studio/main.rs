@@ -58,6 +58,7 @@ mod pieces;
 mod rails;
 mod walk;
 mod crossings;
+mod scratch;
 mod pen;
 mod perf_bench;
 mod plan_keep;

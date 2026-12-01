@@ -5777,26 +5777,6 @@ impl Studio {
         // The thread color is picked from the swatch in the tool strip.
         let f = self.doc.settings.fabric();
         theme::section_break(ui);
-        // With the start and end dots showing (D): its direction, switched
-        // in one click (green and red swap).
-        if self.view_tools.show_dots && current != Kind::Skip {
-            let mut switch = false;
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(tr("Direction")).color(pal_ui(ui).secondary));
-                if ui
-                    .button(tr("Switch start and end"))
-                    .on_hover_text(tr("Swap the green start and the red end: it sews the other way"))
-                    .clicked()
-                {
-                    switch = true;
-                }
-            });
-            if switch {
-                self.switch_direction(i);
-            }
-            theme::section_break(ui);
-        }
-
         let default_width = design::default_satin_width(&self.doc.shapes[i]);
         // Only a satin needs its width (worked out once, not every frame;
         // not at all while its text is being typed, when every keystroke

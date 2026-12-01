@@ -791,6 +791,8 @@ impl Studio {
         v.section_turn = None;
         v.piece_turn = None;
         v.rail_from = None;
+        v.scratch_from = None;
+        v.close_from = None;
         v.rail_draw_from = None;
         v.rung_drag = None;
         v.auto_rung = None;

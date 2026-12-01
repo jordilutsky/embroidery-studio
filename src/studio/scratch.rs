@@ -1,0 +1,578 @@
+//! Start from scratch (N, on a shape shown hollow), as in Embrowser: the
+//! shape solid, in its thread, with a pink outline. Click a point on the
+//! outline and another across: an angle line. From the second angle line
+//! on, the satin is made between them, its rails running along the outline
+//! from one angle line's end to the next. Shift+N: a closing line across
+//! (at a crossing), which the rails may take instead of going round the
+//! other stroke ("keeps the water in"). Return starts the next stroke.
+
+use crate::app::{Studio, Tool};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use zigzag::geom::P;
+use zigzag::i18n::tr;
+use zigzag::params::Kind;
+
+const PINK: Color32 = Color32::from_rgb(236, 72, 153);
+const RUNG: Color32 = Color32::from_rgb(40, 110, 255);
+const DOT: Color32 = Color32::from_rgb(160, 90, 230);
+const REACH: f32 = 10.0;
+
+/// The outlines as a graph: their points (and the extra ones put on them),
+/// each joined to the next along its ring, and the closing lines.
+struct Graph {
+    pts: Vec<P>,
+    adj: Vec<Vec<(usize, f64)>>,
+}
+
+impl Graph {
+    /// `rings` (closed), with each of `extra` put on its nearest edge, and
+    /// `links` (pairs of places in `extra`) joined straight. Returns the
+    /// graph and where each extra point is in it.
+    fn build(rings: &[Vec<P>], extra: &[P], links: &[(usize, usize)]) -> (Graph, Vec<usize>) {
+        let mut on: Vec<(usize, usize, f64)> = Vec::with_capacity(extra.len());
+        for &q in extra {
+            let mut best = (usize::MAX, 0usize, 0.0f64, f64::INFINITY);
+            for (r, ring) in rings.iter().enumerate() {
+                let n = ring.len();
+                if n < 2 {
+                    continue;
+                }
+                for s in 0..n {
+                    let (a, b) = (ring[s], ring[(s + 1) % n]);
+                    let (t, d) = project(a, b, q);
+                    if d < best.3 {
+                        best = (r, s, t, d);
+                    }
+                }
+            }
+            on.push((best.0, best.1, best.2));
+        }
+        let mut pts: Vec<P> = Vec::new();
+        let mut adj: Vec<Vec<(usize, f64)>> = Vec::new();
+        let mut ids = vec![usize::MAX; extra.len()];
+        for (r, ring) in rings.iter().enumerate() {
+            let n = ring.len();
+            if n < 2 {
+                continue;
+            }
+            let first = pts.len();
+            for s in 0..n {
+                pts.push(ring[s]);
+                adj.push(Vec::new());
+                let mut here: Vec<(f64, usize)> = on
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| o.0 == r && o.1 == s)
+                    .map(|(k, o)| (o.2, k))
+                    .collect();
+                here.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for (_, k) in here {
+                    ids[k] = pts.len();
+                    pts.push(extra[k]);
+                    adj.push(Vec::new());
+                }
+            }
+            let last = pts.len();
+            for v in first..last {
+                let w = if v + 1 < last { v + 1 } else { first };
+                let d = pts[v].dist(pts[w]);
+                adj[v].push((w, d));
+                adj[w].push((v, d));
+            }
+        }
+        for &(a, b) in links {
+            let (u, v) = (ids[a], ids[b]);
+            if u != usize::MAX && v != usize::MAX {
+                let d = pts[u].dist(pts[v]);
+                adj[u].push((v, d));
+                adj[v].push((u, d));
+            }
+        }
+        (Graph { pts, adj }, ids)
+    }
+
+    /// How far every point is from `src` along the graph, and the way back.
+    fn from(&self, src: usize) -> (Vec<f64>, Vec<usize>) {
+        let n = self.pts.len();
+        let mut dist = vec![f64::INFINITY; n];
+        let mut prev = vec![usize::MAX; n];
+        if src >= n {
+            return (dist, prev);
+        }
+        dist[src] = 0.0;
+        let mut heap = BinaryHeap::new();
+        heap.push(Reverse((0f64.to_bits(), src)));
+        while let Some(Reverse((bits, v))) = heap.pop() {
+            let d = f64::from_bits(bits);
+            if d > dist[v] {
+                continue;
+            }
+            for &(w, len) in &self.adj[v] {
+                let nd = d + len;
+                if nd < dist[w] {
+                    dist[w] = nd;
+                    prev[w] = v;
+                    heap.push(Reverse((nd.to_bits(), w)));
+                }
+            }
+        }
+        (dist, prev)
+    }
+
+    /// The points from `src` to `dst`, by `prev` (from [`Graph::from`]).
+    fn path(&self, prev: &[usize], src: usize, dst: usize) -> Option<Vec<P>> {
+        let mut out = vec![self.pts.get(dst).copied()?];
+        let mut v = dst;
+        while v != src {
+            v = *prev.get(v)?;
+            if v == usize::MAX {
+                return None;
+            }
+            out.push(self.pts[v]);
+        }
+        out.reverse();
+        Some(out)
+    }
+}
+
+/// Where along `a`–`b` (0 to 1) `q` is nearest, and how far it is.
+fn project(a: P, b: P, q: P) -> (f64, f64) {
+    let ab = b - a;
+    let len2 = ab.x * ab.x + ab.y * ab.y;
+    let t = if len2 <= 1e-12 {
+        0.0
+    } else {
+        (((q.x - a.x) * ab.x + (q.y - a.y) * ab.y) / len2).clamp(0.0, 1.0)
+    };
+    (t, (a + ab * t).dist(q))
+}
+
+/// The point of `rings` nearest `q`, and how far.
+fn nearest(rings: &[Vec<P>], q: P) -> Option<(P, f64)> {
+    let mut best: Option<(P, f64)> = None;
+    for ring in rings {
+        let n = ring.len();
+        if n < 2 {
+            continue;
+        }
+        for s in 0..n {
+            let (a, b) = (ring[s], ring[(s + 1) % n]);
+            let (t, d) = project(a, b, q);
+            if best.is_none_or(|x| d < x.1) {
+                best = Some((a + (b - a) * t, d));
+            }
+        }
+    }
+    best
+}
+
+impl Studio {
+    /// The shapes N builds on from scratch: the selected filled shapes
+    /// shown hollow (not sewn).
+    pub(crate) fn scratch_shapes(&self) -> Vec<usize> {
+        self.sel_indices()
+            .into_iter()
+            .filter(|&i| {
+                self.doc.shapes.get(i).is_some_and(|s| {
+                    s.params.kind == Some(Kind::Skip)
+                        && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+                        && s.params.rail_line != Some(true)
+                        && s.params.rails.is_none()
+                })
+            })
+            .collect()
+    }
+
+    fn scratch_rings(&self, srcs: &[usize]) -> Vec<Vec<P>> {
+        srcs.iter()
+            .flat_map(|&i| match &self.doc.shapes[i].geometry {
+                zigzag::svg::Geometry::Fill { rings, .. } => rings.clone(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    fn scratch_closes(&self, srcs: &[usize]) -> Vec<(P, P)> {
+        srcs.iter()
+            .flat_map(|&i| {
+                self.doc.shapes[i]
+                    .params
+                    .splits
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+            })
+            .collect()
+    }
+
+    /// Put the selection back on the shapes being built on (by uid).
+    fn scratch_reselect(&mut self, uids: &[usize]) {
+        let idx: Vec<usize> =
+            uids.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
+        if !idx.is_empty() {
+            self.set_selection(&idx);
+        }
+    }
+
+    /// Canvas input and drawing for N from scratch on `srcs`.
+    pub(crate) fn scratch_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+        srcs: &[usize],
+        close_only: bool,
+    ) {
+        let rings = self.scratch_rings(srcs);
+        let closes = self.scratch_closes(srcs);
+        let view = self.view;
+        let to_s = |q: P| view.to_screen(rect, q);
+        let c = self.doc.shapes[srcs[0]].color;
+        let fill = Color32::from_rgb(c[0], c[1], c[2]);
+
+        // Solid, no stitches: across, line by line (even-odd, so holes stay open).
+        let scr: Vec<Vec<Pos2>> = rings.iter().map(|r| r.iter().map(|&q| to_s(q)).collect()).collect();
+        let (mut y0, mut y1) = (f32::INFINITY, f32::NEG_INFINITY);
+        for r in &scr {
+            for q in r {
+                y0 = y0.min(q.y);
+                y1 = y1.max(q.y);
+            }
+        }
+        y0 = y0.max(rect.top());
+        y1 = y1.min(rect.bottom());
+        let step = 1.5f32;
+        let mut y = y0.floor() + 0.5;
+        let mut xs: Vec<f32> = Vec::new();
+        while y <= y1 {
+            xs.clear();
+            for r in &scr {
+                let n = r.len();
+                for k in 0..n {
+                    let (a, b) = (r[k], r[(k + 1) % n]);
+                    if (a.y <= y) != (b.y <= y) {
+                        xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+                    }
+                }
+            }
+            xs.sort_by(f32::total_cmp);
+            for w in xs.chunks_exact(2) {
+                let (l, r) = (w[0].max(rect.left()), w[1].min(rect.right()));
+                if r > l {
+                    painter.line_segment([Pos2::new(l, y), Pos2::new(r, y)], Stroke::new(step + 0.4, fill));
+                }
+            }
+            y += step;
+        }
+        // The satins made on it so far: their stitches, over the solid.
+        let made: Vec<usize> = (0..self.doc.shapes.len())
+            .filter(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some() && s.id.contains("_scratch")
+            })
+            .collect();
+        let d = &self.design;
+        let light = Color32::from_gray(215);
+        for (b, block) in d.blocks.iter().enumerate() {
+            for (r, run) in block.runs.iter().enumerate() {
+                let Some(marks) = d.stitch_shapes.get(b).and_then(|x| x.get(r)) else { continue };
+                for (k, &(from, s)) in marks.iter().enumerate() {
+                    if !made.contains(&s) {
+                        continue;
+                    }
+                    let to = marks.get(k + 1).map_or(run.pts.len(), |m| m.0).min(run.pts.len());
+                    let pts: Vec<Pos2> = run.pts[from.min(to)..to].iter().map(|&q| to_s(q)).collect();
+                    if pts.len() >= 2 {
+                        painter.add(egui::Shape::line(pts, Stroke::new(0.7, light)));
+                    }
+                }
+            }
+        }
+        // The pink outline, and the closing lines.
+        for r in &scr {
+            if r.len() >= 2 {
+                painter.add(egui::Shape::closed_line(r.clone(), Stroke::new(1.6, PINK)));
+            }
+        }
+        for &(a, b) in &closes {
+            painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.5, PINK));
+        }
+        // The angle lines of the stroke being built.
+        for &(a, b) in &self.view_tools.scratch_rungs {
+            painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.0, RUNG));
+            painter.circle_filled(to_s(a), 4.0, DOT);
+            painter.circle_filled(to_s(b), 4.0, DOT);
+        }
+
+        let px = view.scale as f64 / 10.0;
+        let tol = REACH as f64 / px;
+        let hover = resp.hover_pos().map(|s| view.to_design(rect, s));
+        let snap = hover.and_then(|q| nearest(&rings, q)).filter(|x| x.1 <= tol).map(|x| x.0);
+        let shift = close_only || ui.input(|i| i.modifiers.shift);
+        let from = if shift { self.view_tools.close_from } else { self.view_tools.scratch_from };
+        if let Some(a) = from {
+            if let Some(h) = hover {
+                painter.line_segment(
+                    [to_s(a), to_s(snap.unwrap_or(h))],
+                    Stroke::new(1.5, if shift { PINK } else { RUNG }),
+                );
+            }
+            painter.circle_filled(to_s(a), 4.5, if shift { PINK } else { DOT });
+        }
+        if let Some(q) = snap {
+            painter.circle_stroke(to_s(q), 5.0, Stroke::new(1.5, Color32::WHITE));
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            self.view_tools.scratch_rungs.clear();
+            self.view_tools.scratch_made = None;
+            self.view_tools.scratch_from = None;
+            self.view_tools.close_from = None;
+            self.status = tr("Next stroke: click across the outline for its first angle line.").into();
+        }
+        if resp.hovered() && from.is_none() && self.view_tools.scratch_rungs.is_empty() {
+            self.status = tr("Click a point on the pink outline, then one across it: an angle line. Shift+click two points to close off a crossing.").into();
+        }
+        if !resp.clicked() {
+            return;
+        }
+        let Some(q) = snap else {
+            self.status = tr("Click on the pink outline.").into();
+            return;
+        };
+        let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
+        if shift {
+            let Some(a) = self.view_tools.close_from.take() else {
+                self.view_tools.close_from = Some(q);
+                return;
+            };
+            // On the shape nearest its first end.
+            let owner = srcs
+                .iter()
+                .copied()
+                .min_by(|&x, &y| {
+                    let dx = nearest(&self.scratch_rings(&[x]), a).map_or(f64::INFINITY, |n| n.1);
+                    let dy = nearest(&self.scratch_rings(&[y]), a).map_or(f64::INFINITY, |n| n.1);
+                    dx.total_cmp(&dy)
+                })
+                .unwrap_or(srcs[0]);
+            match self.structural(|d| d.add_closing_line(owner, a, q)) {
+                Ok(()) => self.status = tr("Closed off: the satin's edge can cross here.").into(),
+                Err(e) => self.status = format!("{e:#}"),
+            }
+            self.scratch_reselect(&uids);
+            let srcs = self.scratch_shapes();
+            if self.view_tools.scratch_rungs.len() >= 2 && !srcs.is_empty() {
+                self.scratch_rebuild(&srcs);
+            }
+            return;
+        }
+        let Some(a) = self.view_tools.scratch_from.take() else {
+            self.view_tools.scratch_from = Some(q);
+            return;
+        };
+        if a.dist(q) < 1.0 {
+            self.view_tools.scratch_from = Some(a);
+            return;
+        }
+        self.view_tools.scratch_rungs.push((a, q));
+        if self.view_tools.scratch_rungs.len() >= 2 {
+            self.scratch_rebuild(srcs);
+        } else {
+            self.status = tr("One angle line. Click across the outline again, further along the stroke.").into();
+        }
+    }
+
+    /// Make (again) the satin of the stroke being built: its rails along
+    /// the outline from one angle line's ends to the next one's.
+    fn scratch_rebuild(&mut self, srcs: &[usize]) {
+        let rungs = self.view_tools.scratch_rungs.clone();
+        if rungs.len() < 2 {
+            return;
+        }
+        let rings = self.scratch_rings(srcs);
+        let closes = self.scratch_closes(srcs);
+        let mut extra: Vec<P> = Vec::new();
+        for &(a, b) in &rungs {
+            extra.push(a);
+            extra.push(b);
+        }
+        let mut links = Vec::new();
+        for &(a, b) in &closes {
+            links.push((extra.len(), extra.len() + 1));
+            extra.push(a);
+            extra.push(b);
+        }
+        let (g, ids) = Graph::build(&rings, &extra, &links);
+        let mut ends: Vec<(usize, usize)> = (0..rungs.len()).map(|k| (ids[2 * k], ids[2 * k + 1])).collect();
+        let mut rail_a = vec![rungs[0].0];
+        let mut rail_b = vec![rungs[0].1];
+        let mut oriented = vec![rungs[0]];
+        for k in 1..ends.len() {
+            let (p, q) = ends[k - 1];
+            let (dp, pp) = g.from(p);
+            let (dq, pq) = g.from(q);
+            let (x, y) = ends[k];
+            let at = |v: &[f64], n: usize| v.get(n).copied().unwrap_or(f64::INFINITY);
+            let keep = at(&dp, x) + at(&dq, y);
+            let swap = at(&dp, y) + at(&dq, x);
+            if !keep.is_finite() && !swap.is_finite() {
+                self.status = tr("Those angle lines aren't on one outline. Close off the gap with Shift+N first.").into();
+                return;
+            }
+            let (x, y) = if swap < keep { (y, x) } else { (x, y) };
+            ends[k] = (x, y);
+            let (Some(pa), Some(pb)) = (g.path(&pp, p, x), g.path(&pq, q, y)) else {
+                return;
+            };
+            rail_a.extend(pa.into_iter().skip(1));
+            rail_b.extend(pb.into_iter().skip(1));
+            oriented.push((g.pts[x], g.pts[y]));
+        }
+        let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
+        let src = uids[0];
+        let replace = self.view_tools.scratch_made;
+        let mut made = None;
+        let done = self.structural(|d| {
+            made = Some(d.satin_from_rungs(src, &rail_a, &rail_b, &oriented, replace)?);
+            Ok(())
+        });
+        match done {
+            Ok(()) => {
+                self.view_tools.scratch_made = made;
+                self.status = tr("Satin made between your angle lines. Keep clicking across to carry it on; Return starts the next stroke.").into();
+            }
+            Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't make the satin")),
+        }
+        self.scratch_reselect(&uids);
+    }
+
+    /// The tool's own small panel, over the canvas's lower left (drag it
+    /// out of the way): what N can do with the selection (start from
+    /// scratch, or edit), and with the dots showing (D), Switch.
+    pub(crate) fn tool_popup(&mut self, ctx: &egui::Context, rect: Rect) {
+        let n_or_y = matches!(self.tool, Tool::Rails | Tool::Split);
+        let dots = self.view_tools.show_dots;
+        if !n_or_y && !dots {
+            return;
+        }
+        let sel = self.sel_indices();
+        let fills: Vec<usize> = sel
+            .iter()
+            .copied()
+            .filter(|&i| {
+                self.doc.shapes.get(i).is_some_and(|s| {
+                    matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+                        && s.params.rails.is_none()
+                        && s.params.rail_line != Some(true)
+                })
+            })
+            .collect();
+        let scratch = self.scratch_shapes();
+        enum Do {
+            Scratch,
+            Auto,
+            Next,
+            Switch(usize),
+            HideDots,
+        }
+        let mut act: Option<Do> = None;
+        egui::Window::new("tq-tool-popup")
+            .title_bar(false)
+            .resizable(false)
+            .collapsible(false)
+            .default_pos(Pos2::new(rect.left() + 16.0, rect.bottom() - 190.0))
+            .show(ctx, |ui| {
+                ui.set_max_width(260.0);
+                if n_or_y {
+                    ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
+                    if !scratch.is_empty() {
+                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Shift+click two points (or Y) to close off a crossing. Return: next stroke."));
+                        ui.horizontal(|ui| {
+                            if ui.button(tr("Next stroke")).clicked() {
+                                act = Some(Do::Next);
+                            }
+                            if ui.button(tr("Back to automatic")).clicked() {
+                                act = Some(Do::Auto);
+                            }
+                        });
+                    } else if !fills.is_empty() {
+                        ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
+                        ui.horizontal(|ui| {
+                            if ui.button(tr("Start from scratch")).on_hover_text(tr("Solid with a pink outline, nothing sewn: you draw every angle line")).clicked() {
+                                act = Some(Do::Scratch);
+                            }
+                            ui.label(egui::RichText::new(tr("or click the satin to edit")).weak());
+                        });
+                    } else {
+                        ui.label(tr("Select a shape: then start it from scratch, or edit its satin."));
+                    }
+                }
+                if dots {
+                    if n_or_y {
+                        ui.separator();
+                    }
+                    ui.label(egui::RichText::new(tr("D · Start and end")).strong());
+                    ui.horizontal(|ui| {
+                        match self.sel_index() {
+                            Some(i) => {
+                                if ui.button(tr("Switch start and end")).clicked() {
+                                    act = Some(Do::Switch(i));
+                                }
+                            }
+                            None => {
+                                ui.label(tr("Select a piece to switch it."));
+                            }
+                        }
+                        if ui.button(tr("Hide dots")).clicked() {
+                            act = Some(Do::HideDots);
+                        }
+                    });
+                }
+            });
+        match act {
+            None => {}
+            Some(Do::Scratch) => {
+                let uids: Vec<usize> = fills.iter().map(|&i| self.doc.shapes[i].uid).collect();
+                let done = self.structural(|d| {
+                    for &i in &fills {
+                        d.shapes[i].params.kind = Some(Kind::Skip);
+                    }
+                    Ok(())
+                });
+                self.scratch_reselect(&uids);
+                self.view_tools.scratch_rungs.clear();
+                self.view_tools.scratch_made = None;
+                self.status = match done {
+                    Ok(()) => tr("From scratch: click a point on the pink outline, then one across it, for your first angle line.").into(),
+                    Err(e) => format!("{e:#}"),
+                };
+            }
+            Some(Do::Auto) => {
+                let uids: Vec<usize> = scratch.iter().map(|&i| self.doc.shapes[i].uid).collect();
+                let done = self.structural(|d| {
+                    for &i in &scratch {
+                        d.shapes[i].params.kind = Some(Kind::Satin);
+                    }
+                    Ok(())
+                });
+                self.scratch_reselect(&uids);
+                self.status = match done {
+                    Ok(()) => tr("Sewn as the automatic satin again.").into(),
+                    Err(e) => format!("{e:#}"),
+                };
+            }
+            Some(Do::Next) => {
+                self.view_tools.scratch_rungs.clear();
+                self.view_tools.scratch_made = None;
+                self.view_tools.scratch_from = None;
+                self.view_tools.close_from = None;
+            }
+            Some(Do::Switch(i)) => self.switch_direction(i),
+            Some(Do::HideDots) => self.view_tools.show_dots = false,
+        }
+    }
+}

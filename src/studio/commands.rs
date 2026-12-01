@@ -1349,7 +1349,7 @@ impl Studio {
         {
             self.view_tools.show_dots = !self.view_tools.show_dots;
             self.status = if self.view_tools.show_dots {
-                tr("Start and end dots shown (D hides them). Switch start and end is in the Stitch panel.").into()
+                tr("Start and end dots shown (D hides them). Switch start and end is in the pop-up at the lower left.").into()
             } else {
                 tr("Start and end dots hidden (D shows them).").into()
             };
