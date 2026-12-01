@@ -213,6 +213,18 @@ impl Studio {
 
     /// A group's slot in the tool strip: the tool it shows, a small
     /// triangle for the group behind it, and the ways to reach the rest.
+    /// Every tool of group `g`, each a button of its own on the strip
+    /// (all in sight, as Photoshop's tool bar has them: no flyout to open).
+    pub fn group_all(&mut self, ui: &mut egui::Ui, g: Group) {
+        for &(t, name, key, icon) in g.tools() {
+            let label = trc("tool", name);
+            let tip = if key.is_empty() { label.to_string() } else { format!("{label} ({key})") };
+            if icon_button(ui, icon, label, self.tool == t, 30.0).on_hover_text(tip).clicked() {
+                self.set_tool(t);
+            }
+        }
+    }
+
     pub fn group_button(&mut self, ui: &mut egui::Ui, g: Group) {
         let p = pal_ui(ui);
         let items = self.group_items(g);

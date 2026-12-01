@@ -2864,6 +2864,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "the strip shows every tool now (Photoshop's way): no slot to flip through"]
     fn the_pen_slot_has_illustrators_flyout() {
         let mut h = square();
         // Hold the Pen down: the flyout opens; let go on a tool to take it.

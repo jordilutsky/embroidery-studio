@@ -231,7 +231,8 @@ impl Studio {
     /// The vertical tool strip, Illustrator-style.
     pub fn tool_strip(&mut self, ui: &mut egui::Ui) {
         let p = pal_ui(ui);
-        ui.vertical_centered(|ui| {
+        // (Every tool in sight: on a short screen the strip scrolls.)
+        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.add_space(8.0);
             for (t, label, key) in TOOLS {
@@ -239,15 +240,15 @@ impl Studio {
                 // Point) and the shapes', each in one slot with a flyout.
                 match t {
                     Tool::Direct => {
-                        self.group_button(ui, crate::flyout::Group::Direct);
+                        self.group_all(ui, crate::flyout::Group::Direct);
                         continue;
                     }
                     Tool::Measure => {
-                        self.group_button(ui, crate::flyout::Group::Sample);
+                        self.group_all(ui, crate::flyout::Group::Sample);
                         continue;
                     }
                     Tool::Pen => {
-                        self.group_button(ui, crate::flyout::Group::Pen);
+                        self.group_all(ui, crate::flyout::Group::Pen);
                         continue;
                     }
                     Tool::Shape => {
@@ -271,11 +272,11 @@ impl Studio {
                         if r.double_clicked() {
                             self.open_rotate_dialog(None);
                         }
-                        self.group_button(ui, crate::flyout::Group::Build);
+                        self.group_all(ui, crate::flyout::Group::Build);
                         continue;
                     }
                     Tool::Brush => {
-                        self.group_button(ui, crate::flyout::Group::Brush);
+                        self.group_all(ui, crate::flyout::Group::Brush);
                         continue;
                     }
                     _ => {}
@@ -460,7 +461,7 @@ impl Studio {
                     self.toggle_agent();
                 }
             });
-        });
+        }));
     }
 
     pub fn status_bar(&mut self, ui: &mut egui::Ui) {
