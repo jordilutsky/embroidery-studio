@@ -3035,9 +3035,11 @@ impl Studio {
     }
 
     /// Whether object `i` is sewn in pieces to list under it: a satin cut
-    /// into two or more columns (not a text: its letters are listed).
+    /// into two or more columns. Any object: traced, imported, drawn or a
+    /// text (whose letters are listed too). Pieces are the planner's
+    /// columns, worked out from the shape alone, not from letters.
     pub(crate) fn has_pieces(&self, i: usize) -> bool {
-        !self.doc.is_lettering(i) && self.design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2
+        self.design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2
     }
 
     /// Object `i`'s pieces as steps, the way the plan sews them now, each
@@ -3114,8 +3116,9 @@ impl Studio {
             return;
         }
         for uid in open {
-            if self.dock_ui.letters.get(&uid).is_some_and(|l| l.0 == self.replans)
-                || self.dock_ui.pieces.get(&uid).is_some_and(|l| l.0 == self.replans)
+            let lettering = self.doc.shapes.iter().position(|s| s.uid == uid).is_some_and(|i| self.doc.is_lettering(i));
+            if self.dock_ui.pieces.get(&uid).is_some_and(|l| l.0 == self.replans)
+                && (!lettering || self.dock_ui.letters.get(&uid).is_some_and(|l| l.0 == self.replans))
             {
                 continue;
             }
@@ -3123,11 +3126,11 @@ impl Studio {
                 self.dock_ui.open_texts.remove(&uid);
                 continue;
             };
+            if self.dock_ui.pieces.get(&uid).is_none_or(|l| l.0 != self.replans) {
+                let visits = self.piece_visits(i);
+                self.dock_ui.pieces.insert(uid, (self.replans, std::rc::Rc::new(visits)));
+            }
             if !self.doc.is_lettering(i) {
-                if self.dock_ui.pieces.get(&uid).is_none_or(|l| l.0 != self.replans) {
-                    let visits = self.piece_visits(i);
-                    self.dock_ui.pieces.insert(uid, (self.replans, std::rc::Rc::new(visits)));
-                }
                 continue;
             }
             let visits = self.letter_visits(i);
@@ -4431,17 +4434,17 @@ impl Studio {
                         );
                         let arrow = ui
                             .interact(at, ui.scope_id().with(("letters of", uid)), Sense::click())
-                            .on_hover_text(if in_pieces {
-                                tr("List its pieces in sewing order, with the cuts between them")
+                            .on_hover_text(if self.doc.is_lettering(i) {
+                                tr("List its letters, to set the thread between them, and its pieces")
                             } else {
-                                tr("List its letters, to set the thread between them")
+                                tr("List its pieces in sewing order, with the cuts between them")
                             });
                         arrow.widget_info(|| {
                             egui::WidgetInfo::selected(
                                 egui::Role::Button,
                                 true,
                                 open,
-                                if in_pieces { tr("Pieces") } else { tr("Letters") },
+                                if self.doc.is_lettering(i) { tr("Letters") } else { tr("Pieces") },
                             )
                         });
                         letters_arrow = Some((at, open, arrow.hovered()));
