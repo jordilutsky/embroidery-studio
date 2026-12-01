@@ -424,7 +424,7 @@ impl Studio {
     /// Traced satin `i`'s column `c` taken over by hand (O), its angle lines
     /// as they were, then `old` (the line nearest it) put where `new` is, or
     /// (no `old`) `new` added. One undo step.
-    fn rung_by_hand(&mut self, i: usize, c: usize, old: Option<(P, P)>, new: (P, P)) {
+    pub(crate) fn rung_by_hand(&mut self, i: usize, c: usize, old: Option<(P, P)>, new: (P, P)) {
         let mut made = None;
         let done = self.structural(|d| {
             let j = d.manual_piece(i, c)?;
@@ -556,4 +556,41 @@ fn near_on(pts: &[P], q: P) -> (P, f64) {
         }
     }
     best
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pieces::tests::{L, studio_with};
+    use zigzag::geom::P;
+
+    #[test]
+    fn z_on_a_traced_satin_takes_that_column_over_with_the_line_set() {
+        let mut s = studio_with(L);
+        let info = s.satin_info(0);
+        let (ra, rb) = info.rails[0].clone();
+        let (a, b) = (ra[ra.len() / 2], rb[rb.len() / 2]);
+        let moved = (a, b + (b - a) * 0.0 + P::new(0.0, 15.0));
+        s.rung_by_hand(0, 0, Some((a, b)), moved);
+        s.replan();
+        let k = s.sel_index().expect("the column, by hand, selected");
+        assert_eq!(s.doc.shapes[k].params.rails, Some((1, 2)), "{}", s.status);
+        assert_eq!(s.doc.shapes[0].params.held, Some(vec![0]), "the rest stays automatic");
+        let path = s.doc.edit_path(k).unwrap();
+        assert!(
+            path.iter().skip(2).any(|sp| sp.anchors.len() == 2 && sp.anchors[1].p.dist(moved.1) < 1e-6),
+            "the angle line where it was put"
+        );
+        assert!(s.design.per_shape[k] > 0);
+    }
+
+    #[test]
+    fn n_on_a_traced_satin_adds_a_rung_rail_to_rail() {
+        let mut s = studio_with(L);
+        let info = s.satin_info(0);
+        let (ra, rb) = info.rails[0].clone();
+        s.rung_by_hand(0, 0, None, (ra[1], rb[rb.len() - 2]));
+        s.replan();
+        let k = s.sel_index().unwrap();
+        assert_eq!(s.doc.shapes[k].params.rails, Some((1, 2)), "{}", s.status);
+    }
 }

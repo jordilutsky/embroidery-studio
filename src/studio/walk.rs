@@ -160,3 +160,41 @@ impl Studio {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::pieces::tests::{TWO_BARS, bounds, studio_with};
+    use zigzag::geom::P;
+
+    #[test]
+    fn a_walking_path_needn_t_connect_and_shows_a_warning_till_covered() {
+        let mut s = studio_with(TWO_BARS);
+        let n = s.doc.shapes.len();
+        // Out on the cloth, under nothing.
+        s.view_tools.walk = vec![P::new(-300.0, 600.0), P::new(-200.0, 650.0), P::new(-150.0, 700.0)];
+        s.finish_walk();
+        s.replan();
+        assert_eq!(s.doc.shapes.len(), n + 1, "kept: {}", s.status);
+        let w = s.sel_index().unwrap();
+        assert_eq!(s.doc.shapes[w].params.walk, Some(true));
+        let issues = zigzag::checks::check(&s.doc.shapes, &s.design, &s.doc.plan_options(), None);
+        assert!(issues.iter().any(|i| i.shape == Some(w) && i.message.contains("walking path shows")), "{issues:?}");
+    }
+
+    #[test]
+    fn a_walking_path_is_sewn_just_before_the_satin_it_ends_under() {
+        let mut s = studio_with(TWO_BARS);
+        // From the first bar's foot up inside the second bar.
+        let (a, b) = bounds(&s, 0);
+        let x2 = a.x + (b.x - a.x) * 0.95;
+        let y = (a.y + b.y) * 0.5;
+        s.view_tools.walk = vec![P::new(x2, b.y - 5.0), P::new(x2, y)];
+        s.finish_walk();
+        s.replan();
+        let w = s.sel_index().unwrap();
+        let pos = |k: usize| s.design.sew_order.iter().position(|&x| x == k).unwrap();
+        assert!(pos(w) < pos(0), "walk {} before the satin {}", pos(w), pos(0));
+        let issues = zigzag::checks::check(&s.doc.shapes, &s.design, &s.doc.plan_options(), None);
+        assert!(!issues.iter().any(|i| i.shape == Some(w) && i.message.contains("walking path shows")), "{issues:?}");
+    }
+}

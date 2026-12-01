@@ -36,6 +36,8 @@ jobs:
       - name: Build the app and the DMG
         env:
           MACOSX_DEPLOYMENT_TARGET: '11.0'
+          # Shown in the window title and About: which build this is.
+          TQ_BUILD: ${{ github.run_number }}
         run: bash packaging/macos/make-app.sh --dmg
 
       - name: What got built

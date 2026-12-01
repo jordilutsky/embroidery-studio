@@ -64,6 +64,9 @@ pub struct ViewTools {
     /// (its place among those shown, and whether it's the end on the first
     /// rail).
     pub auto_rung: Option<(usize, bool)>,
+    /// D: each section's start (green) and end (red) dots shown, in every
+    /// tool (Join Pieces shows them anyway).
+    pub show_dots: bool,
     /// Crossings: those found, and the plan they're of.
     pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
     pub points: bool,
@@ -132,6 +135,7 @@ impl Default for ViewTools {
             walk: Vec::new(),
             split_from: None,
             auto_rung: None,
+            show_dots: false,
             crossings: None,
             points: false,
             gpu_stitches: true,
@@ -533,6 +537,10 @@ impl Studio {
             self.view_tools.build.cancel();
             return;
         }
+        // D: every section's start and end, in any tool (J draws its own).
+        if self.tool != Tool::JoinPieces && self.tool != Tool::Walk {
+            self.section_dots(ui, painter, rect);
+        }
         match self.tool {
             Tool::Measure => self.measure_canvas(ui, resp, painter, rect),
             Tool::Eyedropper => self.eyedropper_canvas(ui, resp, painter, rect),
@@ -542,7 +550,10 @@ impl Studio {
             Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
             Tool::Manual => self.manual_canvas(ui, resp, painter, rect),
             Tool::Rails | Tool::AngleLines | Tool::Split => self.rails_canvas(ui, resp, painter, rect),
-            Tool::Walk => self.walk_canvas(ui, resp, painter, rect),
+            Tool::Walk => {
+                self.walk_canvas(ui, resp, painter, rect);
+                self.section_dots(ui, painter, rect);
+            }
             Tool::Crossings => self.crossings_canvas(ui, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),

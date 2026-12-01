@@ -103,7 +103,7 @@ impl Studio {
         out
     }
 
-    fn sections_now(&self) -> Vec<Section> {
+    pub(crate) fn sections_now(&self) -> Vec<Section> {
         let d = &self.design;
         let mut out = Vec::new();
         for (b, block) in d.blocks.iter().enumerate() {
@@ -513,6 +513,97 @@ impl Studio {
         }
     }
 
+    /// D: each section's start (green) and end (red), of what's selected
+    /// (everything, nothing selected).
+    pub fn section_dots(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
+        if !self.view_tools.show_dots {
+            return;
+        }
+        let p = crate::theme::pal(ui.ctx());
+        let sel = self.sel_indices();
+        for s in self.sections() {
+            if !sel.is_empty() && !s.shapes.iter().any(|k| sel.contains(k)) {
+                continue;
+            }
+            for (q, start) in [(s.start, true), (s.end, false)] {
+                let at = self.view.to_screen(rect, q);
+                painter.circle_filled(at, 6.0, Color32::WHITE);
+                painter.circle_filled(at, 4.5, dot_color(start, &p));
+            }
+        }
+    }
+
+    /// Switch start and end (the Stitch panel, dots showing): the green and
+    /// red of object `i` swapped, so it sews the other way. A section picked
+    /// in Join Pieces: that one; else each of the object's sections. A fill
+    /// or run: its start and end points swapped. One undo step.
+    pub(crate) fn switch_direction(&mut self, i: usize) {
+        let all = self.sections();
+        let picked: Vec<Section> = self
+            .view_tools
+            .join_pick
+            .1
+            .iter()
+            .filter_map(|&(b, r)| all.iter().find(|s| (s.b, s.r) == (b, r) && s.shapes == vec![i]).cloned())
+            .collect();
+        let mine: Vec<Section> = if picked.is_empty() {
+            all.iter().filter(|s| s.shapes.contains(&i) && !s.entries.is_empty()).cloned().collect()
+        } else {
+            picked
+        };
+        let is_satin = self.doc.shapes.get(i).is_some_and(|s| s.params.kind == Some(zigzag::params::Kind::Satin));
+        if is_satin && self.doc.shapes[i].params.rails.is_none() && !mine.is_empty() {
+            // Each section's pieces, in the other order, each the other way.
+            let mut steps = self.piece_steps(i);
+            for s in &mine {
+                let cols: Vec<usize> = s
+                    .entries
+                    .iter()
+                    .filter_map(|&e| self.design.satin_columns.get(e))
+                    .filter(|c| c.0 == i)
+                    .map(|c| c.1)
+                    .collect();
+                let first = steps.iter().position(|x| cols.contains(&x.column)).unwrap_or(0);
+                let mut part: Vec<PieceStep> = Vec::new();
+                steps.retain(|x| {
+                    if cols.contains(&x.column) {
+                        part.push(*x);
+                        false
+                    } else {
+                        true
+                    }
+                });
+                part.reverse();
+                for st in part.iter_mut() {
+                    st.turned = !st.turned;
+                }
+                for (k, st) in part.into_iter().enumerate() {
+                    steps.insert((first + k).min(steps.len()), st);
+                }
+            }
+            if self.set_pieces(i, steps) {
+                self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
+            }
+            return;
+        }
+        // A hand-built satin, a fill, a run: its start and end points swapped
+        // (placed where it starts and ends now, when not set).
+        let Some(sec) = all.iter().find(|s| s.shapes.contains(&i)) else { return };
+        let last = all.iter().rev().find(|s| s.shapes.contains(&i)).unwrap_or(sec);
+        let (from, to) = (sec.start, last.end);
+        let done = self.structural(|d| {
+            let s = &mut d.shapes[i];
+            let at = |q: P| zigzag::design::outline_param(&s.geometry, q);
+            let (start, end) = (s.params.start.or_else(|| at(from)), s.params.end.or_else(|| at(to)));
+            s.params.start = end;
+            s.params.end = start;
+            Ok(())
+        });
+        if done.is_ok() {
+            self.status = tr("Switched: it starts where it ended, and sews the other way.").into();
+        }
+    }
+
     /// Merge the sections picked in Join Pieces, in the order picked: each
     /// sewn straight on from the one before, the cuts between them gone.
     pub(crate) fn merge_picked(&mut self) {
@@ -752,4 +843,102 @@ fn segment_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     }
     let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
     p.distance(a + ab * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::Studio;
+    use zigzag::document::Document;
+
+    /// Two bars, one filled shape sewn in satin, far apart: two pieces,
+    /// the thread cut between them (two sections).
+    pub(crate) const TWO_BARS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="bars_satin" fill="#123456" d="M10 10 L14 10 L14 40 L10 40 Z M60 10 L64 10 L64 40 L60 40 Z"/>
+    </svg>"##;
+
+    /// An L: a stem and a foot, two pieces that touch at the corner.
+    pub(crate) const L: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="L_satin" fill="#123456" d="M10 10 L14 10 L14 36 L40 36 L40 40 L10 40 Z"/>
+    </svg>"##;
+
+    pub(crate) fn studio_with(svg: &str) -> Studio {
+        let mut s = Studio::with_file(None, None);
+        s.set_document(Document::from_svg(svg, "t", None).unwrap());
+        s.replan();
+        s
+    }
+
+    #[test]
+    fn j_merges_the_sections_picked_and_the_cut_between_them_goes() {
+        let mut s = studio_with(TWO_BARS);
+        let secs = s.sections();
+        assert_eq!(secs.len(), 2, "two sections: {secs:?}");
+        assert_eq!(s.design.trim_count(), 1);
+        s.view_tools.join_pick = (s.replans, vec![(secs[0].b, secs[0].r), (secs[1].b, secs[1].r)]);
+        s.merge_picked();
+        s.replan();
+        assert_eq!(s.design.trim_count(), 0, "{}", s.status);
+        assert_eq!(s.sections().len(), 1, "one run now");
+        // One undo step takes it back.
+        assert!(s.apply_history(crate::app::History::Undo));
+        s.replan();
+        assert_eq!(s.design.trim_count(), 1);
+    }
+
+    #[test]
+    fn a_red_line_taken_away_in_layers_merges_the_two_sections() {
+        let mut s = studio_with(TWO_BARS);
+        let visits = s.piece_visits(0);
+        assert_eq!(visits.len(), 2);
+        assert!(visits[1].cut_at.is_some(), "the cut before the second, on the canvas");
+        s.remove_piece_cut(0, 1);
+        s.replan();
+        assert_eq!(s.design.trim_count(), 0, "{}", s.status);
+    }
+
+    #[test]
+    fn touching_pieces_merged_are_fused_into_one_satin() {
+        // A bar cut in two across its middle (Y on a traced shape): two
+        // sections that touch; merged with J, one satin.
+        let mut s = studio_with(BAR);
+        let (lo, hi) = bounds(&s, 0);
+        let mid = (lo.y + hi.y) / 2.0;
+        s.structural(|d| d.add_split(0, zigzag::geom::P::new(lo.x, mid), zigzag::geom::P::new(hi.x, mid))).unwrap();
+        s.replan();
+        let secs = s.sections();
+        let cols: Vec<(usize, bool)> =
+            s.design.satin_columns.iter().filter(|c| c.0 == 0).map(|c| (c.1, c.2)).collect();
+        assert_eq!(cols.len(), 2, "{cols:?}");
+        let n = s.doc.shapes.len();
+        if secs.len() >= 2 {
+            s.view_tools.join_pick = (s.replans, secs.iter().map(|x| (x.b, x.r)).collect());
+            s.merge_picked();
+        } else {
+            // (Sewn as one section already: fused all the same.)
+            s.structural(|d| d.fuse_columns(0, &cols).map(|_| ())).unwrap();
+        }
+        s.replan();
+        assert_eq!(s.doc.shapes.len(), n + 1, "{}", s.status);
+        let k = s.doc.shapes.iter().position(|x| x.params.rails.is_some()).expect("fused");
+        assert_eq!(s.design.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
+        assert_eq!(s.design.trim_count(), 0);
+    }
+
+    /// A bar, one satin.
+    pub(crate) const BAR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="bar_satin" fill="#123456" d="M10 10 L14 10 L14 50 L10 50 Z"/>
+    </svg>"##;
+
+    /// Object `i`'s outline's corners (lowest x and y, highest x and y).
+    pub(crate) fn bounds(s: &Studio, i: usize) -> (zigzag::geom::P, zigzag::geom::P) {
+        let pts: Vec<zigzag::geom::P> = match &s.doc.shapes[i].geometry {
+            zigzag::svg::Geometry::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+            zigzag::svg::Geometry::Stroke { lines, .. } => lines.iter().flat_map(|(l, _)| l.iter().copied()).collect(),
+        };
+        let f = |g: fn(&zigzag::geom::P) -> f64, m: fn(f64, f64) -> f64, z: f64| pts.iter().map(g).fold(z, m);
+        (
+            zigzag::geom::P::new(f(|q| q.x, f64::min, f64::INFINITY), f(|q| q.y, f64::min, f64::INFINITY)),
+            zigzag::geom::P::new(f(|q| q.x, f64::max, f64::NEG_INFINITY), f(|q| q.y, f64::max, f64::NEG_INFINITY)),
+        )
+    }
 }

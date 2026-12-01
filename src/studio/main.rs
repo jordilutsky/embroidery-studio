@@ -269,7 +269,10 @@ fn main() -> eframe::Result {
             // Room for the layout at the interface size in Settings.
             let (first, min) = ui_scale::first_window(prefs.ui_size);
             let v = eframe::egui::ViewportBuilder::default()
-                .with_title("Threadquarters")
+                .with_title(match option_env!("TQ_BUILD") {
+                    Some(n) => format!("Threadquarters (build {n})"),
+                    None => "Threadquarters".to_string(),
+                })
                 .with_app_id("zigzag-studio")
                 .with_inner_size(first)
                 .with_min_inner_size(min)

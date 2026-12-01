@@ -26,7 +26,13 @@ impl Studio {
             egui::Id::unique("about"),
             dialog::Place::Center,
             |ui| {
-                dialog::heading(ui, "Threadquarters");
+                dialog::heading(
+                    ui,
+                    &match option_env!("TQ_BUILD") {
+                        Some(n) => format!("Threadquarters · build {n}"),
+                        None => "Threadquarters".to_string(),
+                    },
+                );
                 dialog::body(
                     ui,
                     &tr!(

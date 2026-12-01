@@ -1334,6 +1334,19 @@ impl Studio {
             self.set_tool(Tool::Anchor);
             return;
         }
+        // D: show or hide every section's start and end dots.
+        if !ctx.egui_wants_keyboard_input()
+            && self.lettering.typing.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::D))
+        {
+            self.view_tools.show_dots = !self.view_tools.show_dots;
+            self.status = if self.view_tools.show_dots {
+                tr("Start and end dots shown (D hides them). Switch start and end is in the Stitch panel.").into()
+            } else {
+                tr("Start and end dots hidden (D shows them).").into()
+            };
+            return;
+        }
         // Shift+W: the selected points as a walking path (before W alone).
         if !ctx.egui_wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::W))

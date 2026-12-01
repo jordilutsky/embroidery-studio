@@ -925,19 +925,24 @@ mod tests {
 
     #[test]
     fn touching_pieces_fuse_into_one_satin_sewn_in_one_pass() {
-        // An L: a stem and a foot, two columns meeting at the corner.
-        const L: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
-          <path id="L_satin" fill="#123456" d="M10 10 L14 10 L14 36 L40 36 L40 40 L10 40 Z"/>
+        // A bar, cut across its middle by a split line: two pieces that
+        // touch end to end.
+        const BAR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <path id="bar_satin" fill="#123456" d="M10 10 L14 10 L14 50 L10 50 Z"/>
         </svg>"##;
-        let mut d = Document::from_svg(L, "t", None).unwrap();
+        let mut d = Document::from_svg(BAR, "t", None).unwrap();
+        let Geometry::Fill { rings, .. } = &d.shapes[0].geometry else { panic!("filled") };
+        let ys: Vec<f64> = rings[0].iter().map(|q| q.y).collect();
+        let xs: Vec<f64> = rings[0].iter().map(|q| q.x).collect();
+        let mid = (ys.iter().cloned().fold(f64::INFINITY, f64::min) + ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max)) / 2.0;
+        let (x0, x1) = (xs.iter().cloned().fold(f64::INFINITY, f64::min), xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max));
+        d.add_split(0, P::new(x0, mid), P::new(x1, mid)).unwrap();
         let plan = d.plan();
         let order: Vec<(usize, bool)> = plan.satin_columns.iter().filter(|c| c.0 == 0).map(|c| (c.1, c.2)).collect();
-        assert!(order.len() >= 2, "an L in pieces: {order:?}");
+        assert_eq!(order.len(), 2, "cut in two: {order:?}");
         let made = d.fuse_columns(0, &order).unwrap();
         assert_eq!(d.shapes[made].params.rails, Some((1, 2)));
         let after = d.plan();
-        // The L's own columns all held out; the fused satin sews them all,
-        // one column, no cut inside it.
         let left: Vec<_> = after.satin_columns.iter().filter(|c| c.0 != made).collect();
         assert!(left.is_empty(), "{left:?}");
         assert_eq!(after.satin_columns.iter().filter(|c| c.0 == made).count(), 1);
