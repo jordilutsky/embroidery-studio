@@ -35,7 +35,7 @@ pub struct ToolEntry {
 
 /// The tool strip's tools, top to bottom, each group's in its flyout's
 /// order.
-pub const TOOLS: [Tool; 24] = [
+pub const TOOLS: [Tool; 26] = [
     Tool::Select,
     Tool::Direct,
     Tool::Lasso,
@@ -57,6 +57,8 @@ pub const TOOLS: [Tool; 24] = [
     Tool::Angle,
     Tool::JoinPieces,
     Tool::Manual,
+    Tool::Rails,
+    Tool::AngleLines,
     Tool::Eyedropper,
     Tool::Measure,
     Tool::Text,
@@ -284,6 +286,28 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "The rest of the satin stays automatic.",
             ],
         ),
+        Tool::Rails => (
+            "Rails",
+            "N",
+            None,
+            "Build a satin by hand, rung by rung.",
+            &[
+                "Select a hand-built satin (or click a piece of an automatic one to take it over).",
+                "Click a point on one rail, then a point on the other: the stitches lie along that line there.",
+                "The stitches blend from one rung to the next.",
+            ],
+        ),
+        Tool::AngleLines => (
+            "Angle Lines",
+            "Z",
+            None,
+            "Change which way a satin's stitches lie.",
+            &[
+                "Drag a red or green dot along its rail to tilt the line.",
+                "Click a rail to add a line; {alt}-click a line to take it away.",
+                "On an automatic satin, click a piece to take it over first.",
+            ],
+        ),
         Tool::Eyedropper => (
             "Eyedropper",
             "E",
@@ -354,6 +378,8 @@ pub fn icon(t: Tool) -> Icon {
         Tool::Angle => Icon::Angle,
         Tool::JoinPieces => Icon::JoinPieces,
         Tool::Manual => Icon::Manual,
+        Tool::Rails => Icon::Rails,
+        Tool::AngleLines => Icon::AngleLines,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,

@@ -126,6 +126,10 @@ pub enum Icon {
     JoinPieces,
     /// Manual: a satin's two rails with rungs across them.
     Manual,
+    /// Rails: two rails, a rung across with its red and green ends.
+    Rails,
+    /// Angle lines: two rails, three slanted rungs.
+    AngleLines,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -542,6 +546,20 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::Rails => {
+            line(&[(0.12, 0.18), (0.12, 0.82)]);
+            line(&[(0.88, 0.18), (0.88, 0.82)]);
+            line(&[(0.12, 0.62), (0.88, 0.38)]);
+            p.circle_filled(at(0.12, 0.62), side * 0.1, Color32::from_rgb(255, 59, 48));
+            p.circle_filled(at(0.88, 0.38), side * 0.1, Color32::from_rgb(52, 199, 89));
+        }
+        Icon::AngleLines => {
+            line(&[(0.12, 0.12), (0.12, 0.88)]);
+            line(&[(0.88, 0.12), (0.88, 0.88)]);
+            for y in [0.3_f32, 0.52, 0.74] {
+                line(&[(0.12, y), (0.88, y - 0.2)]);
+            }
         }
         Icon::Manual => {
             arc(0.5, 1.15, 0.78, -2.45, -0.69);

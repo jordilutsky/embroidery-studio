@@ -1,0 +1,233 @@
+//! Hand-built satin, as in the rail tool Jordi works from: a two-rail
+//! satin's rails (pink) and its rungs (blue, a red dot where each meets
+//! the first rail and a green dot where it meets the second). The stitches
+//! tilt to each rung and blend between one and the next.
+//!
+//! - Rails (N): click a point on one rail, then on the other: a rung there.
+//! - Angle lines (Z): drag a rung's dot along its rail; click a rail to add
+//!   a rung there (across to the nearest point of the other rail);
+//!   Option-click a rung to take it away.
+//!
+//! On an automatic satin both show its pieces: click one to take it over
+//! by hand first (Manual, O), then work on its rails and rungs.
+
+use crate::app::{Studio, Tool};
+use crate::cursors::Glyph;
+use crate::icons::Icon;
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use zigzag::bezier::{Anchor, BezPath, SubPath, cubic_at, hit_segment};
+use zigzag::geom::P;
+use zigzag::i18n::tr;
+
+/// How near (screen points) the pointer must be to take a dot or a rail.
+const REACH: f32 = 9.0;
+const RAIL: Color32 = Color32::from_rgb(236, 72, 153);
+const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
+
+/// The selected two-rail satin: its object, its outline, and which of its
+/// subpaths are the rails (from 0).
+struct Railed {
+    i: usize,
+    path: BezPath,
+    a: usize,
+    b: usize,
+}
+
+/// Where on a rail: the point, and which rail (0: the first).
+#[derive(Clone, Copy, Debug)]
+pub struct RailPoint {
+    pub at: P,
+    pub rail: usize,
+}
+
+impl Railed {
+    fn rungs(&self) -> impl Iterator<Item = (usize, &SubPath)> {
+        self.path
+            .iter()
+            .enumerate()
+            .filter(move |(s, sp)| *s != self.a && *s != self.b && sp.anchors.len() >= 2)
+    }
+
+    /// The point on rail `which` (its subpath) nearest `q`, within `tol`.
+    fn on_rail(&self, which: usize, q: P, tol: f64) -> Option<P> {
+        let one: BezPath = vec![self.path.get(which)?.clone()];
+        let (_, a, t) = hit_segment(&one, q, tol)?;
+        let sp = &one[0];
+        let b = if a + 1 < sp.anchors.len() { a + 1 } else { 0 };
+        Some(cubic_at(&sp.cubic(a, b), t))
+    }
+
+    /// Rung `s`'s end on the first rail and on the second.
+    fn ends(&self, s: usize) -> Option<(P, P)> {
+        let sp = self.path.get(s)?;
+        let (p0, p1) = (sp.anchors.first()?.p, sp.anchors.last()?.p);
+        let d = |q: P, rail: usize| self.on_rail(rail, q, f64::INFINITY).map_or(f64::INFINITY, |r| r.dist(q));
+        Some(if d(p0, self.a) + d(p1, self.b) <= d(p1, self.a) + d(p0, self.b) {
+            (p0, p1)
+        } else {
+            (p1, p0)
+        })
+    }
+}
+
+fn rung(p: P, q: P) -> SubPath {
+    SubPath { anchors: vec![Anchor::corner(p), Anchor::corner(q)], closed: false }
+}
+
+impl Studio {
+    /// The selected object, when it's a two-rail satin.
+    fn railed(&self) -> Option<Railed> {
+        let i = self.sel_index()?;
+        let (a, b) = self.doc.shapes.get(i)?.params.rails?;
+        let path = self.doc.edit_path(i).ok()?;
+        let (a, b) = (a as usize - 1, b as usize - 1);
+        (a < path.len() && b < path.len() && a != b).then_some(Railed { i, path, a, b })
+    }
+
+    /// Canvas input and drawing for Rails (N, `adding`) and Angle lines (Z).
+    pub fn rails_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+    ) {
+        let n_tool = self.tool == Tool::Rails;
+        let Some(r) = self.railed() else {
+            // An automatic satin: its pieces, to take one over first.
+            self.view_tools.rail_from = None;
+            self.manual_canvas(ui, resp, painter, rect);
+            if self.tool != Tool::Manual && self.railed().is_none() && resp.hovered() {
+                self.status = tr("Click a piece to work on its rails and angle lines by hand.").into();
+            }
+            return;
+        };
+        self.want_cursor(Glyph::Cross(Some(if n_tool { Icon::Rails } else { Icon::AngleLines })));
+        let px = self.view.scale as f64 / 10.0;
+        let tol = REACH as f64 / px;
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let to_d = |s: Pos2| self.view.to_design(rect, s);
+        let p = crate::theme::pal(ui.ctx());
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.view_tools.rail_from = None;
+            self.view_tools.rung_drag = None;
+        }
+
+        // The rails, and the rungs across them.
+        for s in [r.a, r.b] {
+            for (x, y) in r.path[s].segments() {
+                let pts: Vec<Pos2> = zigzag::bezier::sample(&r.path[s].cubic(x, y), 16).into_iter().map(to_s).collect();
+                painter.add(egui::Shape::line(pts, Stroke::new(2.0, RAIL)));
+            }
+        }
+        let hover = resp.hover_pos();
+        let mut hot_end: Option<(usize, bool)> = None;
+        let mut hot_rung: Option<usize> = None;
+        for (s, _) in r.rungs() {
+            let Some((ea, eb)) = r.ends(s) else { continue };
+            let (sa, sb) = (to_s(ea), to_s(eb));
+            if let Some(h) = hover {
+                if h.distance(sa) <= REACH {
+                    hot_end = Some((s, true));
+                } else if h.distance(sb) <= REACH {
+                    hot_end = Some((s, false));
+                } else if seg_dist(h, sa, sb) <= 6.0 {
+                    hot_rung = Some(s);
+                }
+            }
+            let lit = hot_rung == Some(s) || hot_end.is_some_and(|e| e.0 == s);
+            painter.line_segment([sa, sb], Stroke::new(if lit { 3.0 } else { 1.8 }, RUNG));
+            for (q, c) in [(sa, p.error), (sb, Color32::from_rgb(52, 199, 89))] {
+                painter.rect_filled(Rect::from_center_size(q, egui::Vec2::splat(if lit { 9.0 } else { 7.0 })), 1.5, c);
+            }
+        }
+
+        // Z: a rung's dot dragged along its rail.
+        if !n_tool {
+            if resp.drag_started()
+                && let Some((s, first)) = hot_end
+            {
+                self.view_tools.rung_drag = Some((s, first));
+            }
+            if let Some((s, first)) = self.view_tools.rung_drag {
+                let rail = if first { r.a } else { r.b };
+                let at = resp.interact_pointer_pos().or(hover).and_then(|q| r.on_rail(rail, to_d(q), f64::INFINITY));
+                if let (Some(at), Some((ea, eb))) = (at, r.ends(s)) {
+                    let (na, nb) = if first { (at, eb) } else { (ea, at) };
+                    painter.line_segment([to_s(na), to_s(nb)], Stroke::new(3.0, RUNG));
+                    if resp.drag_stopped() {
+                        self.view_tools.rung_drag = None;
+                        let mut path = r.path.clone();
+                        path[s] = rung(na, nb);
+                        self.set_rails_path(r.i, path, tr("Angle line moved: the stitches follow it."));
+                    }
+                }
+                return;
+            }
+        }
+
+        if !resp.clicked() {
+            // The rung to be, from the first point picked.
+            if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
+                painter.line_segment([to_s(from.at), h], Stroke::new(1.5, RUNG));
+                painter.circle_filled(to_s(from.at), 4.0, RUNG);
+            }
+            return;
+        }
+        let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
+        let alt = ui.input(|i| i.modifiers.alt);
+        // Z: Option-click a rung takes it away.
+        if !n_tool && alt {
+            if let Some(s) = hot_rung.or(hot_end.map(|e| e.0)) {
+                let mut path = r.path.clone();
+                path.remove(s);
+                self.set_rails_path(r.i, path, tr("Angle line taken away."));
+            }
+            return;
+        }
+        let on = |which: usize| r.on_rail(which, q, tol).map(|at| RailPoint { at, rail: which });
+        let Some(hit) = on(r.a).or_else(|| on(r.b)) else {
+            self.view_tools.rail_from = None;
+            return;
+        };
+        let other = if hit.rail == r.a { r.b } else { r.a };
+        if n_tool {
+            // N: one rail, then the other.
+            match self.view_tools.rail_from {
+                Some(from) if from.rail != hit.rail => {
+                    self.view_tools.rail_from = None;
+                    let mut path = r.path.clone();
+                    path.push(rung(from.at, hit.at));
+                    self.set_rails_path(r.i, path, tr("Rung added: the satin follows it. Click the next pair."));
+                }
+                _ => {
+                    self.view_tools.rail_from = Some(hit);
+                    self.status = tr("Now click the point on the other rail.").into();
+                }
+            }
+        } else if let Some(across) = r.on_rail(other, hit.at, f64::INFINITY) {
+            // Z: a click on a rail adds an angle line across from there.
+            let mut path = r.path.clone();
+            path.push(rung(hit.at, across));
+            self.set_rails_path(r.i, path, tr("Angle line added. Drag its dots to tilt it."));
+        }
+    }
+
+    /// Write object `i`'s rails and rungs, in one undo step.
+    fn set_rails_path(&mut self, i: usize, path: BezPath, said: &str) {
+        match self.structural(|d| d.set_path(i, &path)) {
+            Ok(()) => self.status = said.into(),
+            Err(e) => self.status = format!("{}: {e}", tr("Couldn't change it")),
+        }
+    }
+}
+
+fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let len2 = ab.length_sq();
+    if len2 <= f32::EPSILON {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}

@@ -40,6 +40,11 @@ pub struct ViewTools {
     pub join_from: Option<(usize, usize)>,
     /// Join Pieces: the piece whose start is being dragged, to turn it.
     pub piece_turn: Option<(usize, usize)>,
+    /// Rails (N): the point picked on the first rail, for the rung.
+    pub rail_from: Option<crate::rails::RailPoint>,
+    /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
+    /// whether it's the dot on the first rail).
+    pub rung_drag: Option<(usize, bool)>,
     pub points: bool,
     /// Settings › General › Draw stitches on the GPU (off: egui's painter
     /// draws them).
@@ -96,6 +101,8 @@ impl Default for ViewTools {
             marker_drag: None,
             join_from: None,
             piece_turn: None,
+            rail_from: None,
+            rung_drag: None,
             points: false,
             gpu_stitches: true,
             measure: None,
@@ -504,6 +511,7 @@ impl Studio {
             Tool::Knife => self.knife_canvas(ui, resp, painter, rect),
             Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
             Tool::Manual => self.manual_canvas(ui, resp, painter, rect),
+            Tool::Rails | Tool::AngleLines => self.rails_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
             Tool::Text => self.type_canvas(ui, resp, rect),

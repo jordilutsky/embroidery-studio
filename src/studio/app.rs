@@ -99,6 +99,11 @@ pub enum Tool {
     /// Manual (O): click a piece of an automatic satin to take it over by
     /// hand, its rails and rungs there to change; the rest stays automatic.
     Manual,
+    /// Rails (N): click a point on one rail of a two-rail satin, then on
+    /// the other, to put a rung there; the stitches follow the rungs.
+    Rails,
+    /// Angle lines (Z): drag, add or take away a satin's rungs.
+    AngleLines,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills

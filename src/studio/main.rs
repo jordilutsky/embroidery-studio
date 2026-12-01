@@ -55,6 +55,7 @@ mod palettes;
 mod path_edit;
 mod path_tools;
 mod pieces;
+mod rails;
 mod pen;
 mod perf_bench;
 mod plan_keep;
