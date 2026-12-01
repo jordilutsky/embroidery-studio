@@ -735,9 +735,12 @@ impl Studio {
             .filter_map(|e| d.column_ends.get(e).map(|&(s, f)| (s.dist(end), e, s, f)))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|x| x.0 < 5.0);
-        if let Some((_, e, s, f)) = piece {
+        if let Some((_, e, s, _)) = piece {
             let (i, column, _) = d.satin_columns[e];
-            if at.dist(f) < at.dist(s) {
+            // (A satin starts at one of its two ends, and may end where it
+            // started, its underlay out and the satin back: dropped well
+            // away from where it starts, it's the other end.)
+            if at.dist(s) > 20.0 {
                 if self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some()) {
                     self.switch_direction(i);
                 } else {
