@@ -141,6 +141,24 @@ mod tests {
     }
 
     #[test]
+    fn diagnose_offsets_and_the_trim() {
+        let d = Document::from_svg(PAIR, "t", None).unwrap();
+        let (b, f) = (find(&d, "back"), find(&d, "front"));
+        let (rings, rule) = d.fill_area(f).unwrap();
+        let ext = |r: &[Polyline]| r.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, c), x| (a.min(x), c.max(x)));
+        let grown = boolean::offset(&rings, rule, 10.0);
+        let shrunk = boolean::offset(&rings, rule, -10.0);
+        let edge = d.needle_edge(f).unwrap();
+        let area = lasso(&d);
+        let change = d.needle_fit_preview(b, f, &area, 1.0, false).unwrap();
+        let p = &d.shapes[f].params;
+        panic!(
+            "front {:?} grown {:?} shrunk {:?} edge {:?} change {:?} pull {:?} fill_pull {}",
+            ext(&rings), ext(&grown), ext(&shrunk), ext(&edge), ext(&change), p.pull, p.fill_pull(&d.settings.fabric())
+        );
+    }
+
+    #[test]
     fn the_back_is_trimmed_to_the_front_s_needle_points_plus_the_overlap() {
         let mut d = Document::from_svg(PAIR, "t", None).unwrap();
         let (b, f) = (find(&d, "back"), find(&d, "front"));
