@@ -40,6 +40,7 @@ mod icons;
 mod instance;
 mod kits;
 mod lasso;
+mod needle_fit;
 mod layout;
 mod lettering;
 mod library;

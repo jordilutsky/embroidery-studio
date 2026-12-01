@@ -291,6 +291,7 @@ impl Studio {
                     Tool::AngleLines => Icon::AngleLines,
                     Tool::Split => Icon::Split,
                     Tool::Walk => Icon::Walk,
+                    Tool::NeedleFit => Icon::PathEraser,
                     _ => continue,
                 };
                 // (The names in `TOOLS`, translated here: see its note.)

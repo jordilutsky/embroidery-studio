@@ -113,6 +113,10 @@ pub enum Tool {
     /// Crossings: where two satins cross, which is in front (the faux
     /// overpass), answered Yes / No / Manual. On the tool strip, no key.
     Crossings,
+    /// Needle-Point Fit (U): lasso where two shapes meet; Delete trims the
+    /// one sewn first to where the other's needle points land, Return
+    /// (after a Shift+lasso) closes a gap.
+    NeedleFit,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills
@@ -474,6 +478,7 @@ impl Studio {
                     "Y" => Tool::Split,
                     "W" => Tool::Walk,
                     "crossings" => Tool::Crossings,
+                    "U" => Tool::NeedleFit,
                     _ => s.tool,
                 };
             }
@@ -2705,13 +2710,27 @@ impl Studio {
         // the Select tool.
         if matches!(
             self.tool,
-            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Walk | Tool::Crossings
+            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Walk | Tool::Crossings | Tool::NeedleFit
         ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
             self.drop_half_done();
             self.set_tool(Tool::Select);
             self.status = tr("Let go: back to Select.").into();
             return;
+        }
+        // Needle-Point Fit with a spot lassoed: Delete trims, Return closes
+        // the gap.
+        if self.tool == Tool::NeedleFit && !self.view_tools.fit_area.is_empty() {
+            let (del, ret) = ctx.input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, Key::Delete) || i.consume_key(egui::Modifiers::NONE, Key::Backspace),
+                    i.consume_key(egui::Modifiers::NONE, Key::Enter),
+                )
+            });
+            if del || ret {
+                self.needle_fit_apply(ret);
+                return;
+            }
         }
         // An angle line pointed at (N from scratch): Delete takes it away.
         if self.tool == Tool::Rails

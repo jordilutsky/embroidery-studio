@@ -654,7 +654,7 @@ pub fn issue_url() -> String {
 /// Tools, with their single-key shortcuts (handled with the rest). The
 /// names are translated where they're shown, as `trc("tool", name)` (the
 /// tool "Type" isn't the menu "Type").
-pub const TOOLS: [(Tool, &str, Key); 18] = [
+pub const TOOLS: [(Tool, &str, Key); 19] = [
     (Tool::Select, "Select", Key::V),
     (Tool::Direct, "Direct Selection", Key::A),
     (Tool::Hand, "Hand", Key::H),
@@ -668,6 +668,7 @@ pub const TOOLS: [(Tool, &str, Key); 18] = [
     (Tool::AngleLines, "Angle Lines", Key::Z),
     (Tool::Split, "Split", Key::Y),
     (Tool::Walk, "Walking", Key::W),
+    (Tool::NeedleFit, "Needle-Point Fit", Key::U),
     (Tool::Measure, "Measure", Key::I),
     (Tool::Text, "Type", Key::T),
     // (In groups: the tool strip shows them in their group's slot.)

@@ -77,6 +77,15 @@ pub struct ViewTools {
     /// away), and one whose purple dot is being dragged (its place in
     /// `scratch_rungs`, which end).
     pub rung_hover: Option<(zigzag::geom::P, zigzag::geom::P)>,
+    /// Needle-Point Fit (U): the loop being drawn, the spot lassoed, a gap
+    /// (Shift) rather than an overlap, back and front swapped, the overlap
+    /// (mm, kept from use to use), and what would change.
+    pub fit_lasso: Vec<zigzag::geom::P>,
+    pub fit_area: Vec<zigzag::geom::P>,
+    pub fit_close: bool,
+    pub fit_swap: bool,
+    pub fit_overlap_mm: f64,
+    pub fit_preview: Option<crate::needle_fit::FitPreview>,
     pub scratch_dot_drag: Option<(usize, bool)>,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
@@ -185,6 +194,12 @@ impl Default for ViewTools {
             pick_start: None,
             over_rung: false,
             rung_hover: None,
+            fit_lasso: Vec::new(),
+            fit_area: Vec::new(),
+            fit_close: false,
+            fit_swap: false,
+            fit_overlap_mm: 0.3,
+            fit_preview: None,
             scratch_dot_drag: None,
             route_end_drag: None,
             edit_auto: None,
@@ -619,6 +634,7 @@ impl Studio {
                 self.section_dots(ui, painter, rect);
             }
             Tool::Crossings => self.crossings_canvas(ui, painter, rect),
+            Tool::NeedleFit => self.needle_fit_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
             Tool::Text => self.type_canvas(ui, resp, rect),
