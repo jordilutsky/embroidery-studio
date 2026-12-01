@@ -17,7 +17,7 @@ pub fn write_dst(d: &Design) -> Vec<u8> {
 }
 
 pub fn write_dst_with(d: &Design, opt: &ExportOptions) -> Vec<u8> {
-    dst_from_stream(&d.name, &stream_with(d, opt))
+    dst_from_stream_with(&d.name, &stream_with(d, opt), opt.force_trim)
 }
 
 /// Largest per-axis step a DST record can encode.
@@ -127,6 +127,30 @@ fn encode_record(x: i64, y: i64, op: Op) -> [u8; 3] {
 }
 
 pub fn dst_from_stream(name: &str, cmds: &[Cmd]) -> Vec<u8> {
+    dst_from_stream_with(name, cmds, false)
+}
+
+/// The jumps a cut is written as: three small ones that come back to the
+/// same spot (Tajima's), or with `force` eight small ones and then one as
+/// long as a record goes, out and back, for a machine that only cuts a
+/// long jump (Poolin's).
+pub fn trim_records(force: bool) -> Vec<(i64, i64)> {
+    if force {
+        let mut v = Vec::new();
+        for _ in 0..4 {
+            v.push((2, 2));
+            v.push((-2, -2));
+        }
+        v.push((0, -MAX_STEP));
+        v.push((0, MAX_STEP));
+        v
+    } else {
+        vec![(2, 2), (-4, -4), (2, 2)]
+    }
+}
+
+pub fn dst_from_stream_with(name: &str, cmds: &[Cmd], force_trim: bool) -> Vec<u8> {
+    let cut = trim_records(force_trim);
     let mut f: Vec<u8> = Vec::with_capacity(512 + cmds.len() * 3 + 16);
     let b = stream_bounds(cmds);
     let colors = cmds.iter().filter(|c| c.op == Op::ColorChange).count();
@@ -140,7 +164,7 @@ pub fn dst_from_stream(name: &str, cmds: &[Cmd]) -> Vec<u8> {
     let mut h = String::new();
     h += &format!("LA:{name:<16}\r");
     // Records written: a trim is three jumps.
-    let records = cmds.len() + 2 * cmds.iter().filter(|c| c.op == Op::Trim).count();
+    let records = cmds.len() + (cut.len() - 1) * cmds.iter().filter(|c| c.op == Op::Trim).count();
     h += &format!("ST:{records:7}\r");
     h += &format!("CO:{colors:3}\r");
     h += &format!("+X:{:5}\r", b.max.x.abs() as i64);
@@ -175,10 +199,10 @@ pub fn dst_from_stream(name: &str, cmds: &[Cmd]) -> Vec<u8> {
         xx += dx;
         yy += dy;
         if c.op == Op::Trim {
-            // Three jumps that return to the same spot read as a trim.
-            f.extend_from_slice(&encode_record(2, 2, Op::Jump));
-            f.extend_from_slice(&encode_record(-4, -4, Op::Jump));
-            f.extend_from_slice(&encode_record(2, 2, Op::Jump));
+            // Jumps that return to the same spot read as a trim.
+            for &(x, y) in &cut {
+                f.extend_from_slice(&encode_record(x, y, Op::Jump));
+            }
         } else {
             f.extend_from_slice(&encode_record(dx, dy, c.op));
         }
@@ -189,6 +213,26 @@ pub fn dst_from_stream(name: &str, cmds: &[Cmd]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_forced_trim_is_a_long_jump_out_and_back_and_the_header_counts_it() {
+        let c = |x: f64, op| Cmd { x, y: 0.0, op };
+        let cmds = [c(0.0, Op::Stitch), c(10.0, Op::Stitch), c(10.0, Op::Trim), c(40.0, Op::Jump), c(40.0, Op::End)];
+        let plain = dst_from_stream_with("t", &cmds, false);
+        let forced = dst_from_stream_with("t", &cmds, true);
+        assert_eq!((plain.len() - 512) / 3, 4 + 3);
+        assert_eq!((forced.len() - 512) / 3, 4 + 10);
+        assert!(String::from_utf8_lossy(&forced[..512]).contains("ST:     14"));
+        // Every record of the cut is a jump, one of them a full 12.1 mm, and
+        // they come back to where they began.
+        let cut = trim_records(true);
+        assert!(cut.iter().any(|&(_, y)| y.abs() == MAX_STEP));
+        assert_eq!(cut.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)), (0, 0));
+        for k in 0..10 {
+            let r = &forced[512 + 3 * (2 + k)..512 + 3 * (3 + k)];
+            assert_eq!(r[2] & 0x83, 0x83, "record {k} is a jump");
+        }
+    }
 
     #[test]
     fn a_long_name_keeps_the_header_fields_in_place() {

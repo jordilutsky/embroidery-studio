@@ -254,6 +254,9 @@ pub struct ExportOptions {
     /// The plan already keeps to it; rounding to the file's whole units can
     /// still shorten a stitch, and those are merged here.
     pub min_stitch: f64,
+    /// Cuts written so a machine that only cuts long jumps cuts them too
+    /// (see [`crate::document::Settings::force_trim`]).
+    pub force_trim: bool,
 }
 
 #[derive(Clone, Debug)]

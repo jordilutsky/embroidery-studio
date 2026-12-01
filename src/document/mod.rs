@@ -84,6 +84,10 @@ pub struct Settings {
     pub min_stitch_mm: f64,
     /// The lock stitches where sewing starts and before the thread is cut.
     pub lock: Lock,
+    /// Every cut written so a machine that only cuts long jumps (Poolin)
+    /// cuts it too: in a DST, a long jump out and back after the usual
+    /// small ones.
+    pub force_trim: bool,
     /// Satins narrower than this on average (mm) get a warning. How narrow
     /// a column still sews cleanly depends on the fabric and the thread.
     pub narrow_satin_mm: f64,
@@ -159,6 +163,7 @@ impl Default for Settings {
             machine: None,
             min_stitch_mm: DEFAULT_MIN_STITCH_MM,
             lock: Lock::default(),
+            force_trim: false,
             narrow_satin_mm: DEFAULT_NARROW_SATIN_MM,
             chats: None,
         }
@@ -195,6 +200,7 @@ impl Settings {
                     }
                 }
                 "lock" => s.lock = Lock::parse(v).unwrap_or_default(),
+                "forcetrim" => s.force_trim = v == "1",
                 "chats" if is_chats_id(v) => s.chats = Some(v.into()),
                 "narrowsatin" => {
                     if let Some(m) = v.parse::<f64>().ok().filter(|m| m.is_finite()) {
@@ -247,6 +253,9 @@ impl Settings {
         if self.lock != Lock::default() {
             s.push_str(&format!(" lock={}", self.lock.format()));
         }
+        if self.force_trim {
+            s.push_str(" forcetrim=1");
+        }
         if self.narrow_satin_mm != DEFAULT_NARROW_SATIN_MM {
             s.push_str(&format!(
                 " narrowsatin={}",
@@ -265,6 +274,7 @@ impl Settings {
     pub fn export_options(&self) -> crate::formats::ExportOptions {
         crate::formats::ExportOptions {
             lock: self.lock,
+            force_trim: self.force_trim,
             // (The usual shortest stitch is what a file's whole units give
             // anyway: nothing more to merge.)
             min_stitch: if self.min_stitch_mm > DEFAULT_MIN_STITCH_MM {
@@ -2117,6 +2127,7 @@ mod tests {
         d.shapes[circle_stroke].params.kind = Some(Kind::Skip);
         d.settings.fabric = "thin-cap".into();
         d.settings.hat_order = true;
+        d.settings.force_trim = true;
         // Sew the sun first.
         let s = d.shapes.remove(sun);
         d.shapes.insert(0, s);
@@ -2130,6 +2141,7 @@ mod tests {
         let e = Document::from_svg(&saved, "t", None).unwrap();
         assert_eq!(e.settings.fabric, "thin-cap");
         assert!(e.settings.hat_order);
+        assert!(e.settings.force_trim);
         let sun2 = by_name(&e, "sun");
         assert_eq!(sun2.params.kind, Some(Kind::Satin));
         assert_eq!(sun2.params.spacing, Some(0.35));

@@ -523,6 +523,9 @@ pub struct DockUi {
     /// Its objects in the order last listed from a plan of the document
     /// as it was then (by uid): what's listed while a plan is behind.
     pub(crate) sequence_listed: Vec<usize>,
+    /// The row last clicked without Shift (its object's uid): where a
+    /// Shift-click's run of rows starts, as in Finder.
+    pub(crate) select_anchor: Option<usize>,
     /// The Layers list being drawn or acted on is the Sequence panel's.
     pub(crate) in_sequence: bool,
     /// The layers being dragged are the Sequence panel's rows.
@@ -3917,7 +3920,30 @@ impl Studio {
             .filter(|x| x.level >= Level::Warning)
             .filter_map(|x| x.shape)
             .collect();
-        let toggle = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+        // Shift-click: every row from the last one clicked to this one;
+        // ⌘-click: one row in or out.
+        let (range, toggle) = ui.input(|i| (i.modifiers.shift && !i.modifiers.command, i.modifiers.command));
+        let toggle = toggle || (range && self.dock_ui.select_anchor.is_none());
+        // The objects in the order their rows are listed (a shut group's
+        // under its row), for a Shift-click's run.
+        let listed: Vec<usize> = {
+            let mut seen = std::collections::HashSet::new();
+            let mut v = Vec::new();
+            for r in &rows {
+                match r {
+                    ObjRow::Item { i, .. } => {
+                        if seen.insert(*i) {
+                            v.push(*i);
+                        }
+                    }
+                    ObjRow::Group { part, open: false, .. } => {
+                        v.extend(part.iter().copied().filter(|m| seen.insert(*m)));
+                    }
+                    _ => {}
+                }
+            }
+            v
+        };
         let mut clicked = None;
         let mut group_click: Option<Vec<usize>> = None;
         // A name being typed for an object that's no longer there (another
@@ -5117,10 +5143,21 @@ impl Studio {
         }
         self.layer_drag(ui, drag_start, drop);
         if let Some(i) = clicked {
-            if toggle {
+            let anchor = self
+                .dock_ui
+                .select_anchor
+                .and_then(|uid| self.doc.shapes.iter().position(|s| s.uid == uid))
+                .and_then(|a| listed.iter().position(|&x| x == a));
+            let here = listed.iter().position(|&x| x == i);
+            if let (true, Some(a), Some(b)) = (range, anchor, here) {
+                let (a, b) = (a.min(b), a.max(b));
+                self.set_selection(&listed[a..=b]);
+            } else if toggle {
                 self.toggle_selected(i);
+                self.dock_ui.select_anchor = Some(self.doc.shapes[i].uid);
             } else if !(ui.input(|i| i.pointer.secondary_released()) && all_sel.contains(&i)) {
                 self.set_selection(&[i]);
+                self.dock_ui.select_anchor = Some(self.doc.shapes[i].uid);
             }
         }
         if let Some((of, flag, others)) = flag_click {
@@ -5242,7 +5279,16 @@ impl Studio {
             }
         }
         if let Some(members) = group_click {
-            if toggle {
+            let anchor = self
+                .dock_ui
+                .select_anchor
+                .and_then(|uid| self.doc.shapes.iter().position(|s| s.uid == uid))
+                .and_then(|a| listed.iter().position(|&x| x == a));
+            let ends: Vec<usize> = members.iter().filter_map(|m| listed.iter().position(|x| x == m)).collect();
+            if let (true, Some(a), Some(&lo), Some(&hi)) = (range, anchor, ends.iter().min(), ends.iter().max()) {
+                let (a, b) = (a.min(lo), a.max(hi));
+                self.set_selection(&listed[a..=b]);
+            } else if toggle {
                 let mut cur = self.sel_indices();
                 if members.iter().all(|m| cur.contains(m)) {
                     cur.retain(|m| !members.contains(m));
@@ -5252,6 +5298,7 @@ impl Studio {
                 self.set_selection(&cur);
             } else {
                 self.set_selection(&members);
+                self.dock_ui.select_anchor = members.first().map(|&m| self.doc.shapes[m].uid);
             }
         }
         // Bottom bar, like a Mac source list.
@@ -6520,6 +6567,7 @@ impl Studio {
         let p = pal_ui(ui);
         let picking = self.view_tools.marker_pick;
         let mut trim_before = None;
+        let mut force = self.doc.settings.force_trim;
         let mut pick: Option<Option<Marker>> = None;
         let mut clear: Option<Marker> = None;
         form_for(ui, "sewing-form", advanced, |fm| {
@@ -6586,6 +6634,8 @@ impl Studio {
                         pr.join = None;
                     }
                 }
+                ui.checkbox(&mut force, tr("Force"))
+                    .on_hover_text(tr("Force trim, for the whole design: every cut is written as a long jump out and back, for machines (like Poolin's) that only cut long jumps"));
                 let mut stop = pr.stop == Some(true);
                 if ui
                     .checkbox(&mut stop, tr("Stop"))
@@ -6627,6 +6677,9 @@ impl Studio {
                 }
             });
         });
+        if force != self.doc.settings.force_trim {
+            self.doc.settings.force_trim = force;
+        }
         if let Some(m) = clear {
             match m {
                 Marker::Start => pr.start = None,
@@ -6762,6 +6815,10 @@ impl Studio {
                         ));
                 });
             }
+            fm.row(tr("Cuts"), |ui, _| {
+                ui.checkbox(&mut self.doc.settings.force_trim, tr("Force trim"))
+                    .on_hover_text(tr("Every cut is written as a long jump out and back, for machines (like Poolin's) that only cut long jumps. Leave off for Tajima-style machines."));
+            });
             fm.row(tr("Order"), |ui, _| {
                 ui.checkbox(&mut self.doc.settings.hat_order, tr("Cap order"))
                     .on_hover_text(tr("Sew from the center out and the bottom up, grouping colors, so puckering is pushed away"));
@@ -8315,6 +8372,67 @@ mod tests {
         h.run_steps(3);
         assert!(h.state().picker.is_some());
         assert_eq!(h.state().sel_indices(), vec![at(&h, "right")]);
+    }
+
+    #[test]
+    fn shift_click_selects_every_row_between_and_cmd_click_one() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <rect id="aa" x="5" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="bb" x="20" y="5" width="10" height="10" fill="#00a000"/>
+            <rect id="cc" x="35" y="5" width="10" height="10" fill="#0000c0"/>
+            <rect id="dd" x="50" y="5" width="10" height="10" fill="#c0a000"/>
+        </svg>"##;
+        let doc = zigzag::document::Document::from_svg(svg, "t", None).unwrap();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1000.0))
+            .build_ui_state(
+                |ui, s: &mut Studio| s.frame(ui),
+                Studio::with_file(None, None),
+            );
+        h.state_mut().dock.active[crate::dock::PanelId::Objects.index()] = Some(crate::dock::PanelId::Objects);
+        h.state_mut().set_document(doc);
+        h.run_steps(4);
+        let row = |h: &Harness<'_, Studio>, name: &str| {
+            h.query_all_by_label(name)
+                .find(|n| n.accesskit_node().role() == egui::accesskit::Role::ListItem)
+                .unwrap()
+                .rect()
+                .center()
+        };
+        let click = |h: &mut Harness<'_, Studio>, name: &str, m: egui::Modifiers| {
+            let at = row(h, name);
+            // (Held through every frame of the click.)
+            h.input_mut().modifiers = m;
+            h.hover_at(at);
+            h.input_mut().modifiers = m;
+            h.run_steps(1);
+            h.input_mut().modifiers = m;
+            h.drag_at(at);
+            h.input_mut().modifiers = m;
+            h.run_steps(1);
+            h.input_mut().modifiers = m;
+            h.drop_at(at);
+            h.input_mut().modifiers = m;
+            h.run_steps(1);
+            h.input_mut().modifiers = egui::Modifiers::NONE;
+            h.run_steps(2);
+        };
+        let names = |h: &Harness<'_, Studio>| {
+            let mut v: Vec<String> = h.state().sel_indices().iter().map(|&i| h.state().doc.shapes[i].id.clone()).collect();
+            v.sort();
+            v
+        };
+        click(&mut h, "aa", egui::Modifiers::NONE);
+        assert_eq!(names(&h), ["aa"]);
+        // Shift: everything from the row clicked last to this one.
+        click(&mut h, "cc", egui::Modifiers::SHIFT);
+        assert_eq!(names(&h), ["aa", "bb", "cc"]);
+        // The run starts where it did: Shift-click further on grows it.
+        click(&mut h, "dd", egui::Modifiers::SHIFT);
+        assert_eq!(names(&h), ["aa", "bb", "cc", "dd"]);
+        // ⌘: one row in or out.
+        click(&mut h, "bb", egui::Modifiers::COMMAND);
+        assert_eq!(names(&h), ["aa", "cc", "dd"]);
     }
 
     #[test]

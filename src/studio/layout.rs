@@ -1591,6 +1591,53 @@ impl Studio {
         }
     }
 
+    /// Paste in Front (`front`) or in Back: the copy exactly where it was
+    /// copied from, no offset, listed just above the top object selected
+    /// (just below the lowest), as Illustrator's ⌘F and ⌘B. With nothing
+    /// selected: on top of everything, or under it.
+    pub fn paste_in_place(&mut self, front: bool) {
+        if self.layout.clipboard.is_empty() {
+            return;
+        }
+        let frags = self.layout.clipboard.clone();
+        let sel = self.sel_indices();
+        let shapes = &self.doc.shapes;
+        // The object the copy goes before (none: the end).
+        let before = if front {
+            sel.iter().max().and_then(|&i| shapes.get(i + 1)).map(|s| s.uid)
+        } else {
+            sel.iter()
+                .min()
+                .or(Some(&0))
+                .and_then(|&i| shapes.get(i))
+                .map(|s| s.uid)
+        };
+        let mut new = Vec::new();
+        match self.structural(|d| {
+            new = d.paste(&frags, P::new(0.0, 0.0))?;
+            let uids: Vec<usize> = new.iter().map(|&i| d.shapes[i].uid).collect();
+            Self::reorder(d, &uids, before);
+            new = d
+                .shapes
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| uids.contains(&s.uid))
+                .map(|(i, _)| i)
+                .collect();
+            Ok(())
+        }) {
+            Ok(()) => {
+                self.status = if front {
+                    trn!("Pasted {n} object in front.", "Pasted {n} objects in front.", n = new.len())
+                } else {
+                    trn!("Pasted {n} object in back.", "Pasted {n} objects in back.", n = new.len())
+                };
+                self.set_selection(&new);
+            }
+            Err(e) => self.status = tr!("Couldn't paste: {error}", error = format!("{e:#}")),
+        }
+    }
+
     pub fn delete_selection(&mut self) {
         let idx = self.sel_indices();
         if idx.is_empty() {

@@ -47,6 +47,10 @@ pub enum Action {
     Redo,
     Copy,
     Paste,
+    /// Edit › Paste in Front / in Back (Illustrator's ⌘F / ⌘B): where it
+    /// was copied from, just above or below what's selected.
+    PasteInFront,
+    PasteInBack,
     Duplicate,
     Delete,
     SelectAll,
@@ -257,7 +261,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         None,
     ));
     let kinds = vec![
-        Item(Action::Kind(Kind::Fill), "Fill", plain(Key::F)),
+        Item(Action::Kind(Kind::Fill), "Fill (Tatami)", plain(Key::F)),
         Item(Action::Kind(Kind::Satin), "Satin", plain(Key::S)),
         Item(Action::Kind(Kind::Run), "Run", plain(Key::R)),
         Item(Action::Kind(Kind::Contour), "Contour Fill", plain(Key::C)),
@@ -309,6 +313,8 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                 Sep,
                 Item(Action::Copy, "Copy", cmd(Key::C)),
                 Item(Action::Paste, "Paste", cmd(Key::V)),
+                Item(Action::PasteInFront, "Paste in Front", cmd(Key::F)),
+                Item(Action::PasteInBack, "Paste in Back", cmd(Key::B)),
                 Item(Action::Duplicate, "Duplicate", None),
                 Item(Action::Delete, "Delete", plain(Key::Backspace)),
                 Sep,
@@ -827,7 +833,7 @@ impl Studio {
             Action::RouteThread => ms.has_route_pair,
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
-            Action::Paste => !self.layout.clipboard.is_empty(),
+            Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -916,7 +922,7 @@ impl Studio {
                 .sel_indices()
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
-            Action::Paste => !self.layout.clipboard.is_empty(),
+            Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1100,6 +1106,8 @@ impl Studio {
             Action::Redo => self.pending_history = Some(History::Redo),
             Action::Copy => self.copy_selected(),
             Action::Paste => self.paste(),
+            Action::PasteInFront => self.paste_in_place(true),
+            Action::PasteInBack => self.paste_in_place(false),
             Action::Duplicate => self.duplicate_selected(),
             Action::Delete => self.delete_selection(),
             Action::SelectAll => {
@@ -1408,6 +1416,11 @@ impl Studio {
                 return;
             }
         }
+        // Group and Ungroup greyed out in the Mac menu: macOS then hands the
+        // key to the window, and nothing happened. Taken here instead, so
+        // the status bar says what to select.
+        let group_off = !self.action_enabled(Action::Group);
+        let ungroup_off = !self.action_enabled(Action::Ungroup);
         let mut all = all_actions();
         // ⇧ variants first: egui matches ⌘Z inside ⌘⇧Z otherwise.
         all.sort_by_key(|(_, _, s)| std::cmp::Reverse(s.is_some_and(|s| s.shift)));
@@ -1416,6 +1429,13 @@ impl Studio {
                 let Some(sc) = sc else { continue };
                 // Space is handled by the canvas: hold to pan, tap to play.
                 if *a == Action::PlayPause {
+                    continue;
+                }
+                let off = (*a == Action::Group && group_off) || (*a == Action::Ungroup && ungroup_off);
+                if native && sc.cmd && off && !typing {
+                    if i.consume_shortcut(&sc.egui()) {
+                        todo.push(*a);
+                    }
                     continue;
                 }
                 if (native && sc.cmd)
@@ -1469,7 +1489,12 @@ impl Studio {
             self.set_tool(Tool::Shape);
         }
         for a in todo {
-            self.run_action(a);
+            match a {
+                // (Greyed out: each says in the status bar what's missing.)
+                Action::Group if group_off => self.group_selected(),
+                Action::Ungroup if ungroup_off => self.ungroup_selected(),
+                _ => self.run_action(a),
+            }
         }
     }
 
