@@ -4314,32 +4314,28 @@ impl Studio {
                                 painter.rect_filled(row_body(rect), 5.0, p.hover);
                             }
                             let name = tr!("Piece {n}", n = k + 1);
-                            // Its picture: the piece itself, in its thread,
-                            // as a Cricut layer shows it.
-                            let thumb = Rect::from_min_size(
-                                Pos2::new(rect.left() + indent + 22.0, rect.top() + 2.0),
-                                Vec2::new(ROW * 1.6, ROW - 4.0),
+                            // Its picture: the piece itself, drawn as the
+                            // objects' pictures are (the same look), in its
+                            // thread.
+                            let thumb = Rect::from_center_size(
+                                Pos2::new(rect.left() + indent + 29.0, rect.center().y),
+                                Vec2::splat(THUMB),
                             );
-                            painter.rect_filled(thumb, 3.0, p.control);
-                            if let Some(ring) = &visit.outline {
-                                let color = self.doc.shapes.get(i).map_or(Color32::BLACK, |s| {
-                                    Color32::from_rgb(s.color[0], s.color[1], s.color[2])
-                                });
-                                let (mut lo, mut hi) = (ring[0], ring[0]);
-                                for q in ring.iter() {
-                                    lo = zigzag::geom::P::new(lo.x.min(q.x), lo.y.min(q.y));
-                                    hi = zigzag::geom::P::new(hi.x.max(q.x), hi.y.max(q.y));
-                                }
-                                let inner = thumb.shrink(2.0);
-                                let sc = ((inner.width() as f64) / (hi.x - lo.x).max(1e-6))
-                                    .min((inner.height() as f64) / (hi.y - lo.y).max(1e-6));
-                                let off = inner.center()
-                                    - Vec2::new(((hi.x - lo.x) * sc / 2.0) as f32, ((hi.y - lo.y) * sc / 2.0) as f32);
-                                let pts: Vec<Pos2> = ring
-                                    .iter()
-                                    .map(|q| off + Vec2::new(((q.x - lo.x) * sc) as f32, ((q.y - lo.y) * sc) as f32))
-                                    .collect();
-                                painter.add(egui::Shape::closed_line(pts, Stroke::new(1.6, color)));
+                            if let (Some(ring), Some(shape)) = (&visit.outline, self.doc.shapes.get(i)) {
+                                let mut piece = shape.clone();
+                                piece.geometry = zigzag::svg::Geometry::Fill {
+                                    rings: vec![ring.as_ref().clone()],
+                                    rule: zigzag::geom::FillRule::NonZero,
+                                };
+                                self.dock_ui.thumbs.paint(
+                                    painter,
+                                    thumb,
+                                    crate::thumbs::Key::Piece(uid, visit.column),
+                                    &[&piece],
+                                    cloth,
+                                    thumb_stamp,
+                                    thumb_hold,
+                                );
                             }
                             row_name(
                                 painter,

@@ -26,6 +26,9 @@ use zigzag::svg::{Geometry, Shape};
 pub enum Key {
     Shape(usize),
     Group(String, usize),
+    /// One piece of an object (its uid, the piece's column), pictured as the
+    /// object is, in its thread.
+    Piece(usize, usize),
 }
 
 /// What a picture was last checked against: the document's revision and
