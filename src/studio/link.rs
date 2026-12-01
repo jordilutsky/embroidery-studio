@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(parse(&link(&signed)).unwrap().url, signed);
         // The name is optional, and so is the slash; the scheme's case isn't fixed.
         let l = parse(&format!(
-            "Threadquarters://open/?url={}",
+            "ZigZag://open/?url={}",
             "https%3A%2F%2Fx.diy%2Fa.svg"
         ))
         .unwrap();

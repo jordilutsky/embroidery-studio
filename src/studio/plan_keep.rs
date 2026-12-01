@@ -404,7 +404,12 @@ mod tests {
         let bytes = encode(key, o, &d, &issues);
         let n = doc.shapes.len();
         let (back, back_issues) = decode(&bytes, key, n, o).expect("reads back");
-        assert_eq!(format!("{back:?}"), format!("{d:?}"));
+        // (All but the pieces' cuts and ends, which aren't kept: they're
+        // there again when the document is planned again.)
+        let mut d_kept = d.clone();
+        d_kept.column_arrivals.clear();
+        d_kept.column_ends.clear();
+        assert_eq!(format!("{back:?}"), format!("{d_kept:?}"));
         assert_eq!(back_issues, issues);
         // For a document read with its artwork somewhere else: moved there.
         let (moved, _) = decode(&bytes, key, n, o - P::new(10.0, -5.0)).unwrap();

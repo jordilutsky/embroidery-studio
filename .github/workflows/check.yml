@@ -36,12 +36,15 @@ jobs:
         if: inputs.update_po
         run: |
           ZIGZAG_UPDATE_PO=1 cargo test --locked --features gui,ble --bin zigzag-studio language:: 2>&1 | tail -20 || true
+          UPDATE_GLOSSARY=1 cargo test --locked --features gui,ble --bin zigzag-studio glossary 2>&1 | tail -5 || true
           git config user.name "jordilutsky"
           git config user.email "jordilutsky@users.noreply.github.com"
-          git add po/
+          git add po/ docs/
           git diff --cached --quiet || { git commit -m "Update the translation files for new interface text" && git push; }
       - name: Run the tests
-        run: cargo test --locked --features gui,ble --no-fail-fast 2>&1 | tee test-output.txt
+        run: |
+          set -o pipefail
+          cargo test --locked --features gui,ble --no-fail-fast 2>&1 | tee test-output.txt
       - name: Summary of failures
         if: always()
         run: |

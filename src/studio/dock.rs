@@ -6864,13 +6864,9 @@ mod tests {
         )
         .expect("a folder, HOME or not");
         assert_eq!(dir, PathBuf::from(appdata).join("Threadquarters"));
-        // Where a launch from Git Bash kept them is moved over.
-        assert_eq!(
-            old[0],
-            PathBuf::from(r"C:\Users\ana")
-                .join(".config")
-                .join("zigzag")
-        );
+        // Threadquarters takes over no earlier folder: config_dir() moves
+        // the one it finds, and ZigZag's must be left where it is.
+        assert!(old.is_empty(), "{old:?}");
         // A shell's HOME doesn't move it: the same folder either way.
         let (with_home, _) = dirs_with(
             Os::Windows,
@@ -6895,7 +6891,7 @@ mod tests {
             &[("APPDATA", appdata), ("XDG_CONFIG_HOME", r"D:\run\config")],
         )
         .unwrap();
-        assert_eq!(xdg, PathBuf::from(r"D:\run\config").join("zigzag"));
+        assert_eq!(xdg, PathBuf::from(r"D:\run\config").join("threadquarters"));
     }
 
     #[test]
@@ -6906,14 +6902,14 @@ mod tests {
             PathBuf::from("/Users/ana/Library/Application Support/Threadquarters")
         );
         let (linux, old) = dirs_with(Os::Other, &[("HOME", "/home/ana")]).unwrap();
-        assert_eq!(linux, PathBuf::from("/home/ana/.config/zigzag"));
-        assert_eq!(old, [PathBuf::from("/home/ana/.config/threadline")]);
+        assert_eq!(linux, PathBuf::from("/home/ana/.config/threadquarters"));
+        assert!(old.is_empty(), "{old:?}");
         let (xdg, _) = dirs_with(
             Os::Other,
             &[("HOME", "/home/ana"), ("XDG_CONFIG_HOME", "/tmp/cfg")],
         )
         .unwrap();
-        assert_eq!(xdg, PathBuf::from("/tmp/cfg/zigzag"));
+        assert_eq!(xdg, PathBuf::from("/tmp/cfg/threadquarters"));
         assert!(dirs_with(Os::Other, &[]).is_none());
     }
 
@@ -7977,7 +7973,10 @@ mod tests {
         assert_eq!(visits[3].after, LetterAfter::End);
         names.sort();
         assert_eq!(names, ["A", "C", "M", "P"]);
-        assert_eq!(h.state().object_rows().len(), rows + 4);
+        // (Its pieces are listed too, after its letters: count the letters.)
+        let letter_rows = h.state().object_rows().iter().filter(|r| matches!(r, ObjRow::Letter { .. })).count();
+        assert_eq!(letter_rows, 4);
+        assert!(h.state().object_rows().len() >= rows + 4);
         assert_eq!(h.query_all_by_label("After this letter").count(), 3);
         // Run to Next on the first letter sewn: kept on the text, by the
         // letter's place in it; a cut the fewer; one undo step.
