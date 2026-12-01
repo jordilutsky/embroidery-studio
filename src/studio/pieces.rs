@@ -883,7 +883,7 @@ fn segment_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::app::Studio;
     use zigzag::document::Document;
 
