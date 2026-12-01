@@ -41,6 +41,122 @@ impl Document {
         Ok(made)
     }
 
+    /// Manual (O): object `i`'s column `column` (its place among the
+    /// shape's columns) taken over by hand: made a two-rail satin of its
+    /// own, its rails and rungs there to change, put just after the object,
+    /// which no longer sews that column (`held`). The rest of the object
+    /// is as it was. All or nothing. Returns the new object's index.
+    pub fn manual_piece(&mut self, i: usize, column: usize) -> Result<usize> {
+        let mut next = self.clone();
+        let made = next.manual_piece_in(i, column)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn manual_piece_in(&mut self, i: usize, column: usize) -> Result<usize> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Fill { .. })
+            || s.part != Part::Fill
+            || s.params.kind != Some(Kind::Satin)
+        {
+            bail!("select a filled shape sewn in satin");
+        }
+        let uid = s.uid;
+        let columns: Vec<Rails> = crate::design::satin_rails(s)
+            .into_iter()
+            .filter_map(|r| r.ok())
+            .collect();
+        let rails = columns
+            .get(column)
+            .cloned()
+            .ok_or_else(|| anyhow!("that piece isn't there any more"))?;
+        if s.params.held.as_ref().is_some_and(|h| h.contains(&column)) {
+            bail!("that piece is manual already");
+        }
+        let color = s.color;
+        let name = self.name_of(i);
+        // The new satin: the shape's own stitch settings, as a column.
+        let mut params = s.params.clone();
+        params.kind = Some(Kind::Satin);
+        params.rails = Some((1, 2));
+        for clear in [&mut params.border, &mut params.overlap, &mut params.cut, &mut params.mitred] {
+            *clear = None;
+        }
+        (params.width, params.start, params.end) = (None, None, None);
+        (params.trim, params.join, params.trim_before, params.stop) = (None, None, None, None);
+        (params.order, params.pieces, params.held, params.letters) = (None, None, None, None);
+        // The shape no longer sews it.
+        {
+            let s = &mut self.shapes[i];
+            let mut held = s.params.held.take().unwrap_or_default();
+            held.push(column);
+            held.sort_unstable();
+            s.params.held = Some(held);
+        }
+        self.sync()?;
+        let i = self
+            .shapes
+            .iter()
+            .position(|s| s.uid == uid)
+            .ok_or_else(|| anyhow!("the object went away"))?;
+        let m = self.mm_to_user()?;
+        let made_id;
+        let edit = {
+            let doc = roxmltree::Document::parse(&self.xml).context("parsing document")?;
+            let by_id = super::elements_by_id(&doc);
+            let mut id = format!("{name}_manual{}_{}", column + 1, params.tokens().join("_"));
+            let mut n = 2;
+            while by_id.contains_key(id.as_str()) {
+                id = format!("{name}_manual{}_#{n}_{}", column + 1, params.tokens().join("_"));
+                n += 1;
+            }
+            let hex = format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2]);
+            let d = bezier::to_svg_d(&bezier::transform(
+                &rails_path(&rails),
+                [0.1, 0.0, 0.0, 0.1, 0.0, 0.0],
+            ));
+            let node = *by_id
+                .get(self.shapes[i].id.as_str())
+                .ok_or_else(|| anyhow!("element {} not found", self.shapes[i].id))?;
+            let groups: Vec<_> = node
+                .ancestors()
+                .skip(1)
+                .filter(|a| a.is_element() && *a != doc.root_element())
+                .collect();
+            let inside = groups
+                .iter()
+                .rev()
+                .filter_map(|g| g.attribute("transform"))
+                .fold(IDENTITY, |all, t| affine_mul(all, super::edit::parse_transform(t)));
+            let (at, undo) = match affine_inv(inside) {
+                Some(out) if groups.iter().all(|g| g.tag_name().name() == "g") => (node.range().end, out),
+                _ => {
+                    let top = groups.last().copied().unwrap_or(node);
+                    (top.range().end, IDENTITY)
+                }
+            };
+            self.next_group += 1;
+            let el = format!(
+                "\n<g id=\"tl-drawing-{}\" transform=\"{}\"><path id=\"{}\" d=\"{d}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"0.2\" stroke-linejoin=\"round\"/></g>",
+                self.next_group,
+                super::edit::fmt_matrix(affine_mul(undo, m)),
+                xml_escape(&id)
+            );
+            made_id = id;
+            (at..at, el)
+        };
+        self.xml = super::apply_edits(&self.xml, vec![edit]);
+        let map = self.uid_map(&HashMap::new());
+        self.import(&map)?;
+        let n = self
+            .shapes
+            .iter()
+            .position(|s| s.id == made_id)
+            .ok_or_else(|| anyhow!("the manual piece wasn't made"))?;
+        self.shapes[n].color = color;
+        Ok(n)
+    }
+
     fn columns_of(&mut self, indices: &[usize]) -> Result<Vec<usize>> {
         let uids: Vec<usize> = indices
             .iter()
@@ -335,6 +451,33 @@ mod tests {
     const H: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="H_satin" fill="#123456" d="M10 10 L13 10 L13 19 L27 19 L27 10 L30 10 L30 30 L27 30 L27 21 L13 21 L13 30 L10 30 Z"/>
     </svg>"##;
+
+    #[test]
+    fn one_piece_goes_manual_and_the_rest_stays_automatic() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let before = d.plan();
+        let columns = before.satin_columns.len();
+        assert!(columns >= 3, "an H in pieces: {columns}");
+        let made = d.manual_piece(0, 1).unwrap();
+        // The H is still there, not sewing that piece; the piece is a
+        // two-rail satin of its own, just after it.
+        assert_eq!(d.shapes.len(), 2);
+        let h = d.shapes.iter().position(|s| s.params.held.is_some()).expect("the H, holding one out");
+        assert_eq!(d.shapes[h].params.held, Some(vec![1]));
+        assert_eq!(d.shapes[made].params.rails, Some((1, 2)));
+        assert_eq!(d.shapes[made].params.kind, Some(Kind::Satin));
+        let after = d.plan();
+        let of_h: Vec<usize> = after.satin_columns.iter().filter(|c| c.0 == h).map(|c| c.1).collect();
+        assert_eq!(of_h.len(), columns - 1, "{of_h:?}");
+        assert!(!of_h.contains(&1), "{of_h:?}");
+        // Kept through saving and reading back.
+        let again = Document::from_svg(&d.to_svg().unwrap(), "t", None).unwrap();
+        assert!(again.shapes.iter().any(|s| s.params.held == Some(vec![1])));
+        // The same piece twice: refused, and nothing changed.
+        let svg = d.to_svg().unwrap();
+        assert!(d.manual_piece(h, 1).is_err());
+        assert_eq!(d.to_svg().unwrap(), svg);
+    }
 
     #[test]
     fn a_satin_breaks_into_its_columns_and_sews_as_it_did() {

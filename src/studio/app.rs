@@ -96,6 +96,9 @@ pub enum Tool {
     /// another begins, to sew the second straight on from the first,
     /// uncut; drag where a piece begins to its other end to turn it.
     JoinPieces,
+    /// Manual (O): click a piece of an automatic satin to take it over by
+    /// hand, its rails and rungs there to change; the rest stays automatic.
+    Manual,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills
@@ -3472,7 +3475,9 @@ impl Studio {
         if matches!(self.tool, Tool::AddAnchor | Tool::DeleteAnchor) && !space {
             self.point_tool_canvas(&ctx, &resp, rect, tol, alt);
         }
-        let marker_busy = !space && self.markers_canvas(&ctx, &resp, rect);
+        // (A cut's red dot, between a satin's pieces, before the markers.)
+        let cut_busy = !space && self.cuts_canvas(&ctx, &resp, rect);
+        let marker_busy = (!space && self.markers_canvas(&ctx, &resp, rect)) || cut_busy;
         if self.tool == Tool::Rotate && !space && !marker_busy {
             let mods = crate::layout::DragMods {
                 shift,

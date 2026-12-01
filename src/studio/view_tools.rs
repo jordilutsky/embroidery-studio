@@ -503,6 +503,7 @@ impl Studio {
             Tool::Curvature => self.curvature_canvas(ui, resp, painter, rect),
             Tool::Knife => self.knife_canvas(ui, resp, painter, rect),
             Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
+            Tool::Manual => self.manual_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
             Tool::Text => self.type_canvas(ui, resp, rect),

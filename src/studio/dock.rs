@@ -190,6 +190,9 @@ pub(crate) struct PieceVisit {
     pub column: usize,
     pub turned: bool,
     pub arrival: zigzag::design::Arrival,
+    /// Where the thread is cut on the way to it (the end of the piece
+    /// before), when it is: for the red dot on the canvas.
+    pub cut_at: Option<zigzag::geom::P>,
 }
 
 /// One stretch of a text's sewing that's in one letter: which glyph (its
@@ -491,7 +494,10 @@ pub struct DockUi {
     letters: std::collections::HashMap<usize, (u64, std::rc::Rc<Vec<LetterVisit>>)>,
     /// Each open satin's pieces as sewn, and the plan that's of (see
     /// `Studio::piece_visits`). (`open_texts` says which are open.)
-    pieces: std::collections::HashMap<usize, (u64, std::rc::Rc<Vec<PieceVisit>>)>,
+    pub(crate) pieces: std::collections::HashMap<usize, (u64, std::rc::Rc<Vec<PieceVisit>>)>,
+    /// The frame a cut was picked on the canvas in: a click that picked
+    /// one there isn't a click elsewhere that lets go of it.
+    pub(crate) cut_click_frame: u64,
     /// A piece being dragged to another place among its object's pieces:
     /// the object (uid) and the piece's place in its list.
     piece_drag: Option<(usize, usize)>,
@@ -3026,12 +3032,19 @@ impl Studio {
     /// them, with how the thread comes to each.
     pub(crate) fn piece_visits(&self, i: usize) -> Vec<PieceVisit> {
         let d = &self.design;
-        d.satin_columns
-            .iter()
-            .zip(d.column_arrivals.iter().chain(std::iter::repeat(&Default::default())))
-            .filter(|((s, _, _), _)| *s == i)
-            .map(|(&(_, column, turned), &arrival)| PieceVisit { column, turned, arrival })
-            .collect()
+        let mut prev_end: Option<zigzag::geom::P> = None;
+        let mut out = Vec::new();
+        for (e, &(s, column, turned)) in d.satin_columns.iter().enumerate() {
+            if s != i {
+                continue;
+            }
+            let arrival = d.column_arrivals.get(e).copied().unwrap_or_default();
+            let ends = d.column_ends.get(e).copied();
+            let cut_at = prev_end.filter(|_| arrival == zigzag::design::Arrival::Cut);
+            out.push(PieceVisit { column, turned, arrival, cut_at });
+            prev_end = ends.map(|e| e.1);
+        }
+        out
     }
 
     /// Whether object `i` is sewn in pieces to list under it: a satin cut
@@ -4272,6 +4285,11 @@ impl Studio {
                                     self.dock_ui.cut_picked = Some((uid, k));
                                     cut_clicked = true;
                                 }
+                                if (near || picked)
+                                    && let Some(at) = visit.cut_at
+                                {
+                                    self.dock_ui.link_shown = Some(Link::Cut(at));
+                                }
                                 if near || picked {
                                     let sc = Rect::from_center_size(
                                         Pos2::new(line.right() - 11.0, y),
@@ -4968,7 +4986,10 @@ impl Studio {
         // A cut stays picked only until a click somewhere else, so Delete
         // never takes away a cut picked a while ago instead of what's
         // selected since.
-        if !cut_clicked && ui.input(|inp| inp.pointer.any_click()) {
+        if !cut_clicked
+            && self.dock_ui.cut_click_frame != ui.ctx().cumulative_frame_nr()
+            && ui.input(|inp| inp.pointer.any_click())
+        {
             self.dock_ui.cut_picked = None;
         }
         // A cut between pieces taken away by its scissors.

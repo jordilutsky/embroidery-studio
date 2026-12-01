@@ -352,6 +352,10 @@ pub struct Params {
     /// left out are sewn after these, in the planner's order. Unset: all
     /// the planner's. `pieces=3+1b+0t+2` in an id.
     pub pieces: Option<Vec<PieceStep>>,
+    /// A satin's columns taken over by hand (Manual, O): each made an
+    /// object of its own, a two-rail satin, so this one no longer sews
+    /// them. By their places among the shape's columns. `held=3+5`.
+    pub held: Option<Vec<usize>>,
     /// Force a cut before this object; false/None lets the planner decide.
     pub trim_before: Option<bool>,
     /// Hidden: not shown and not sewn (its stitch settings are kept for
@@ -695,6 +699,7 @@ impl Params {
             agent_set: child.agent_set,
             letters: child.letters.clone(),
             pieces: child.pieces.clone(),
+            held: child.held.clone(),
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
             trim_before: child.trim_before.or(self.trim_before),
@@ -859,6 +864,10 @@ impl Params {
                     .collect();
                 self.letters = (!said.is_empty()).then_some(said);
             }
+            "held" => {
+                let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
+                self.held = said.filter(|s| !s.is_empty());
+            }
             "pieces" => {
                 let said: Option<Vec<PieceStep>> = v.split('+').map(PieceStep::parse).collect();
                 self.pieces = said.filter(|s| !s.is_empty());
@@ -914,6 +923,10 @@ impl Params {
         if let Some(steps) = self.pieces.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = steps.iter().map(PieceStep::word).collect();
             t.push(format!("pieces={}", words.join("+")));
+        }
+        if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();
+            t.push(format!("held={}", words.join("+")));
         }
         if self.stop == Some(true) {
             t.push("stop".into());

@@ -2064,9 +2064,17 @@ fn satin_pieces_strip(
             &owned
         }
     };
+    // (Each column by its place among the shape's columns, whether it's
+    // sewn here or held out, sewn as an object of its own.)
+    let mut column_no = 0;
     for r in sewn_list {
         match r {
+            Ok(_) if p.held.as_ref().is_some_and(|h| h.contains(&column_no)) => {
+                column_no += 1;
+            }
             Ok((rails, laps)) => {
+                let c = column_no;
+                column_no += 1;
                 // (Part of a column, sewn for show, ends where it's cut.)
                 let (rails_cow, laps): (std::borrow::Cow<'_, Rails>, satin::Laps) = if whole {
                     (std::borrow::Cow::Borrowed(rails), *laps)
@@ -2118,7 +2126,7 @@ fn satin_pieces_strip(
                     ring: false,
                     sewn,
                     alt_sewn,
-                    column: Some((pieces.len(), false)),
+                    column: Some((c, false)),
                 });
             }
             Err((comp, why)) => {

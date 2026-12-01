@@ -124,6 +124,8 @@ pub enum Icon {
     /// Join Pieces: two pieces of satin, the end of one (red) linked to
     /// the start of the next (green).
     JoinPieces,
+    /// Manual: a satin's two rails with rungs across them.
+    Manual,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -540,6 +542,14 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::Manual => {
+            arc(0.5, 1.15, 0.78, -2.45, -0.69);
+            arc(0.5, 1.15, 0.42, -2.45, -0.69);
+            for a in [-2.2_f32, -1.57, -0.94] {
+                let (x, y) = (a.cos(), a.sin());
+                line(&[(0.5 + 0.42 * x, 1.15 + 0.42 * y), (0.5 + 0.78 * x, 1.15 + 0.78 * y)]);
+            }
         }
         Icon::JoinPieces => {
             // Two pieces of satin, side by side...

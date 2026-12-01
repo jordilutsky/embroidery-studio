@@ -187,6 +187,131 @@ impl Studio {
         }
     }
 
+    /// The cuts between the pieces of each object whose pieces are listed
+    /// (its row open in Layers), and of everything in Join Pieces: a red
+    /// dot on the canvas where the thread is cut. Click one to pick it,
+    /// then Delete takes it away (see `Studio::shortcuts`). True when the
+    /// press was on a dot (the Select tool then leaves it alone).
+    pub fn cuts_canvas(&mut self, ctx: &egui::Context, resp: &egui::Response, rect: Rect) -> bool {
+        let shown: Vec<usize> = if self.tool == crate::app::Tool::JoinPieces {
+            self.dock_ui.pieces.keys().copied().collect::<Vec<_>>()
+                .into_iter()
+                .chain((0..self.doc.shapes.len()).filter(|&i| self.has_pieces(i)).map(|i| self.doc.shapes[i].uid))
+                .collect()
+        } else {
+            self.dock_ui.open_texts.iter().copied().collect()
+        };
+        let mut dots: Vec<(usize, usize, Pos2)> = Vec::new();
+        for uid in shown {
+            let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) else {
+                continue;
+            };
+            let visits = match self.dock_ui.pieces.get(&uid) {
+                Some((_, v)) => v.as_ref().clone(),
+                None => self.piece_visits(i),
+            };
+            for (k, v) in visits.iter().enumerate() {
+                if let Some(at) = v.cut_at
+                    && !dots.iter().any(|d| d.0 == uid && d.1 == k)
+                {
+                    dots.push((uid, k, self.view.to_screen(rect, at)));
+                }
+            }
+        }
+        if dots.is_empty() {
+            return false;
+        }
+        let p = crate::theme::pal(ctx);
+        let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(rect);
+        let hover = resp.hover_pos();
+        let near = |pos: Option<Pos2>| {
+            let pos = pos?;
+            dots.iter()
+                .map(|d| (d.2.distance(pos), *d))
+                .filter(|(dist, _)| *dist <= REACH)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, d)| d)
+        };
+        let hot = near(hover);
+        let edge = Color32::from_rgba_unmultiplied(0, 0, 0, 170);
+        for &(uid, k, at) in &dots {
+            let picked = self.dock_ui.cut_picked == Some((uid, k));
+            let lit = picked || hot.is_some_and(|h| h.0 == uid && h.1 == k);
+            let r = if lit { 6.5 } else { 4.5 };
+            painter.circle_filled(at, r + 2.0, edge);
+            painter.circle_filled(at, r, p.error);
+            if picked {
+                painter.circle_stroke(at, r + 4.0, Stroke::new(1.5, p.error));
+            }
+        }
+        if hot.is_some() {
+            self.want_cursor(Glyph::Cross(None));
+        }
+        if resp.clicked()
+            && let Some((uid, k, _)) = near(resp.interact_pointer_pos())
+        {
+            self.dock_ui.cut_picked = Some((uid, k));
+            self.dock_ui.cut_click_frame = ctx.cumulative_frame_nr();
+            self.status = tr("Cut picked. Press Delete to take it away.").into();
+            return true;
+        }
+        hot.is_some()
+    }
+
+    /// Canvas input and drawing for Manual (O): each piece of an automatic
+    /// satin shown as the line from where it starts to where it ends;
+    /// click one to take it over by hand.
+    pub fn manual_canvas(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+    ) {
+        self.want_cursor(Glyph::Cross(Some(Icon::Manual)));
+        let p = crate::theme::pal(ui.ctx());
+        // (Each piece once: its start dot, with its other end.)
+        let pieces: Vec<Dot> = self.piece_dots(rect).into_iter().filter(|d| d.start).collect();
+        if pieces.is_empty() {
+            self.status = tr("Manual: no satin here is sewn in pieces. Select one that is, or plan the design first.").into();
+            return;
+        }
+        let near = |pos: Option<Pos2>| -> Option<Dot> {
+            let pos = pos?;
+            pieces
+                .iter()
+                .map(|d| (segment_dist(pos, d.at, d.other), *d))
+                .filter(|(dist, _)| *dist <= 12.0)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, d)| d)
+        };
+        let hot = near(resp.hover_pos());
+        for d in &pieces {
+            let lit = hot == Some(*d);
+            let (w, c) = if lit { (4.0, p.accent) } else { (1.5, p.secondary) };
+            painter.line_segment([d.at, d.other], Stroke::new(w, c));
+            painter.circle_filled(d.at, 3.5, dot_color(true, &p));
+            painter.circle_filled(d.other, 3.5, dot_color(false, &p));
+        }
+        if resp.clicked()
+            && let Some(d) = near(resp.interact_pointer_pos())
+        {
+            let mut made = None;
+            let done = self.structural(|doc| {
+                made = Some(doc.manual_piece(d.i, d.column)?);
+                Ok(())
+            });
+            match (done, made) {
+                (Ok(_), Some(n)) => {
+                    self.select_index(Some(n));
+                    self.status = tr("That piece is manual now: a satin of its own, with its rails and rungs to change. The rest stays automatic.").into();
+                }
+                (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't make it manual")),
+                _ => {}
+            }
+        }
+    }
+
     /// Sew object `i`'s column `to` straight on from column `from`: right
     /// after it, the thread run on to it uncut. One undo step.
     pub(crate) fn join_pieces(&mut self, i: usize, from: usize, to: usize) {
@@ -227,3 +352,14 @@ impl Studio {
     }
 }
 
+
+/// Distance from `p` to the segment `a`–`b`, on screen.
+fn segment_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let len2 = ab.length_sq();
+    if len2 <= f32::EPSILON {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
