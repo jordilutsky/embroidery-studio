@@ -104,6 +104,9 @@ pub enum Tool {
     Rails,
     /// Angle lines (Z): drag, add or take away a satin's rungs.
     AngleLines,
+    /// Split (Y): click a point on one rail of a satin, then on the other:
+    /// cut across there, two satins each ending on the line.
+    Split,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills

@@ -8,6 +8,12 @@
 //!   a rung there (across to the nearest point of the other rail);
 //!   Option-click a rung to take it away.
 //!
+//! - Shift+N, and Split (Y): click a point on one rail, then on the other:
+//!   the satin is cut across along that line, two satins each ending on it
+//!   (a rung of both). Y splits a sharp point; Shift+N, twice, marks where
+//!   a crossing's back stroke stops and starts again. Each cut lets go, for
+//!   the next pair.
+//!
 //! On an automatic satin both show its pieces: click one to take it over
 //! by hand first (Manual, O), then work on its rails and rungs.
 
@@ -93,6 +99,8 @@ impl Studio {
         rect: Rect,
     ) {
         let n_tool = self.tool == Tool::Rails;
+        // Cutting across, not adding a rung: Split, or Rails with Shift.
+        let cutting = self.tool == Tool::Split || (n_tool && ui.input(|i| i.modifiers.shift));
         let Some(r) = self.railed() else {
             // An automatic satin: its pieces, to take one over first.
             self.view_tools.rail_from = None;
@@ -102,7 +110,13 @@ impl Studio {
             }
             return;
         };
-        self.want_cursor(Glyph::Cross(Some(if n_tool { Icon::Rails } else { Icon::AngleLines })));
+        self.want_cursor(Glyph::Cross(Some(if cutting {
+            Icon::Split
+        } else if n_tool {
+            Icon::Rails
+        } else {
+            Icon::AngleLines
+        })));
         let px = self.view.scale as f64 / 10.0;
         let tol = REACH as f64 / px;
         let to_s = |q: P| self.view.to_screen(rect, q);
@@ -143,7 +157,7 @@ impl Studio {
         }
 
         // Z: a rung's dot dragged along its rail.
-        if !n_tool {
+        if !n_tool && !cutting {
             if resp.drag_started()
                 && let Some((s, first)) = hot_end
             {
@@ -169,15 +183,16 @@ impl Studio {
         if !resp.clicked() {
             // The rung to be, from the first point picked.
             if let (Some(from), Some(h)) = (self.view_tools.rail_from, hover) {
-                painter.line_segment([to_s(from.at), h], Stroke::new(1.5, RUNG));
-                painter.circle_filled(to_s(from.at), 4.0, RUNG);
+                let c = if cutting { p.error } else { RUNG };
+                painter.line_segment([to_s(from.at), h], Stroke::new(if cutting { 2.5 } else { 1.5 }, c));
+                painter.circle_filled(to_s(from.at), 4.0, c);
             }
             return;
         }
         let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
         let alt = ui.input(|i| i.modifiers.alt);
         // Z: Option-click a rung takes it away.
-        if !n_tool && alt {
+        if !n_tool && !cutting && alt {
             if let Some(s) = hot_rung.or(hot_end.map(|e| e.0)) {
                 let mut path = r.path.clone();
                 path.remove(s);
@@ -191,7 +206,31 @@ impl Studio {
             return;
         };
         let other = if hit.rail == r.a { r.b } else { r.a };
-        if n_tool {
+        if cutting {
+            // Y, Shift+N: one rail, then the other; cut across there.
+            match self.view_tools.rail_from {
+                Some(from) if from.rail != hit.rail => {
+                    self.view_tools.rail_from = None;
+                    let mut made = None;
+                    let done = self.structural(|d| {
+                        made = Some(d.cut_satin(r.i, from.at, hit.at)?);
+                        Ok(())
+                    });
+                    match (done, made) {
+                        (Ok(()), Some((_, second))) => {
+                            self.select_index(Some(second));
+                            self.status = tr("Cut across: two satins, each ending on the line. Click the next pair, or J to join them.").into();
+                        }
+                        (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
+                        _ => {}
+                    }
+                }
+                _ => {
+                    self.view_tools.rail_from = Some(hit);
+                    self.status = tr("Now click the point on the other rail, where the cut ends.").into();
+                }
+            }
+        } else if n_tool {
             // N: one rail, then the other.
             match self.view_tools.rail_from {
                 Some(from) if from.rail != hit.rail => {

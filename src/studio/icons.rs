@@ -130,6 +130,8 @@ pub enum Icon {
     Rails,
     /// Angle lines: two rails, three slanted rungs.
     AngleLines,
+    /// Split: a V, cut from its inner corner to its tip.
+    Split,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -546,6 +548,11 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::Split => {
+            line(&[(0.08, 0.1), (0.5, 0.92), (0.92, 0.1)]);
+            line(&[(0.3, 0.1), (0.5, 0.52), (0.7, 0.1)]);
+            p.line_segment([at(0.5, 0.52), at(0.5, 0.92)], Stroke::new(side * 0.08, Color32::from_rgb(255, 59, 48)));
         }
         Icon::Rails => {
             line(&[(0.12, 0.18), (0.12, 0.82)]);

@@ -289,6 +289,7 @@ impl Studio {
                     Tool::Manual => Icon::Manual,
                     Tool::Rails => Icon::Rails,
                     Tool::AngleLines => Icon::AngleLines,
+                    Tool::Split => Icon::Split,
                     _ => continue,
                 };
                 // (The names in `TOOLS`, translated here: see its note.)

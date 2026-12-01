@@ -157,6 +157,117 @@ impl Document {
         Ok(n)
     }
 
+    /// Cut two-rail satin `i` across, along the line from `p` to `q` (one
+    /// on each rail, or near them): two satins, each ending on that line,
+    /// which is a rung of both, so the stitches there lie along it and
+    /// neither stretches past it (Split, Y; and Rails' Shift+N, where a
+    /// crossing's back stroke stops and starts again). The first keeps the
+    /// object; the second is a copy of it. All or nothing. Returns both.
+    pub fn cut_satin(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let mut next = self.clone();
+        let made = next.cut_satin_in(i, p, q)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn cut_satin_in(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        let (ra, rb) = s
+            .params
+            .rails
+            .ok_or_else(|| anyhow!("select a hand-built satin (Manual, O, makes one)"))?;
+        let (ra, rb) = (ra as usize - 1, rb as usize - 1);
+        let path = self.edit_path(i)?;
+        let (Some(rail_a), Some(rail_b)) = (path.get(ra).cloned(), path.get(rb).cloned()) else {
+            bail!("its rails aren't there");
+        };
+        if rail_a.closed || rail_b.closed {
+            bail!("a satin whose rails are rings can't be cut across yet");
+        }
+        // Which end of the line is on which rail: whichever way is nearer.
+        let near = |sp: &SubPath, x: P| -> Option<(usize, f64, P)> {
+            let one: BezPath = vec![sp.clone()];
+            let (_, a, t) = bezier::hit_segment(&one, x, f64::INFINITY)?;
+            let b = if a + 1 < sp.anchors.len() { a + 1 } else { 0 };
+            Some((a, t, bezier::cubic_at(&sp.cubic(a, b), t)))
+        };
+        let (pa, pb, qa, qb) = (
+            near(&rail_a, p).ok_or_else(|| anyhow!("no rail"))?,
+            near(&rail_b, p).ok_or_else(|| anyhow!("no rail"))?,
+            near(&rail_a, q).ok_or_else(|| anyhow!("no rail"))?,
+            near(&rail_b, q).ok_or_else(|| anyhow!("no rail"))?,
+        );
+        let (on_a, on_b) = if pa.2.dist(p) + qb.2.dist(q) <= pb.2.dist(p) + qa.2.dist(q) {
+            (pa, qb)
+        } else {
+            (qa, pb)
+        };
+        // Each rail in two, at its end of the line.
+        let halves = |sp: &SubPath, (a, t, _): (usize, f64, P)| -> Result<(SubPath, SubPath)> {
+            let mut one: BezPath = vec![sp.clone()];
+            let (_, k) = bezier::split(&mut one, 0, a, t);
+            let anchors = &one[0].anchors;
+            let at = anchors[k].p;
+            if k == 0
+                || k + 1 >= anchors.len()
+                || at.dist(anchors[0].p) < 1.0
+                || at.dist(anchors[anchors.len() - 1].p) < 1.0
+            {
+                bail!("the line has to cross the satin, not touch its end");
+            }
+            let mut first = anchors[..=k].to_vec();
+            let mut second = anchors[k..].to_vec();
+            if let Some(last) = first.last_mut() {
+                last.h_out = last.p;
+            }
+            if let Some(start) = second.first_mut() {
+                start.h_in = start.p;
+            }
+            Ok((SubPath { anchors: first, closed: false }, SubPath { anchors: second, closed: false }))
+        };
+        let (a1, a2) = halves(&rail_a, on_a)?;
+        let (b1, b2) = halves(&rail_b, on_b)?;
+        let line = SubPath { anchors: vec![Anchor::corner(on_a.2), Anchor::corner(on_b.2)], closed: false };
+        // The rungs it had, each to the half it's in (by where it meets
+        // the first rail).
+        let mut first: BezPath = vec![a1.clone(), b1, ];
+        let mut second: BezPath = vec![a2.clone(), b2, line.clone()];
+        for (s, sp) in path.iter().enumerate() {
+            if s == ra || s == rb || sp.anchors.len() < 2 {
+                continue;
+            }
+            let ends = [sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p];
+            let d = |half: &SubPath| {
+                ends.iter()
+                    .filter_map(|&e| near(half, e).map(|n| n.2.dist(e)))
+                    .fold(f64::INFINITY, f64::min)
+            };
+            if d(&a1) <= d(&a2) {
+                first.push(sp.clone());
+            } else {
+                second.push(sp.clone());
+            }
+        }
+        first.push(line);
+        let uid = s.uid;
+        // The second half: a copy of the object, the same stitch settings.
+        let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
+        let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;
+        let i = self
+            .shapes
+            .iter()
+            .position(|s| s.uid == uid)
+            .ok_or_else(|| anyhow!("the object went away"))?;
+        for k in [i, j] {
+            self.shapes[k].params.rails = Some((1, 2));
+        }
+        self.sync()?;
+        let uid_j = self.shapes[j].uid;
+        self.set_paths(&[(i, first), (j, second)])?;
+        let find = |u: usize| self.shapes.iter().position(|s| s.uid == u);
+        Ok((find(uid).ok_or_else(|| anyhow!("lost"))?, find(uid_j).ok_or_else(|| anyhow!("lost"))?))
+    }
+
     fn columns_of(&mut self, indices: &[usize]) -> Result<Vec<usize>> {
         let uids: Vec<usize> = indices
             .iter()
@@ -451,6 +562,40 @@ mod tests {
     const H: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="H_satin" fill="#123456" d="M10 10 L13 10 L13 19 L27 19 L27 10 L30 10 L30 30 L27 30 L27 21 L13 21 L13 30 L10 30 Z"/>
     </svg>"##;
+
+    #[test]
+    fn a_hand_built_satin_cuts_across_into_two_that_meet_on_the_line() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        // A stem of the H, taken over by hand: a two-rail satin.
+        let made = d.manual_piece(0, 0).unwrap();
+        let path = d.edit_path(made).unwrap();
+        let mid = |sp: &SubPath| {
+            let n = sp.anchors.len();
+            let (a, b) = (sp.anchors[0].p, sp.anchors[n - 1].p);
+            a + (b - a) * 0.5
+        };
+        let (p, q) = (mid(&path[0]), mid(&path[1]));
+        let before = d.shapes.len();
+        let (x, y) = d.cut_satin(made, p, q).unwrap();
+        assert_eq!(d.shapes.len(), before + 1);
+        for k in [x, y] {
+            assert_eq!(d.shapes[k].params.rails, Some((1, 2)));
+            assert_eq!(d.shapes[k].params.kind, Some(Kind::Satin));
+        }
+        // Each half's rails end (or begin) on the line, and the line is a
+        // rung of both.
+        let (px, py) = (d.edit_path(x).unwrap(), d.edit_path(y).unwrap());
+        let on = |path: &BezPath, at: P| path.iter().any(|sp| sp.anchors.iter().any(|a| a.p.dist(at) < 1e-6));
+        let cut = |path: &BezPath| path[2..].iter().any(|sp| sp.anchors.len() == 2);
+        assert!(on(&px, p) && on(&px, q) && cut(&px));
+        assert!(on(&py, p) && on(&py, q) && cut(&py));
+        // Both sew, as satins.
+        let plan = d.plan();
+        assert!(plan.per_shape[x] > 0 && plan.per_shape[y] > 0, "{:?}", plan.notes);
+        // A line that misses the satin's middle (at an end) is refused.
+        let end = path[0].anchors[0].p;
+        assert!(d.cut_satin(x, end, end).is_err());
+    }
 
     #[test]
     fn one_piece_goes_manual_and_the_rest_stays_automatic() {

@@ -35,7 +35,7 @@ pub struct ToolEntry {
 
 /// The tool strip's tools, top to bottom, each group's in its flyout's
 /// order.
-pub const TOOLS: [Tool; 26] = [
+pub const TOOLS: [Tool; 27] = [
     Tool::Select,
     Tool::Direct,
     Tool::Lasso,
@@ -59,6 +59,7 @@ pub const TOOLS: [Tool; 26] = [
     Tool::Manual,
     Tool::Rails,
     Tool::AngleLines,
+    Tool::Split,
     Tool::Eyedropper,
     Tool::Measure,
     Tool::Text,
@@ -308,6 +309,17 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "On an automatic satin, click a piece to take it over first.",
             ],
         ),
+        Tool::Split => (
+            "Split",
+            "Y",
+            None,
+            "Cut a satin across, so a sharp point is sewn as two columns.",
+            &[
+                "Click a point on one rail, then on the other (at a V: the inner corner, then the tip).",
+                "Each half ends on that line, so neither stretches across the point.",
+                "J joins the halves back into one run, uncut.",
+            ],
+        ),
         Tool::Eyedropper => (
             "Eyedropper",
             "E",
@@ -380,6 +392,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::Manual => Icon::Manual,
         Tool::Rails => Icon::Rails,
         Tool::AngleLines => Icon::AngleLines,
+        Tool::Split => Icon::Split,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,
