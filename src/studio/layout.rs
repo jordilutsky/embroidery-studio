@@ -1127,6 +1127,12 @@ impl Studio {
     /// Object › Break into Columns, on the selection.
     pub fn break_into_columns_selected(&mut self) {
         let idx = self.sel_indices();
+        // Pieces already (hand-built, or broken out before): nothing to
+        // break. Say what to pick instead.
+        if !idx.is_empty() && idx.iter().all(|&i| self.doc.shapes.get(i).is_some_and(|s| s.params.rails.is_some())) {
+            self.status = tr("That’s already a single piece. Select the whole shape (the traced one, e.g. \"trace 0\") in Layers, then Break into Columns.").into();
+            return;
+        }
         let mut new = Vec::new();
         match self.structural(|d| {
             new = d.break_into_columns(&idx)?;

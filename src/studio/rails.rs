@@ -92,6 +92,58 @@ impl Studio {
         (a < path.len() && b < path.len() && a != b).then_some(Railed { i, path, a, b })
     }
 
+    /// N's "Start from scratch" button, over the canvas: the shape
+    /// selected (a filled shape sewn in satin) made hollow, its outline
+    /// kept and nothing sewn, to build its satin by hand on it (Shift+N
+    /// rails, N angle lines, Option-click two edges). And on a hollow one,
+    /// the way back to the automatic satin.
+    fn scratch_button(&mut self, ui: &egui::Ui, rect: Rect) {
+        use zigzag::params::Kind;
+        let Some(i) = self.sel_index() else { return };
+        let Some(s) = self.doc.shapes.get(i) else { return };
+        if !matches!(s.geometry, zigzag::svg::Geometry::Fill { .. }) || s.params.rails.is_some() || s.params.rail_line == Some(true) {
+            return;
+        }
+        let hollow = s.params.kind == Some(Kind::Skip);
+        if !hollow && s.params.kind != Some(Kind::Satin) {
+            return;
+        }
+        let mut clicked = false;
+        egui::Area::new(egui::Id::new("tq-scratch"))
+            .fixed_pos(Pos2::new(rect.center().x - 120.0, rect.top() + 12.0))
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).corner_radius(8).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (label, tip) = if hollow {
+                            (tr("Back to automatic satin"), tr("Sew this shape as the automatic satin again"))
+                        } else {
+                            (
+                                tr("Start from scratch (outline only)"),
+                                tr("Show this shape hollow, not sewn, and build its satin by hand: Shift+N draws rails, N connects them"),
+                            )
+                        };
+                        if ui.button(label).on_hover_text(tip).clicked() {
+                            clicked = true;
+                        }
+                    });
+                });
+            });
+        if !clicked {
+            return;
+        }
+        let to = if hollow { Kind::Satin } else { Kind::Skip };
+        let done = self.structural(|d| {
+            d.shapes[i].params.kind = Some(to);
+            Ok(())
+        });
+        self.status = match (done, hollow) {
+            (Ok(()), false) => tr("Hollow now: just its outline, nothing sewn. Hold Shift and click along its edge to draw rails, then N from rail to rail for the angle lines. Or hold Option and click two of its edges.").into(),
+            (Ok(()), true) => tr("Sewn as the automatic satin again.").into(),
+            (Err(e), _) => format!("{e:#}"),
+        };
+    }
+
     /// Canvas input and drawing for Rails (N, `adding`) and Angle lines (Z).
     pub fn rails_canvas(
         &mut self,
@@ -104,6 +156,9 @@ impl Studio {
         // The artwork's own outlines (the lines the design is drawn in), in
         // blue, under what's built on them.
         self.artwork_outlines(ui, painter, rect);
+        if n_tool {
+            self.scratch_button(ui, rect);
+        }
         // Cutting across, not adding a rung: Split, or Rails with Shift.
         let cutting = self.tool == Tool::Split || (n_tool && ui.input(|i| i.modifiers.shift));
         // Y or Shift+N on a traced (filled) satin: a line from one of its
