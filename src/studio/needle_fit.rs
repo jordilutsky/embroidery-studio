@@ -10,6 +10,7 @@ use crate::icons::Icon;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 use zigzag::geom::{P, Polyline};
 use zigzag::i18n::tr;
+use zigzag::tr;
 use zigzag::svg::Geometry;
 
 /// The two shapes a lasso is round, (back, front): the filled, shown
