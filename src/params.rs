@@ -200,6 +200,44 @@ impl Link {
     }
 }
 
+/// One of a satin's columns in an order set by hand (an object's `pieces`
+/// setting): which column (its place among the shape's columns that are
+/// columns, as [`crate::design::satin_rails`] gives them), whether it's
+/// sewn from its end, and what the thread does after it (unset: the
+/// planner's to say). `pieces=3+1b+0t+2` in an id: column 3, then 1 sewn
+/// backwards, then 0 and a cut, then 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PieceStep {
+    pub column: usize,
+    pub turned: bool,
+    pub after: Option<Link>,
+}
+
+impl PieceStep {
+    fn word(&self) -> String {
+        let mut w = self.column.to_string();
+        if self.turned {
+            w.push('b');
+        }
+        if let Some(l) = self.after {
+            w.push(l.code());
+        }
+        w
+    }
+
+    fn parse(w: &str) -> Option<PieceStep> {
+        let digits = w.chars().take_while(|c| c.is_ascii_digit()).count();
+        let column = w.get(..digits)?.parse().ok()?;
+        let mut rest = w[digits..].chars().peekable();
+        let turned = rest.next_if_eq(&'b').is_some();
+        let after = match rest.next() {
+            None => None,
+            Some(c) => Some(Link::of(c)?),
+        };
+        rest.next().is_none().then_some(PieceStep { column, turned, after })
+    }
+}
+
 impl Join {
     pub fn parse(s: &str) -> Option<Join> {
         match s {
@@ -309,6 +347,11 @@ pub struct Params {
     /// [`Link`]): each by its place among the text's glyphs, from 0.
     /// The rest are left to the planner. `letters=0t+2j` in an id.
     pub letters: Option<Vec<(usize, Link)>>,
+    /// A satin's columns in an order set by hand, each with which way it's
+    /// sewn and what the thread does after it (see [`PieceStep`]). Columns
+    /// left out are sewn after these, in the planner's order. Unset: all
+    /// the planner's. `pieces=3+1b+0t+2` in an id.
+    pub pieces: Option<Vec<PieceStep>>,
     /// Force a cut before this object; false/None lets the planner decide.
     pub trim_before: Option<bool>,
     /// Hidden: not shown and not sewn (its stitch settings are kept for
@@ -651,6 +694,7 @@ impl Params {
             via: child.via.clone(),
             agent_set: child.agent_set,
             letters: child.letters.clone(),
+            pieces: child.pieces.clone(),
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
             trim_before: child.trim_before.or(self.trim_before),
@@ -815,6 +859,10 @@ impl Params {
                     .collect();
                 self.letters = (!said.is_empty()).then_some(said);
             }
+            "pieces" => {
+                let said: Option<Vec<PieceStep>> = v.split('+').map(PieceStep::parse).collect();
+                self.pieces = said.filter(|s| !s.is_empty());
+            }
             "via" => {
                 self.via = if v == "direct" {
                     Some(Vec::new())
@@ -862,6 +910,10 @@ impl Params {
             let words: Vec<String> =
                 said.iter().map(|(k, how)| format!("{k}{}", how.code())).collect();
             t.push(format!("letters={}", words.join("+")));
+        }
+        if let Some(steps) = self.pieces.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = steps.iter().map(PieceStep::word).collect();
+            t.push(format!("pieces={}", words.join("+")));
         }
         if self.stop == Some(true) {
             t.push("stop".into());
@@ -1072,6 +1124,30 @@ pub fn decode_illustrator_id(id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pieces_round_trip_through_an_id() {
+        let p = Params::parse("satin_pieces=3+1b+0t+2bj");
+        let want = vec![
+            PieceStep { column: 3, turned: false, after: None },
+            PieceStep { column: 1, turned: true, after: None },
+            PieceStep { column: 0, turned: false, after: Some(Link::Trim) },
+            PieceStep { column: 2, turned: true, after: Some(Link::Jump) },
+        ];
+        assert_eq!(p.pieces.as_ref(), Some(&want));
+        assert!(p.tokens().contains(&"pieces=3+1b+0t+2bj".to_string()));
+        assert_eq!(Params::parse(&p.tokens().join("_")).pieces, Some(want));
+    }
+
+    #[test]
+    fn pieces_that_dont_read_are_left_to_the_planner() {
+        // (One word that isn't a step spoils the lot: a half-read order
+        // would sew some columns where they weren't put.)
+        assert_eq!(Params::parse("pieces=3+x+1").pieces, None);
+        assert_eq!(Params::parse("pieces=3bb").pieces, None);
+        assert_eq!(Params::parse("pieces=b").pieces, None);
+        assert_eq!(Params::parse("pieces=").pieces, None);
+    }
+
     #[test]
     fn trim_before_is_a_distinct_id_token() {
         assert_eq!(Params::parse("trim_before_photo").trim_before, None);

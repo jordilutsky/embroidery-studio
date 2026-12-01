@@ -77,6 +77,22 @@ pub struct Design {
     /// by its place among the shape's columns that are columns, as
     /// [`satin_rails`] gives them, whether sewn from its end).
     pub satin_columns: Vec<(usize, usize, bool)>,
+    /// How the thread came to each of `satin_columns` (same order): sewn
+    /// on from what was sewn before, carried by a jump, or cut. (The first
+    /// of a color block counts as cut.)
+    pub column_arrivals: Vec<Arrival>,
+}
+
+/// How the thread came to a piece of sewing from the one sewn before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Arrival {
+    /// Sewn on to it (straight, or out of sight under what's sewn), uncut.
+    #[default]
+    Sewn,
+    /// Carried there uncut, the thread lying across until it's snipped.
+    Jump,
+    /// The thread was cut.
+    Cut,
 }
 
 /// How a stretch of travel gets where it's going.
@@ -3823,6 +3839,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
         stitch_shapes: Vec::new(),
         travels: Vec::new(),
         satin_columns: Vec::new(),
+        column_arrivals: Vec::new(),
     };
     // What each shape covers and where it is, worked out when travel first
     // looks for cover.
@@ -4053,6 +4070,16 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
             opt.letters.iter().find(|l| l.0 == si).map(|l| l.1.as_slice());
         // (The letter the piece sewn before this one was of.)
         let mut letter_was: Option<usize> = None;
+        // What the column just sewn says of the thread after it (the
+        // object's `pieces`), for the next of its columns.
+        let piece_after: HashMap<usize, crate::params::Link> = shape
+            .params
+            .pieces
+            .iter()
+            .flatten()
+            .filter_map(|s| Some((s.column, s.after?)))
+            .collect();
+        let mut piece_link_was: Option<crate::params::Link> = None;
         let tops = sr.tops.clone();
         // The object sewn next in the same thread, if nothing says to cut
         // before it: what it will cover (travel can run under that), and
@@ -4637,7 +4664,16 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
             if let Some(rows) = fill_sewing.take() {
                 fill_sewn.borrow_mut().extend(rows);
             }
-            let columns = if is_satin
+            // An order set by hand (the object's `pieces`): sewn as set,
+            // whatever the search would find.
+            let by_hand = shape
+                .params
+                .pieces
+                .as_ref()
+                .filter(|_| is_satin && gi == last_group && sr.colors.is_empty());
+            let columns = if let Some(steps) = by_hand {
+                Some(hand_order(&group, steps))
+            } else if is_satin
                 && gi == last_group
                 && sr.colors.is_empty()
                 && start_at.is_none()
@@ -4927,6 +4963,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                 let own_column = piece.column.map(|(c, _)| c);
                 // (Once: a satin of several threads sews each column
                 // once a thread.)
+                let mut column_entry = None;
                 if let Some((c, turned)) = piece.column
                     && joined.is_none()
                     && !design
@@ -4937,6 +4974,8 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         .any(|e| e.1 == c)
                 {
                     design.satin_columns.push((si, c, turned != best_alt));
+                    design.column_arrivals.push(Arrival::Sewn);
+                    column_entry = Some(design.column_arrivals.len() - 1);
                 }
                 let sewn = if best_alt { piece.alt_sewn } else { piece.sewn };
                 let mut pts = if best_alt {
@@ -5004,6 +5043,9 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         let (a, b) = (letter_was?, letter_now?);
                         marks[a].after.filter(|_| a != b)
                     });
+                    // (Or from one column of a satin to the next, as the
+                    // column it leaves says.)
+                    let letter = letter.or(piece_link_was.filter(|_| same_shape));
                     let cut_here = force_trim || letter == Some(crate::params::Link::Trim);
                     let (mut across, mut bridged) = connect(prev, start, cut_here, same_shape);
                     // The way drawn for it by hand, from the object before:
@@ -5094,6 +5136,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         join_next = None;
                         same_shape = true;
                         letter_was = letter_now;
+                        piece_link_was = own_column.and_then(|c| piece_after.get(&c).copied());
                         continue;
                     }
                     // (Or by a jump: a run of its own, begun without a
@@ -5116,6 +5159,14 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                 join_next = None;
                 same_shape = true;
                 letter_was = letter_now;
+                piece_link_was = own_column.and_then(|c| piece_after.get(&c).copied());
+                if let Some(e) = column_entry {
+                    design.column_arrivals[e] = if block.runs.is_empty() || trim_before {
+                        Arrival::Cut
+                    } else {
+                        Arrival::Jump
+                    };
+                }
                 cursor = pts.last().copied();
                 design.per_shape[si] += pts.len();
                 block.runs.push(Run { pts, trim_before });
@@ -5295,6 +5346,25 @@ const ORDER_SEARCH_STEPS: usize = 5 * ORDER_BUDGET;
 /// from its other end, and where it leaves the thread if not where its
 /// last stitch ends (see [`end_stitch`]).
 type PieceOrder = Vec<(usize, bool, Option<P>)>;
+
+/// A satin's columns (`group`, its pieces) in the order set by hand: each
+/// step's column, the way it says, where the group has that column; then
+/// the columns the steps leave out, as they're drawn. (A step for a column
+/// that isn't there, the shape having changed since, is passed over.)
+fn hand_order(group: &[Piece], steps: &[crate::params::PieceStep]) -> PieceOrder {
+    let mut taken = vec![false; group.len()];
+    let mut order: PieceOrder = Vec::new();
+    for step in steps {
+        if let Some(k) = (0..group.len())
+            .find(|&k| !taken[k] && group[k].column.is_some_and(|(c, _)| c == step.column))
+        {
+            taken[k] = true;
+            order.push((k, step.turned && group[k].alt.is_some(), None));
+        }
+    }
+    order.extend((0..group.len()).filter(|&k| !taken[k]).map(|k| (k, false, None)));
+    order
+}
 
 /// What [`column_order`] found: the order with fewest cuts as its search
 /// counts them (`expected`), each of its steps (to tell the search what
@@ -10144,6 +10214,85 @@ mod tests {
             &PlanOptions::default(),
         );
         assert_eq!(d.trim_count(), 1);
+    }
+
+    #[test]
+    fn a_satins_pieces_are_sewn_in_the_order_and_way_set_by_hand() {
+        use crate::params::{Link, PieceStep};
+        // A T and an r in one object, as in the test above: each letter
+        // sewn whole, and one cut between them, where the planner chose.
+        let t_bars: [Box4; 2] = [(0.0, 0.0, 120.0, 14.0), (53.0, 14.0, 67.0, 140.0)];
+        let r_bars: [Box4; 3] = [
+            (230.0, 0.0, 244.0, 126.0),
+            (200.0, 126.0, 274.0, 140.0),
+            (244.0, 20.0, 300.0, 34.0),
+        ];
+        let parts: Vec<Box4> = t_bars.iter().chain(r_bars.iter()).copied().collect();
+        let base = shape(boxes(&parts), Kind::Satin, [0, 0, 0]);
+        let with = |steps: Vec<PieceStep>| {
+            let mut s = base.clone();
+            s.params.pieces = Some(steps);
+            plan("t", std::slice::from_ref(&s), &PlanOptions::default())
+        };
+        let d0 = plan("t", std::slice::from_ref(&base), &PlanOptions::default());
+        assert_eq!(d0.trim_count(), 1);
+        assert_eq!(d0.satin_columns.len(), d0.column_arrivals.len());
+        // The planner's own order, as steps: each column the way it's sewn.
+        let as_sewn: Vec<PieceStep> = d0
+            .satin_columns
+            .iter()
+            .map(|&(_, column, turned)| PieceStep { column, turned, after: None })
+            .collect();
+        // Where it cuts: the column it comes to with the thread cut (not
+        // the first, which begins the thread).
+        let cut_to = (1..d0.column_arrivals.len())
+            .find(|&k| d0.column_arrivals[k] == Arrival::Cut)
+            .expect("a cut between the letters");
+
+        // Set as the planner had it: sewn the same.
+        let same = with(as_sewn.clone());
+        assert_eq!(same.satin_columns, d0.satin_columns);
+        assert_eq!(same.trim_count(), 1);
+
+        // Run on from the column before the cut: no cut at all.
+        let mut run = as_sewn.clone();
+        run[cut_to - 1].after = Some(Link::Run);
+        let d = with(run);
+        assert_eq!(d.trim_count(), 0, "run on to the next letter, uncut");
+        assert_eq!(d.column_arrivals[cut_to], Arrival::Sewn);
+
+        // Or by a jump: carried there uncut.
+        let mut jump = as_sewn.clone();
+        jump[cut_to - 1].after = Some(Link::Jump);
+        let d = with(jump);
+        assert_eq!(d.column_arrivals[cut_to], Arrival::Jump);
+
+        // A cut asked for inside the first letter, where there was none.
+        let mut cut = as_sewn.clone();
+        cut[0].after = Some(Link::Trim);
+        let d = with(cut);
+        assert_eq!(d.column_arrivals[1], Arrival::Cut);
+        assert_eq!(d.trim_count(), 2);
+
+        // The letters the other way about, each column sewn the other way:
+        // sewn exactly as set.
+        let mut swapped: Vec<PieceStep> = as_sewn[cut_to..]
+            .iter()
+            .chain(as_sewn[..cut_to].iter())
+            .map(|s| PieceStep { turned: !s.turned, ..*s })
+            .collect();
+        let d = with(swapped.clone());
+        let got: Vec<(usize, bool)> = d.satin_columns.iter().map(|&(_, c, t)| (c, t)).collect();
+        let want: Vec<(usize, bool)> = swapped.iter().map(|s| (s.column, s.turned)).collect();
+        assert_eq!(got, want);
+
+        // Columns left out are sewn after those set, and a column that
+        // isn't there (the shape changed since) is passed over.
+        swapped.truncate(1);
+        swapped.push(PieceStep { column: 99, turned: false, after: None });
+        let d = with(swapped);
+        assert_eq!(d.satin_columns.len(), d0.satin_columns.len());
+        assert_eq!(d.satin_columns[0].1, as_sewn[cut_to].column);
     }
 
     #[test]
