@@ -28,6 +28,8 @@ use zigzag::i18n::tr;
 /// How near (screen points) the pointer must be to take a dot or a rail.
 const REACH: f32 = 9.0;
 const RAIL: Color32 = Color32::from_rgb(236, 72, 153);
+/// Split lines (Y, Shift+N): orange, where they were drawn.
+const SPLIT: Color32 = Color32::from_rgb(255, 140, 0);
 const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
 /// An angle line's end: purple (not the red and green of a start and end).
 const ANGLE_DOT: Color32 = Color32::from_rgb(160, 90, 230);
@@ -104,6 +106,7 @@ impl Studio {
         // The artwork's own outlines (the lines the design is drawn in), in
         // blue, under what's built on them.
         self.artwork_outlines(ui, painter, rect);
+        self.split_lines(painter, rect);
         // On a shape started from scratch: N draws angle lines on its
         // outline; Shift+N, and Y, close off a crossing.
         if n_tool || self.tool == Tool::Split {
@@ -864,11 +867,9 @@ impl Studio {
         self.want_cursor(Glyph::Cross(Some(Icon::Split)));
         let p = crate::theme::pal(ui.ctx());
         let to_s = |q: P| self.view.to_screen(rect, q);
-        let mut points: Vec<P> = self
-            .doc
-            .edit_path(i)
-            .map(|path| path.iter().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect())
-            .unwrap_or_default();
+        // (Only the inside corners pull the line to them: anywhere else
+        // it goes exactly where it's clicked.)
+        let mut points: Vec<P> = Vec::new();
         if let zigzag::svg::Geometry::Fill { rings, rule } = &self.doc.shapes[i].geometry {
             for comp in zigzag::stitch::satin::components(rings, *rule) {
                 points.extend(zigzag::stitch::columns::inside_corner_points(&comp));
@@ -901,8 +902,26 @@ impl Studio {
         if !resp.clicked() {
             return;
         }
-        // Near a point or corner: there; else just where it was clicked.
         let Some(at) = resp.interact_pointer_pos() else { return };
+        // Option-click a split line: it's taken away.
+        if ui.input(|k| k.modifiers.alt) {
+            let lines: Vec<(P, P)> = self.doc.shapes[i]
+                .params
+                .splits
+                .iter()
+                .flatten()
+                .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+                .collect();
+            let hit = lines.into_iter().find(|&(a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH);
+            if let Some(line) = hit {
+                match self.structural(|d| d.remove_splits(i, &[line])) {
+                    Ok(()) => self.status = tr("Split line taken away.").into(),
+                    Err(e) => self.status = format!("{e:#}"),
+                }
+            }
+            return;
+        }
+        // Near an inside corner: there; else just where it was clicked.
         let q = near(Some(at)).unwrap_or_else(|| self.view.to_design(rect, at));
         let uid = self.doc.shapes[i].uid;
         if self.view_tools.split_from.is_none() {
@@ -911,6 +930,15 @@ impl Studio {
             self.view_tools.split_on = None;
         }
         match self.view_tools.split_from.take() {
+            Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split && !self.view_tools.split_trim => {
+                // Y: exactly the line drawn, kept where it is (orange): the
+                // shape is cut along it before it's made columns, each side
+                // ending on it.
+                match self.structural(|d| d.add_split(i, a, q)) {
+                    Ok(()) => self.status = tr("Split exactly on your line (orange). Each side ends on it; Option-click the line to take it away.").into(),
+                    Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
+                }
+            }
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split => {
                 // Y: the piece the line is in, taken over by hand, then cut
                 // along it, each half ending on it (a mitred corner).
@@ -967,6 +995,23 @@ impl Studio {
             _ => {
                 self.view_tools.split_from = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
+            }
+        }
+    }
+
+    /// Every split line drawn (Y, Shift+N), in orange, exactly where it was
+    /// drawn.
+    fn split_lines(&self, painter: &egui::Painter, rect: Rect) {
+        for s in &self.doc.shapes {
+            if s.params.hidden() || s.params.kind == Some(zigzag::params::Kind::Skip) {
+                continue;
+            }
+            for l in s.params.splits.iter().flatten() {
+                let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                painter.line_segment(
+                    [self.view.to_screen(rect, a), self.view.to_screen(rect, b)],
+                    Stroke::new(2.5, SPLIT),
+                );
             }
         }
     }
