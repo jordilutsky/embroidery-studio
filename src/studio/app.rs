@@ -463,6 +463,23 @@ impl Studio {
         // (For screenshots taken by a script: see `capture`.)
         if s.capture.is_some() {
             use crate::settings::Section;
+            // For a script's pictures: a tool picked (its key, or
+            // "crossings"), and an object selected (its index).
+            if let Ok(key) = std::env::var("ZIGZAG_CAPTURE_TOOL") {
+                s.tool = match key.as_str() {
+                    "J" => Tool::JoinPieces,
+                    "O" => Tool::Manual,
+                    "N" => Tool::Rails,
+                    "Z" => Tool::AngleLines,
+                    "Y" => Tool::Split,
+                    "W" => Tool::Walk,
+                    "crossings" => Tool::Crossings,
+                    _ => s.tool,
+                };
+            }
+            if let Some(k) = std::env::var("ZIGZAG_CAPTURE_SELECT").ok().and_then(|v| v.parse::<usize>().ok()) {
+                s.select_index(Some(k));
+            }
             match std::env::var("ZIGZAG_CAPTURE_SHOW").as_deref() {
                 // The Stitch Lines view.
                 Ok("lines") => s.view_tools.stitch_view = crate::canvas::StitchView::Lines,
@@ -501,10 +518,7 @@ impl Studio {
                 Ok("letters") => s.dock_ui.peek_letters = true,
                 // Every object sewn in pieces listed (and every text's
                 // letters), with Join Pieces' dots on the canvas.
-                Ok("pieces") => {
-                    s.dock_ui.peek_letters = true;
-                    s.tool = Tool::JoinPieces;
-                }
+                Ok("pieces") => s.dock_ui.peek_letters = true,
                 // File › Share… on the design.
                 Ok("share") => {
                     s.open_share();
