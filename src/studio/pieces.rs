@@ -1357,7 +1357,10 @@ pub(crate) mod tests {
         // (The first gap the thread travels across, not cut.)
         let mut found = None;
         for gap in [2.0, 4.0, 6.0, 9.0, 12.0] {
-            let s = studio_with(&near_bars(gap));
+            let mut s = studio_with(&near_bars(gap));
+            // (Sewn across gaps up to 20 mm, as in her designs, not cut.)
+            s.doc.settings.connect_mm = 20.0;
+            s.replan();
             let b = s.doc.shapes[1].uid;
             if s.connections().iter().any(|c| c.uid == b) {
                 found = Some(s);
