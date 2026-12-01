@@ -197,8 +197,9 @@ impl Studio {
             }
             best.map(|(_, k)| k)
         };
+        let dots_on = self.view_tools.show_dots;
         let dot_at = |pos: Option<Pos2>, start: Option<bool>| -> Option<(usize, bool)> {
-            let pos = pos?;
+            let pos = pos.filter(|_| dots_on)?;
             sections
                 .iter()
                 .enumerate()
@@ -315,10 +316,14 @@ impl Studio {
                 let c = if at.is_some() { p.accent } else { p.accent.gamma_multiply(0.45) };
                 painter.add(egui::Shape::line(pts, Stroke::new(4.0, c)));
             }
-            for (q, start) in [(s.start, true), (s.end, false)] {
-                let r = if hot_dot == Some((k, start)) { 6.5 } else { 4.5 };
-                painter.circle_filled(to_s(q), r + 1.5, Color32::WHITE);
-                painter.circle_filled(to_s(q), r, dot_color(start, &p));
+            // (The start and end dots only with D: J is click the pieces,
+            // then J again; the app works out the ends.)
+            if self.view_tools.show_dots {
+                for (q, start) in [(s.start, true), (s.end, false)] {
+                    let r = if hot_dot == Some((k, start)) { 6.5 } else { 4.5 };
+                    painter.circle_filled(to_s(q), r + 1.5, Color32::WHITE);
+                    painter.circle_filled(to_s(q), r, dot_color(start, &p));
+                }
             }
             let label = match at {
                 Some(n) => format!("{}", n + 1),
