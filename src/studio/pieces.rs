@@ -1013,6 +1013,40 @@ pub(crate) mod tests {
         assert_eq!(s.design.trim_count(), 0);
     }
 
+    /// Two traced objects that touch end to end, like the left side of
+    /// Jordi's W (one object) and its N part (another).
+    pub(crate) const TWO_OBJECTS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="left_satin" fill="#123456" d="M10 10 L14 10 L14 40 L10 40 Z"/>
+      <path id="right_satin" fill="#123456" d="M10 40 L14 40 L14 70 L10 70 Z"/>
+    </svg>"##;
+
+    #[test]
+    fn j_fuses_touching_pieces_of_two_traced_objects_into_one_satin() {
+        let mut s = studio_with(TWO_OBJECTS);
+        let secs = s.sections();
+        assert!(secs.len() >= 2, "two sections: {secs:?}");
+        let n = s.doc.shapes.len();
+        // Pick the section of each object, in sewing order, then merge (J).
+        let a = secs.iter().find(|x| x.shapes.contains(&0)).unwrap().clone();
+        let b = secs.iter().find(|x| x.shapes.contains(&1)).unwrap().clone();
+        let (first, second) = if s.design.sew_order.iter().position(|&k| k == 0) < s.design.sew_order.iter().position(|&k| k == 1) {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        s.view_tools.join_pick = (s.replans, vec![(first.b, first.r), (second.b, second.r)]);
+        s.merge_picked();
+        s.replan();
+        // One satin (hand-built, fused) sews both, in one pass: no cut, no
+        // travel. The two traced objects sew nothing more.
+        let fused: Vec<usize> = (0..s.doc.shapes.len()).filter(|&k| s.doc.shapes[k].params.rails.is_some()).collect();
+        assert_eq!(fused.len(), 1, "one fused satin: {} / {}", s.status, n);
+        let k = fused[0];
+        assert_eq!(s.design.satin_columns.iter().filter(|c| c.0 == k).count(), 1, "one column");
+        assert_eq!(s.design.trim_count(), 0, "{}", s.status);
+        assert!(s.design.travels.is_empty(), "no travel");
+    }
+
     /// A bar, one satin.
     pub(crate) const BAR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="bar_satin" fill="#123456" d="M10 10 L14 10 L14 50 L10 50 Z"/>
