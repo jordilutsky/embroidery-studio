@@ -110,6 +110,9 @@ pub enum Tool {
     /// Walking (W): click out a path of running stitches the needle walks
     /// along, uncut, into the satin that covers it; W again to finish.
     Walk,
+    /// Crossings: where two satins cross, which is in front (the faux
+    /// overpass), answered Yes / No / Manual. On the tool strip, no key.
+    Crossings,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills

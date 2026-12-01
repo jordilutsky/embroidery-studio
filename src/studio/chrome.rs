@@ -305,6 +305,12 @@ impl Studio {
                     self.set_tool(t);
                 }
             }
+            // Crossings: on the strip, without a key of its own.
+            let cr = icon_button(ui, Icon::Crossings, tr("Crossings"), self.tool == Tool::Crossings, 30.0)
+                .on_hover_text(tr("Crossings: which stroke is in front where two satins cross"));
+            if cr.clicked() {
+                self.set_tool(Tool::Crossings);
+            }
             ui.add_space(6.0);
             let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 1.0), Sense::hover());
             ui.painter()

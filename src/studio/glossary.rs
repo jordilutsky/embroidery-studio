@@ -35,7 +35,7 @@ pub struct ToolEntry {
 
 /// The tool strip's tools, top to bottom, each group's in its flyout's
 /// order.
-pub const TOOLS: [Tool; 28] = [
+pub const TOOLS: [Tool; 29] = [
     Tool::Select,
     Tool::Direct,
     Tool::Lasso,
@@ -61,6 +61,7 @@ pub const TOOLS: [Tool; 28] = [
     Tool::AngleLines,
     Tool::Split,
     Tool::Walk,
+    Tool::Crossings,
     Tool::Eyedropper,
     Tool::Measure,
     Tool::Text,
@@ -332,6 +333,17 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "A walking path left showing is warned about before export.",
             ],
         ),
+        Tool::Crossings => (
+            "Crossings",
+            "",
+            None,
+            "Choose which stroke is in front where two satins cross.",
+            &[
+                "Each crossing is marked, with the stroke suggested in front.",
+                "Yes: as suggested. No: the other stroke in front. Manual: set where the back stroke stops and starts yourself.",
+                "The back stroke stops at the front stroke's edge and starts again past it: no satin is sewn over satin.",
+            ],
+        ),
         Tool::Eyedropper => (
             "Eyedropper",
             "E",
@@ -406,6 +418,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::AngleLines => Icon::AngleLines,
         Tool::Split => Icon::Split,
         Tool::Walk => Icon::Walk,
+        Tool::Crossings => Icon::Crossings,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,

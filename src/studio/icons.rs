@@ -134,6 +134,8 @@ pub enum Icon {
     Split,
     /// Walking: a line of small running stitches.
     Walk,
+    /// Crossings: one stroke whole, the other stopping at its edges.
+    Crossings,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -550,6 +552,11 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::Crossings => {
+            p.line_segment([at(0.1, 0.5), at(0.9, 0.5)], Stroke::new(side * 0.16, c));
+            line(&[(0.5, 0.08), (0.5, 0.34)]);
+            line(&[(0.5, 0.66), (0.5, 0.92)]);
         }
         Icon::Walk => {
             for k in 0..4 {
