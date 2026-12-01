@@ -1381,7 +1381,7 @@ msgstr "채우기 각도"
 #: src/studio/commands.rs
 msgctxt "tool"
 msgid "Join Pieces"
-msgstr ""
+msgstr "조각 잇기"
 
 #: src/studio/commands.rs
 msgctxt "tool"
@@ -3066,7 +3066,7 @@ msgstr "에이전트 패널 구분선"
 
 #: src/studio/dock.rs
 msgid "Cut removed: the thread sews on to the next piece."
-msgstr ""
+msgstr "컷을 제거했습니다. 실이 다음 조각으로 이어서 박힙니다."
 
 #: src/studio/dock.rs
 msgid "Not sewn"
@@ -3137,19 +3137,19 @@ msgstr[0] "{label}: 레이어 {n}개, {stitches}땀. 클릭하여 그룹을 선�
 
 #: src/studio/dock.rs
 msgid "Piece {n}"
-msgstr ""
+msgstr "조각 {n}"
 
 #: src/studio/dock.rs
 msgid "The thread is cut here. Click to pick the cut, then press Delete"
-msgstr ""
+msgstr "여기서 실이 잘립니다. 클릭해 컷을 선택한 뒤 Delete를 누르세요"
 
 #: src/studio/dock.rs
 msgid "Cut before this piece"
-msgstr ""
+msgstr "이 조각 앞의 컷"
 
 #: src/studio/dock.rs
 msgid "Remove this cut"
-msgstr ""
+msgstr "이 컷 제거"
 
 #: src/studio/dock.rs
 msgid "The thread is cut after this letter"
@@ -3189,11 +3189,11 @@ msgstr "다음으로 러닝"
 
 #: src/studio/dock.rs
 msgid "List its letters, to set the thread between them, and its pieces"
-msgstr ""
+msgstr "글자(사이의 실 설정)와 조각을 표시"
 
 #: src/studio/dock.rs
 msgid "List its pieces in sewing order, with the cuts between them"
-msgstr ""
+msgstr "박음 순서대로 조각과 그 사이의 컷을 표시"
 
 #: src/studio/dock.rs
 msgid "Letters"
@@ -3201,7 +3201,7 @@ msgstr "글자"
 
 #: src/studio/dock.rs
 msgid "Pieces"
-msgstr ""
+msgstr "조각"
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5517,31 +5517,31 @@ msgstr "패스를 연결할 수 없습니다: {error}"
 
 #: src/studio/pieces.rs
 msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
-msgstr ""
+msgstr "조각 잇기: 여기에는 조각으로 나뉘어 박히는 새틴이 없습니다. 그런 개체를 선택하거나 먼저 디자인을 계획하세요."
 
 #: src/studio/pieces.rs
 msgid "Now click the green dot of the piece to sew straight on to."
-msgstr ""
+msgstr "이제 바로 이어서 박을 조각의 초록 점을 클릭하세요."
 
 #: src/studio/pieces.rs
 msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
-msgstr ""
+msgstr "먼저 빨간 점(조각이 끝나는 곳)을 클릭하세요. 초록 점을 반대쪽 끝으로 끌면 그 조각을 반대 방향으로 박습니다."
 
 #: src/studio/pieces.rs
 msgid "Join Pieces joins the pieces of one object."
-msgstr ""
+msgstr "조각 잇기는 한 개체의 조각끼리만 잇습니다."
 
 #: src/studio/pieces.rs
 msgid "That's the same piece."
-msgstr ""
+msgstr "같은 조각입니다."
 
 #: src/studio/pieces.rs
 msgid "Joined: the second piece is sewn straight on from the first, uncut."
-msgstr ""
+msgstr "이었습니다. 두 번째 조각이 첫 번째에 이어 컷 없이 바로 박힙니다."
 
 #: src/studio/pieces.rs
 msgid "That piece now starts from the other end."
-msgstr ""
+msgstr "이제 그 조각은 반대쪽 끝에서 시작합니다."
 
 #: src/studio/review.rs
 msgid "Annotate"

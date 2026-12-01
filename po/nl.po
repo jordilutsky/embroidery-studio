@@ -1381,7 +1381,7 @@ msgstr "Vulhoek"
 #: src/studio/commands.rs
 msgctxt "tool"
 msgid "Join Pieces"
-msgstr ""
+msgstr "Delen verbinden"
 
 #: src/studio/commands.rs
 msgctxt "tool"
@@ -3083,7 +3083,7 @@ msgstr "Scheiding agentpaneel"
 
 #: src/studio/dock.rs
 msgid "Cut removed: the thread sews on to the next piece."
-msgstr ""
+msgstr "Knip verwijderd: de draad naait door naar het volgende deel."
 
 #: src/studio/dock.rs
 msgid "Not sewn"
@@ -3157,19 +3157,19 @@ msgstr[1] "{label}: {n} lagen, {stitches} steken. Klik om de groep te selecteren
 
 #: src/studio/dock.rs
 msgid "Piece {n}"
-msgstr ""
+msgstr "Deel {n}"
 
 #: src/studio/dock.rs
 msgid "The thread is cut here. Click to pick the cut, then press Delete"
-msgstr ""
+msgstr "Hier wordt de draad geknipt. Klik om de knip te kiezen en druk op Delete"
 
 #: src/studio/dock.rs
 msgid "Cut before this piece"
-msgstr ""
+msgstr "Knip voor dit deel"
 
 #: src/studio/dock.rs
 msgid "Remove this cut"
-msgstr ""
+msgstr "Deze knip verwijderen"
 
 #: src/studio/dock.rs
 msgid "The thread is cut after this letter"
@@ -3209,11 +3209,11 @@ msgstr "Rijgsteek naar volgende"
 
 #: src/studio/dock.rs
 msgid "List its letters, to set the thread between them, and its pieces"
-msgstr ""
+msgstr "Zijn letters tonen, om de draad ertussen in te stellen, en zijn delen"
 
 #: src/studio/dock.rs
 msgid "List its pieces in sewing order, with the cuts between them"
-msgstr ""
+msgstr "Zijn delen in naaivolgorde tonen, met de knippen ertussen"
 
 #: src/studio/dock.rs
 msgid "Letters"
@@ -3221,7 +3221,7 @@ msgstr "Letters"
 
 #: src/studio/dock.rs
 msgid "Pieces"
-msgstr ""
+msgstr "Delen"
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5583,31 +5583,31 @@ msgstr "Kan de paden niet verbinden: {error}"
 
 #: src/studio/pieces.rs
 msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
-msgstr ""
+msgstr "Delen verbinden: hier wordt geen satijn in delen genaaid. Selecteer er een dat dat wel is, of plan eerst het ontwerp."
 
 #: src/studio/pieces.rs
 msgid "Now click the green dot of the piece to sew straight on to."
-msgstr ""
+msgstr "Klik nu op de groene stip van het deel dat direct daarna genaaid moet worden."
 
 #: src/studio/pieces.rs
 msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
-msgstr ""
+msgstr "Klik eerst op een rode stip: waar een deel eindigt. Sleep een groene stip naar het andere uiteinde om dat deel andersom te naaien."
 
 #: src/studio/pieces.rs
 msgid "Join Pieces joins the pieces of one object."
-msgstr ""
+msgstr "Delen verbinden verbindt de delen van één object."
 
 #: src/studio/pieces.rs
 msgid "That's the same piece."
-msgstr ""
+msgstr "Dat is hetzelfde deel."
 
 #: src/studio/pieces.rs
 msgid "Joined: the second piece is sewn straight on from the first, uncut."
-msgstr ""
+msgstr "Verbonden: het tweede deel wordt direct na het eerste genaaid, zonder knip."
 
 #: src/studio/pieces.rs
 msgid "That piece now starts from the other end."
-msgstr ""
+msgstr "Dat deel begint nu aan het andere uiteinde."
 
 #: src/studio/review.rs
 msgid "Annotate"

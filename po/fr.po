@@ -1381,7 +1381,7 @@ msgstr "Angle de remplissage"
 #: src/studio/commands.rs
 msgctxt "tool"
 msgid "Join Pieces"
-msgstr ""
+msgstr "Joindre les pièces"
 
 #: src/studio/commands.rs
 msgctxt "tool"
@@ -3083,7 +3083,7 @@ msgstr "Séparateur du panneau Agent"
 
 #: src/studio/dock.rs
 msgid "Cut removed: the thread sews on to the next piece."
-msgstr ""
+msgstr "Coupe supprimée : le fil continue jusqu’à la pièce suivante."
 
 #: src/studio/dock.rs
 msgid "Not sewn"
@@ -3157,19 +3157,19 @@ msgstr[1] "{label} : {n} calques, {stitches} points. Cliquez pour sélectionner 
 
 #: src/studio/dock.rs
 msgid "Piece {n}"
-msgstr ""
+msgstr "Pièce {n}"
 
 #: src/studio/dock.rs
 msgid "The thread is cut here. Click to pick the cut, then press Delete"
-msgstr ""
+msgstr "Le fil est coupé ici. Cliquez pour choisir la coupe, puis appuyez sur Supprimer"
 
 #: src/studio/dock.rs
 msgid "Cut before this piece"
-msgstr ""
+msgstr "Coupe avant cette pièce"
 
 #: src/studio/dock.rs
 msgid "Remove this cut"
-msgstr ""
+msgstr "Supprimer cette coupe"
 
 #: src/studio/dock.rs
 msgid "The thread is cut after this letter"
@@ -3209,11 +3209,11 @@ msgstr "Point droit au suivant"
 
 #: src/studio/dock.rs
 msgid "List its letters, to set the thread between them, and its pieces"
-msgstr ""
+msgstr "Lister ses lettres, pour régler le fil entre elles, et ses pièces"
 
 #: src/studio/dock.rs
 msgid "List its pieces in sewing order, with the cuts between them"
-msgstr ""
+msgstr "Lister ses pièces dans l’ordre de couture, avec les coupes entre elles"
 
 #: src/studio/dock.rs
 msgid "Letters"
@@ -3221,7 +3221,7 @@ msgstr "Lettres"
 
 #: src/studio/dock.rs
 msgid "Pieces"
-msgstr ""
+msgstr "Pièces"
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5583,31 +5583,31 @@ msgstr "Impossible de joindre les tracés : {error}"
 
 #: src/studio/pieces.rs
 msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
-msgstr ""
+msgstr "Joindre les pièces : aucun satin ici n’est cousu en pièces. Sélectionnez-en un qui l’est, ou planifiez d’abord le motif."
 
 #: src/studio/pieces.rs
 msgid "Now click the green dot of the piece to sew straight on to."
-msgstr ""
+msgstr "Cliquez maintenant sur le point vert de la pièce à coudre juste après."
 
 #: src/studio/pieces.rs
 msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
-msgstr ""
+msgstr "Cliquez d’abord sur un point rouge : là où une pièce se termine. Faites glisser un point vert à l’autre bout pour coudre la pièce dans l’autre sens."
 
 #: src/studio/pieces.rs
 msgid "Join Pieces joins the pieces of one object."
-msgstr ""
+msgstr "Joindre les pièces relie les pièces d’un même objet."
 
 #: src/studio/pieces.rs
 msgid "That's the same piece."
-msgstr ""
+msgstr "C’est la même pièce."
 
 #: src/studio/pieces.rs
 msgid "Joined: the second piece is sewn straight on from the first, uncut."
-msgstr ""
+msgstr "Joint : la deuxième pièce est cousue directement à la suite de la première, sans coupe."
 
 #: src/studio/pieces.rs
 msgid "That piece now starts from the other end."
-msgstr ""
+msgstr "Cette pièce commence maintenant par l’autre bout."
 
 #: src/studio/review.rs
 msgid "Annotate"

@@ -1381,7 +1381,7 @@ msgstr "フィル角度"
 #: src/studio/commands.rs
 msgctxt "tool"
 msgid "Join Pieces"
-msgstr ""
+msgstr "パーツを結合"
 
 #: src/studio/commands.rs
 msgctxt "tool"
@@ -3066,7 +3066,7 @@ msgstr "エージェントパネルの区切り"
 
 #: src/studio/dock.rs
 msgid "Cut removed: the thread sews on to the next piece."
-msgstr ""
+msgstr "カットを削除しました：糸は次のパーツへ縫い続けます。"
 
 #: src/studio/dock.rs
 msgid "Not sewn"
@@ -3137,19 +3137,19 @@ msgstr[0] "{label}：{n} レイヤー、{stitches} 針。クリックでグル�
 
 #: src/studio/dock.rs
 msgid "Piece {n}"
-msgstr ""
+msgstr "パーツ {n}"
 
 #: src/studio/dock.rs
 msgid "The thread is cut here. Click to pick the cut, then press Delete"
-msgstr ""
+msgstr "ここで糸がカットされます。クリックしてカットを選び、Deleteキーを押します"
 
 #: src/studio/dock.rs
 msgid "Cut before this piece"
-msgstr ""
+msgstr "このパーツの前のカット"
 
 #: src/studio/dock.rs
 msgid "Remove this cut"
-msgstr ""
+msgstr "このカットを削除"
 
 #: src/studio/dock.rs
 msgid "The thread is cut after this letter"
@@ -3189,11 +3189,11 @@ msgstr "次へランニング"
 
 #: src/studio/dock.rs
 msgid "List its letters, to set the thread between them, and its pieces"
-msgstr ""
+msgstr "文字（間の糸を設定）とパーツを一覧表示"
 
 #: src/studio/dock.rs
 msgid "List its pieces in sewing order, with the cuts between them"
-msgstr ""
+msgstr "縫う順にパーツを一覧表示（間のカットも表示）"
 
 #: src/studio/dock.rs
 msgid "Letters"
@@ -3201,7 +3201,7 @@ msgstr "文字"
 
 #: src/studio/dock.rs
 msgid "Pieces"
-msgstr ""
+msgstr "パーツ"
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5517,31 +5517,31 @@ msgstr "パスを連結できませんでした：{error}"
 
 #: src/studio/pieces.rs
 msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
-msgstr ""
+msgstr "パーツを結合：ここにはパーツに分けて縫うサテンがありません。該当するものを選ぶか、先にデザインを計画してください。"
 
 #: src/studio/pieces.rs
 msgid "Now click the green dot of the piece to sew straight on to."
-msgstr ""
+msgstr "続けて縫うパーツの緑の点をクリックしてください。"
 
 #: src/studio/pieces.rs
 msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
-msgstr ""
+msgstr "まず赤い点（パーツの終わり）をクリックします。緑の点を反対側の端へドラッグすると、そのパーツを逆向きに縫います。"
 
 #: src/studio/pieces.rs
 msgid "Join Pieces joins the pieces of one object."
-msgstr ""
+msgstr "「パーツを結合」は1つのオブジェクトのパーツどうしを結合します。"
 
 #: src/studio/pieces.rs
 msgid "That's the same piece."
-msgstr ""
+msgstr "同じパーツです。"
 
 #: src/studio/pieces.rs
 msgid "Joined: the second piece is sewn straight on from the first, uncut."
-msgstr ""
+msgstr "結合しました：2つ目のパーツは1つ目からカットせずにそのまま続けて縫われます。"
 
 #: src/studio/pieces.rs
 msgid "That piece now starts from the other end."
-msgstr ""
+msgstr "そのパーツは反対側の端から始まるようになりました。"
 
 #: src/studio/review.rs
 msgid "Annotate"
