@@ -45,8 +45,9 @@ pub struct ViewTools {
     pub join_pick: (u64, Vec<(usize, usize)>),
     /// Join Pieces: the section whose red end was clicked.
     pub join_end: Option<(usize, usize)>,
-    /// Join Pieces: the section whose green dot is being dragged.
-    pub section_turn: Option<(usize, usize)>,
+    /// Join Pieces: the section whose dot is being dragged (color block,
+    /// run, and whether it's the green start dot).
+    pub section_turn: Option<(usize, usize, bool)>,
     /// Join Pieces: the pen point clicked first (object uid, where).
     pub join_point: Option<(usize, zigzag::geom::P)>,
     /// The design's sections, and the plan they're of (see `Studio::sections`).

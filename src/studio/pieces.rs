@@ -328,27 +328,30 @@ impl Studio {
         {
             painter.line_segment([to_s(s.end), h], Stroke::new(1.5, p.accent));
         }
-        // Dragging a green dot: let go at its section's other end to turn it.
-        if let Some((b, r)) = self.view_tools.section_turn {
+        // Dragging a dot: green (its start) or red (its end); let go at the
+        // section's other end to turn it.
+        if let Some((b, r, start)) = self.view_tools.section_turn {
             if let Some(pos) = resp.interact_pointer_pos().or(hover) {
-                painter.circle_filled(pos, 6.0, dot_color(true, &p));
+                painter.circle_filled(pos, 6.0, dot_color(start, &p));
             }
             if resp.drag_stopped() {
                 self.view_tools.section_turn = None;
                 if let (Some(s), Some(at)) =
                     (sections.iter().find(|s| (s.b, s.r) == (b, r)), resp.interact_pointer_pos().or(hover))
-                    && at.distance(to_s(s.end)) < at.distance(to_s(s.start))
                 {
-                    let s = s.clone();
-                    self.turn_section(&s);
+                    let (from, other) = if start { (s.start, s.end) } else { (s.end, s.start) };
+                    if at.distance(to_s(other)) < at.distance(to_s(from)) {
+                        let s = s.clone();
+                        self.turn_section(&s);
+                    }
                 }
             }
             return;
         }
         if resp.drag_started()
-            && let Some((k, true)) = dot_at(resp.interact_pointer_pos(), Some(true))
+            && let Some((k, start)) = dot_at(resp.interact_pointer_pos(), None)
         {
-            self.view_tools.section_turn = Some((sections[k].b, sections[k].r));
+            self.view_tools.section_turn = Some((sections[k].b, sections[k].r, start));
             return;
         }
         if !resp.clicked() {
