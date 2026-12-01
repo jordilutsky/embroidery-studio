@@ -385,6 +385,12 @@ impl Studio {
         if resp.hovered() && from.is_none() && self.view_tools.scratch_rungs.is_empty() {
             self.status = tr("Click a point on the pink outline, then one across it: an angle line. Shift+click two points to close off a crossing.").into();
         }
+        if resp.double_clicked() && !shift {
+            if let Some(q) = snap {
+                self.scratch_wall_pick(srcs, q);
+            }
+            return;
+        }
         if !resp.clicked() {
             return;
         }
@@ -436,9 +442,101 @@ impl Studio {
         }
         self.view_tools.scratch_rungs.push((a, q));
         if self.view_tools.scratch_rungs.len() >= 2 {
+            self.scratch_order(srcs);
             self.scratch_rebuild(srcs);
         } else {
             self.status = tr("One angle line. Click across the outline again, further along the stroke.").into();
+        }
+    }
+
+    /// Make (again) the satin of the stroke being built: its rails along
+    /// the outline from one angle line's ends to the next one's.
+    /// The rails of a stroke with angle lines `rungs` (in order along
+    /// it): along the outline (or a wall) from each line's ends to the
+    /// next one's. Returns the two rails, the lines turned to match them,
+    /// and how long the rails are.
+    fn scratch_rails(&self, srcs: &[usize], rungs: &[(P, P)]) -> Option<(Vec<P>, Vec<P>, Vec<(P, P)>, f64)> {
+        let rings = self.scratch_rings(srcs);
+        let closes = self.scratch_closes(srcs);
+        let mut extra: Vec<P> = Vec::new();
+        for &(a, b) in rungs {
+            extra.push(a);
+            extra.push(b);
+        }
+        let (g, ids) = Graph::build(&rings, &closes, &extra);
+        let mut ends: Vec<(usize, usize)> = (0..rungs.len()).map(|k| (ids[2 * k], ids[2 * k + 1])).collect();
+        let mut rail_a = vec![*g.pts.get(ends.first()?.0)?];
+        let mut rail_b = vec![*g.pts.get(ends.first()?.1)?];
+        let mut oriented = vec![(rail_a[0], rail_b[0])];
+        let mut total = 0.0;
+        for k in 1..ends.len() {
+            let (p, q) = ends[k - 1];
+            let (dp, pp) = g.from(p);
+            let (dq, pq) = g.from(q);
+            let (x, y) = ends[k];
+            let at = |v: &[f64], n: usize| v.get(n).copied().unwrap_or(f64::INFINITY);
+            let keep = at(&dp, x) + at(&dq, y);
+            let swap = at(&dp, y) + at(&dq, x);
+            if !keep.is_finite() && !swap.is_finite() {
+                return None;
+            }
+            let (x, y) = if swap < keep { (y, x) } else { (x, y) };
+            total += keep.min(swap);
+            ends[k] = (x, y);
+            let pa = g.path(&pp, p, x)?;
+            let pb = g.path(&pq, q, y)?;
+            rail_a.extend(pa.into_iter().skip(1));
+            rail_b.extend(pb.into_iter().skip(1));
+            oriented.push((g.pts[x], g.pts[y]));
+        }
+        Some((rail_a, rail_b, oriented, total))
+    }
+
+    /// The newest angle line put where it belongs along the stroke (the
+    /// order that makes the rails shortest), not just after the last.
+    fn scratch_order(&mut self, srcs: &[usize]) {
+        let rungs = self.view_tools.scratch_rungs.clone();
+        if rungs.len() < 3 {
+            return;
+        }
+        let (last, rest) = rungs.split_last().unwrap();
+        let mut best: Option<(f64, Vec<(P, P)>)> = None;
+        for at in 0..=rest.len() {
+            let mut seq = rest.to_vec();
+            seq.insert(at, *last);
+            if let Some((_, _, _, len)) = self.scratch_rails(srcs, &seq)
+                && best.as_ref().is_none_or(|b| len < b.0 - 1e-6)
+            {
+                best = Some((len, seq));
+            }
+        }
+        if let Some((_, seq)) = best {
+            self.view_tools.scratch_rungs = seq;
+        }
+    }
+
+    /// Double-click a wall: the whole wall is an angle line of the stroke
+    /// (where it starts or ends). Two walls: the satin runs between them,
+    /// along the outline, in one piece.
+    pub(crate) fn scratch_wall_pick(&mut self, srcs: &[usize], q: P) {
+        let closes = self.scratch_closes(srcs);
+        let hit = closes
+            .iter()
+            .copied()
+            .map(|(a, b)| (project(a, b, q).1, (a, b)))
+            .min_by(|x, y| x.0.total_cmp(&y.0));
+        self.view_tools.scratch_from = None;
+        let Some((d, wall)) = hit.filter(|h| h.0 < 5.0) else {
+            self.status = tr("Double-click right on an orange line (a wall).").into();
+            return;
+        };
+        let _ = d;
+        self.view_tools.scratch_rungs.push(wall);
+        if self.view_tools.scratch_rungs.len() >= 2 {
+            self.scratch_order(srcs);
+            self.scratch_rebuild(srcs);
+        } else {
+            self.status = tr("Start of the stroke picked. Double-click the wall where it ends: the satin runs between them.").into();
         }
     }
 
@@ -449,39 +547,10 @@ impl Studio {
         if rungs.len() < 2 {
             return;
         }
-        let rings = self.scratch_rings(srcs);
-        let closes = self.scratch_closes(srcs);
-        let mut extra: Vec<P> = Vec::new();
-        for &(a, b) in &rungs {
-            extra.push(a);
-            extra.push(b);
-        }
-        let (g, ids) = Graph::build(&rings, &closes, &extra);
-        let mut ends: Vec<(usize, usize)> = (0..rungs.len()).map(|k| (ids[2 * k], ids[2 * k + 1])).collect();
-        let mut rail_a = vec![rungs[0].0];
-        let mut rail_b = vec![rungs[0].1];
-        let mut oriented = vec![rungs[0]];
-        for k in 1..ends.len() {
-            let (p, q) = ends[k - 1];
-            let (dp, pp) = g.from(p);
-            let (dq, pq) = g.from(q);
-            let (x, y) = ends[k];
-            let at = |v: &[f64], n: usize| v.get(n).copied().unwrap_or(f64::INFINITY);
-            let keep = at(&dp, x) + at(&dq, y);
-            let swap = at(&dp, y) + at(&dq, x);
-            if !keep.is_finite() && !swap.is_finite() {
-                self.status = tr("Those angle lines aren't on one outline. Close off the gap with Shift+N first.").into();
-                return;
-            }
-            let (x, y) = if swap < keep { (y, x) } else { (x, y) };
-            ends[k] = (x, y);
-            let (Some(pa), Some(pb)) = (g.path(&pp, p, x), g.path(&pq, q, y)) else {
-                return;
-            };
-            rail_a.extend(pa.into_iter().skip(1));
-            rail_b.extend(pb.into_iter().skip(1));
-            oriented.push((g.pts[x], g.pts[y]));
-        }
+        let Some((rail_a, rail_b, oriented, _)) = self.scratch_rails(srcs, &rungs) else {
+            self.status = tr("Those angle lines aren't on one outline. Close off the gap with a wall (Y or Shift+N) first.").into();
+            return;
+        };
         let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
         let src = uids[0];
         let replace = self.view_tools.scratch_made;
@@ -493,7 +562,7 @@ impl Studio {
         match done {
             Ok(()) => {
                 self.view_tools.scratch_made = made;
-                self.status = tr("Satin made between your angle lines. Keep clicking across to carry it on; Return starts the next stroke.").into();
+                self.status = tr("Satin made between your lines. Click across to add an angle line anywhere along it; Return starts the next stroke.").into();
             }
             Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't make the satin")),
         }
@@ -540,7 +609,7 @@ impl Studio {
                 if n_or_y {
                     ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
                     if !scratch.is_empty() {
-                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Shift+click two points (or Y) to close off a crossing. Return: next stroke."));
+                        ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws an orange wall where a stroke should break. Double-click one wall, then the next: one satin between them. Return: next stroke."));
                         ui.horizontal(|ui| {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
@@ -712,5 +781,42 @@ mod tests {
         let xs: Vec<f64> = path[0].anchors.iter().chain(path[1].anchors.iter()).map(|a| a.p.x).collect();
         assert!(xs.iter().all(|&x| x <= mid + 1.0), "within the left half: {xs:?}");
         assert!(xs.iter().any(|&x| (x - mid).abs() < 1.0), "one rail on the wall: {xs:?}");
+    }
+
+    #[test]
+    fn double_clicking_two_walls_fills_one_satin_between_them() {
+        let (mut s, lo, hi) = scratch_bar();
+        let (y1, y2) = (lo.y + 50.0, hi.y - 50.0);
+        for y in [y1, y2] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), true);
+            s.scratch_click(&srcs, P::new(hi.x, y), true);
+        }
+        assert_eq!(s.doc.shapes[0].params.splits.as_ref().map(|v| v.len()), Some(2), "{}", s.status);
+        let srcs = s.scratch_shapes();
+        s.scratch_wall_pick(&srcs, P::new((lo.x + hi.x) / 2.0, y1));
+        let srcs = s.scratch_shapes();
+        s.scratch_wall_pick(&srcs, P::new((lo.x + hi.x) / 2.0, y2));
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "{}", s.status);
+        // Between the walls only.
+        let path = s.doc.edit_path(m[0]).unwrap();
+        let ys: Vec<f64> = path[0].anchors.iter().chain(path[1].anchors.iter()).map(|a| a.p.y).collect();
+        assert!(ys.iter().all(|&y| y >= y1 - 1.0 && y <= y2 + 1.0), "{ys:?}");
+        assert!(s.design.per_shape[m[0]] > 20);
+    }
+
+    #[test]
+    fn an_angle_line_added_in_the_middle_goes_in_the_middle() {
+        let (mut s, lo, hi) = scratch_bar();
+        let (y1, y2, y3) = (lo.y + 50.0, hi.y - 50.0, (lo.y + hi.y) / 2.0);
+        for y in [y1, y2, y3] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(hi.x, y), false);
+        }
+        let ys: Vec<f64> = s.view_tools.scratch_rungs.iter().map(|r| r.0.y).collect();
+        assert!(ys[1] > ys[0].min(ys[2]) && ys[1] < ys[0].max(ys[2]), "in order along the bar: {ys:?}");
     }
 }
