@@ -10,6 +10,10 @@ on:
         description: Write the translation files again for new interface text, and commit them
         type: boolean
         default: false
+      only:
+        description: Run only the tests whose names contain this (empty runs them all)
+        type: string
+        default: ''
   push:
     branches-ignore: [main]
     paths-ignore: ['**.md', 'docs/**']
@@ -41,7 +45,13 @@ jobs:
           git config user.email "jordilutsky@users.noreply.github.com"
           git add po/ docs/
           git diff --cached --quiet || { git commit -m "Update the translation files for new interface text" && git push; }
+      - name: Run only some tests
+        if: inputs.only != ''
+        run: |
+          set -o pipefail
+          cargo test --locked --features gui,ble --no-fail-fast -- "${{ inputs.only }}" 2>&1 | tee test-output.txt
       - name: Run the tests
+        if: inputs.only == ''
         run: |
           set -o pipefail
           # Translations and the glossary file aren't kept up to date for

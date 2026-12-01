@@ -392,6 +392,13 @@ impl Studio {
             self.status = tr("Click on the pink outline.").into();
             return;
         };
+        self.scratch_click(srcs, q, shift);
+    }
+
+    /// A click at `q` (on the outline or a wall) while building from
+    /// scratch on `srcs`: one end of an angle line, or (`shift`, and Y) of
+    /// a wall.
+    pub(crate) fn scratch_click(&mut self, srcs: &[usize], q: P, shift: bool) {
         let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
         if shift {
             let Some(a) = self.view_tools.close_from.take() else {
@@ -617,5 +624,93 @@ impl Studio {
             Some(Do::Switch(i)) => self.switch_direction(i),
             Some(Do::HideDots) => self.view_tools.show_dots = false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pieces::tests::{BAR, bounds, studio_with};
+    use zigzag::geom::P;
+    use zigzag::params::Kind;
+
+    /// The bar, started from scratch and selected.
+    fn scratch_bar() -> (crate::app::Studio, P, P) {
+        let mut s = studio_with(BAR);
+        s.structural(|d| {
+            d.shapes[0].params.kind = Some(Kind::Skip);
+            Ok(())
+        })
+        .unwrap();
+        s.replan();
+        s.select_index(Some(0));
+        let (lo, hi) = bounds(&s, 0);
+        (s, lo, hi)
+    }
+
+    fn made(s: &crate::app::Studio) -> Vec<usize> {
+        (0..s.doc.shapes.len())
+            .filter(|&k| s.doc.shapes[k].id.contains("_scratch") && s.doc.shapes[k].params.rails.is_some())
+            .collect()
+    }
+
+    #[test]
+    fn two_angle_lines_across_make_a_sewn_satin_between_them() {
+        let (mut s, lo, hi) = scratch_bar();
+        let srcs = s.scratch_shapes();
+        assert_eq!(srcs, vec![0], "the hollow bar is what N builds on");
+        let (y1, y2) = (lo.y + 50.0, hi.y - 50.0);
+        s.scratch_click(&srcs, P::new(lo.x, y1), false);
+        s.scratch_click(&srcs, P::new(hi.x, y1), false);
+        assert!(made(&s).is_empty(), "one angle line: nothing yet");
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, P::new(lo.x, y2), false);
+        s.scratch_click(&srcs, P::new(hi.x, y2), false);
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "one satin made: {}", s.status);
+        assert_eq!(s.doc.shapes[m[0]].params.kind, Some(Kind::Satin));
+        assert!(s.design.per_shape[m[0]] > 20, "it's sewn: {:?}", s.design.per_shape);
+        // Just the two angle lines drawn (plus the two rails).
+        let path = s.doc.edit_path(m[0]).unwrap();
+        assert_eq!(path.len(), 4, "rails and the two angle lines only");
+        // A third one carries it on: still one satin, now three lines.
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, P::new(lo.x, (y1 + y2) / 2.0 + 60.0), false);
+        s.scratch_click(&srcs, P::new(hi.x, (y1 + y2) / 2.0 + 60.0), false);
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "the stroke's satin, made again, not a second one");
+        assert_eq!(s.doc.edit_path(m[0]).unwrap().len(), 5);
+        // The bar itself stays hollow and selected.
+        assert_eq!(s.doc.shapes[0].params.kind, Some(Kind::Skip));
+        assert_eq!(s.scratch_shapes(), vec![0]);
+    }
+
+    #[test]
+    fn a_wall_down_the_middle_makes_a_column_on_one_side_of_it() {
+        let (mut s, lo, hi) = scratch_bar();
+        let mid = (lo.x + hi.x) / 2.0;
+        let srcs = s.scratch_shapes();
+        // Y (or Shift+N) down the length of the bar: a wall.
+        s.scratch_click(&srcs, P::new(mid, lo.y), true);
+        s.scratch_click(&srcs, P::new(mid, hi.y), true);
+        assert_eq!(s.doc.shapes[0].params.splits.as_ref().map(|v| v.len()), Some(1), "{}", s.status);
+        let line = s.doc.shapes[0].params.splits.clone().unwrap()[0];
+        assert!((line[0] * 10.0 - mid).abs() < 0.5, "kept exactly where it was drawn: {line:?}");
+        // Angle lines from the left edge to the wall.
+        let (y1, y2) = (lo.y + 50.0, hi.y - 50.0);
+        for y in [y1, y2] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(mid, y), false);
+        }
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "{}", s.status);
+        // Its rails: the left edge and the wall, not round the bar's end.
+        let path = s.doc.edit_path(m[0]).unwrap();
+        let xs: Vec<f64> = path[0].anchors.iter().chain(path[1].anchors.iter()).map(|a| a.p.x).collect();
+        assert!(xs.iter().all(|&x| x <= mid + 1.0), "within the left half: {xs:?}");
+        assert!(xs.iter().any(|&x| (x - mid).abs() < 1.0), "one rail on the wall: {xs:?}");
     }
 }
