@@ -1380,6 +1380,11 @@ msgstr "Vulhoek"
 
 #: src/studio/commands.rs
 msgctxt "tool"
+msgid "Join Pieces"
+msgstr ""
+
+#: src/studio/commands.rs
+msgctxt "tool"
 msgid "Measure"
 msgstr "Meet"
 
@@ -1679,6 +1684,10 @@ msgstr "Schermschaal"
 #: src/studio/support.rs
 msgid "Stitches drawn by"
 msgstr "Steken getekend door"
+
+#: src/studio/settings.rs src/studio/support.rs
+msgid "Language"
+msgstr "Taal"
 
 #: src/studio/about.rs
 msgid "Version {version} · SVG to machine embroidery"
@@ -3073,6 +3082,10 @@ msgid "Agent panel divider"
 msgstr "Scheiding agentpaneel"
 
 #: src/studio/dock.rs
+msgid "Cut removed: the thread sews on to the next piece."
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "Not sewn"
 msgstr "Niet geborduurd"
 
@@ -3143,6 +3156,22 @@ msgstr[0] "{label}: {n} laag, {stitches} steken. Klik om de groep te selecteren.
 msgstr[1] "{label}: {n} lagen, {stitches} steken. Klik om de groep te selecteren."
 
 #: src/studio/dock.rs
+msgid "Piece {n}"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "The thread is cut here. Click to pick the cut, then press Delete"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Cut before this piece"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Remove this cut"
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "The thread is cut after this letter"
 msgstr "De draad wordt na deze letter geknipt"
 
@@ -3179,12 +3208,20 @@ msgid "Run to Next"
 msgstr "Rijgsteek naar volgende"
 
 #: src/studio/dock.rs
-msgid "List its letters, to set the thread between them"
-msgstr "Toon de letters, om de draad ertussen in te stellen"
+msgid "List its letters, to set the thread between them, and its pieces"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "List its pieces in sewing order, with the cuts between them"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "Letters"
 msgstr "Letters"
+
+#: src/studio/dock.rs
+msgid "Pieces"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5544,6 +5581,34 @@ msgstr[1] "Paden verbonden ({n} punten)."
 msgid "Couldn't join the paths: {error}"
 msgstr "Kan de paden niet verbinden: {error}"
 
+#: src/studio/pieces.rs
+msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Now click the green dot of the piece to sew straight on to."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Join Pieces joins the pieces of one object."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That's the same piece."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Joined: the second piece is sewn straight on from the first, uncut."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That piece now starts from the other end."
+msgstr ""
+
 #: src/studio/review.rs
 msgid "Annotate"
 msgstr "Annoteer"
@@ -5973,10 +6038,6 @@ msgstr "Afhechtsteken"
 #: src/studio/settings.rs src/studio/wlan.rs
 msgid "Connections"
 msgstr "Verbindingen"
-
-#: src/studio/settings.rs
-msgid "Language"
-msgstr "Taal"
 
 #: src/studio/settings.rs
 msgid "Match System ({language})"
@@ -8688,4 +8749,7 @@ msgstr "Vraag {host} opnieuw"
 #: src/studio/wlan.rs
 msgid "Connect {name}"
 msgstr "Verbind {name}"
+
+#~ msgid "List its letters, to set the thread between them"
+#~ msgstr "Toon de letters, om de draad ertussen in te stellen"
 

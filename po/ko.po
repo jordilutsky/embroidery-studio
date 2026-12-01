@@ -1380,6 +1380,11 @@ msgstr "채우기 각도"
 
 #: src/studio/commands.rs
 msgctxt "tool"
+msgid "Join Pieces"
+msgstr ""
+
+#: src/studio/commands.rs
+msgctxt "tool"
 msgid "Measure"
 msgstr "측정"
 
@@ -1679,6 +1684,10 @@ msgstr "화면 배율"
 #: src/studio/support.rs
 msgid "Stitches drawn by"
 msgstr "스티치 렌더링"
+
+#: src/studio/settings.rs src/studio/support.rs
+msgid "Language"
+msgstr "언어"
 
 #: src/studio/about.rs
 msgid "Version {version} · SVG to machine embroidery"
@@ -3056,6 +3065,10 @@ msgid "Agent panel divider"
 msgstr "에이전트 패널 구분선"
 
 #: src/studio/dock.rs
+msgid "Cut removed: the thread sews on to the next piece."
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "Not sewn"
 msgstr "수놓지 않음"
 
@@ -3123,6 +3136,22 @@ msgid_plural "{label}: {n} layers, {stitches} stitches. Click to select the grou
 msgstr[0] "{label}: 레이어 {n}개, {stitches}땀. 클릭하여 그룹을 선택합니다."
 
 #: src/studio/dock.rs
+msgid "Piece {n}"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "The thread is cut here. Click to pick the cut, then press Delete"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Cut before this piece"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Remove this cut"
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "The thread is cut after this letter"
 msgstr "이 글자 뒤에서 실을 자릅니다"
 
@@ -3159,12 +3188,20 @@ msgid "Run to Next"
 msgstr "다음으로 러닝"
 
 #: src/studio/dock.rs
-msgid "List its letters, to set the thread between them"
-msgstr "글자를 나열하여 글자 사이의 실을 설정합니다"
+msgid "List its letters, to set the thread between them, and its pieces"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "List its pieces in sewing order, with the cuts between them"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "Letters"
 msgstr "글자"
+
+#: src/studio/dock.rs
+msgid "Pieces"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5478,6 +5515,34 @@ msgstr[0] "패스를 연결했습니다(점 {n}개)."
 msgid "Couldn't join the paths: {error}"
 msgstr "패스를 연결할 수 없습니다: {error}"
 
+#: src/studio/pieces.rs
+msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Now click the green dot of the piece to sew straight on to."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Join Pieces joins the pieces of one object."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That's the same piece."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Joined: the second piece is sewn straight on from the first, uncut."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That piece now starts from the other end."
+msgstr ""
+
 #: src/studio/review.rs
 msgid "Annotate"
 msgstr "주석"
@@ -5900,10 +5965,6 @@ msgstr "고정 스티치"
 #: src/studio/settings.rs src/studio/wlan.rs
 msgid "Connections"
 msgstr "연결"
-
-#: src/studio/settings.rs
-msgid "Language"
-msgstr "언어"
 
 #: src/studio/settings.rs
 msgid "Match System ({language})"
@@ -8595,4 +8656,7 @@ msgstr "{host}에 다시 확인"
 #: src/studio/wlan.rs
 msgid "Connect {name}"
 msgstr "{name} 연결"
+
+#~ msgid "List its letters, to set the thread between them"
+#~ msgstr "글자를 나열하여 글자 사이의 실을 설정합니다"
 

@@ -1380,6 +1380,11 @@ msgstr "フィル角度"
 
 #: src/studio/commands.rs
 msgctxt "tool"
+msgid "Join Pieces"
+msgstr ""
+
+#: src/studio/commands.rs
+msgctxt "tool"
 msgid "Measure"
 msgstr "計測"
 
@@ -1679,6 +1684,10 @@ msgstr "画面の拡大率"
 #: src/studio/support.rs
 msgid "Stitches drawn by"
 msgstr "ステッチの描画"
+
+#: src/studio/settings.rs src/studio/support.rs
+msgid "Language"
+msgstr "言語"
 
 #: src/studio/about.rs
 msgid "Version {version} · SVG to machine embroidery"
@@ -3056,6 +3065,10 @@ msgid "Agent panel divider"
 msgstr "エージェントパネルの区切り"
 
 #: src/studio/dock.rs
+msgid "Cut removed: the thread sews on to the next piece."
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "Not sewn"
 msgstr "縫わない"
 
@@ -3123,6 +3136,22 @@ msgid_plural "{label}: {n} layers, {stitches} stitches. Click to select the grou
 msgstr[0] "{label}：{n} レイヤー、{stitches} 針。クリックでグループを選択します。"
 
 #: src/studio/dock.rs
+msgid "Piece {n}"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "The thread is cut here. Click to pick the cut, then press Delete"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Cut before this piece"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "Remove this cut"
+msgstr ""
+
+#: src/studio/dock.rs
 msgid "The thread is cut after this letter"
 msgstr "この文字の後で糸を切ります"
 
@@ -3159,12 +3188,20 @@ msgid "Run to Next"
 msgstr "次へランニング"
 
 #: src/studio/dock.rs
-msgid "List its letters, to set the thread between them"
-msgstr "文字を一覧表示して、文字の間の糸を設定します"
+msgid "List its letters, to set the thread between them, and its pieces"
+msgstr ""
+
+#: src/studio/dock.rs
+msgid "List its pieces in sewing order, with the cuts between them"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "Letters"
 msgstr "文字"
+
+#: src/studio/dock.rs
+msgid "Pieces"
+msgstr ""
 
 #: src/studio/dock.rs
 msgid "hidden"
@@ -5478,6 +5515,34 @@ msgstr[0] "パスを連結しました（{n} ポイント）。"
 msgid "Couldn't join the paths: {error}"
 msgstr "パスを連結できませんでした：{error}"
 
+#: src/studio/pieces.rs
+msgid "Join Pieces: no satin here is sewn in pieces. Select one that is, or plan the design first."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Now click the green dot of the piece to sew straight on to."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Click a red dot first: where a piece ends. Drag a green dot to the other end to sew that piece the other way."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Join Pieces joins the pieces of one object."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That's the same piece."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "Joined: the second piece is sewn straight on from the first, uncut."
+msgstr ""
+
+#: src/studio/pieces.rs
+msgid "That piece now starts from the other end."
+msgstr ""
+
 #: src/studio/review.rs
 msgid "Annotate"
 msgstr "注釈"
@@ -5900,10 +5965,6 @@ msgstr "止め縫いの針数"
 #: src/studio/settings.rs src/studio/wlan.rs
 msgid "Connections"
 msgstr "接続"
-
-#: src/studio/settings.rs
-msgid "Language"
-msgstr "言語"
 
 #: src/studio/settings.rs
 msgid "Match System ({language})"
@@ -8595,4 +8656,7 @@ msgstr "{host} にもう一度問い合わせる"
 #: src/studio/wlan.rs
 msgid "Connect {name}"
 msgstr "{name} を接続"
+
+#~ msgid "List its letters, to set the thread between them"
+#~ msgstr "文字を一覧表示して、文字の間の糸を設定します"
 

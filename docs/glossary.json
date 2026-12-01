@@ -348,6 +348,19 @@
       "summary": "Set the direction a fill's stitches run."
     },
     {
+      "group": null,
+      "how": [
+        "Each piece shows a green dot where it starts and a red dot where it ends.",
+        "Click a red dot, then the green dot of the piece to sew next.",
+        "Drag a green dot to the piece's other end to sew it the other way."
+      ],
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"1.92,20.64 12,7.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><polyline points=\"22.08,20.64 12,7.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"7.2\" r=\"2.16\" fill=\"currentColor\"/><circle cx=\"1.92\" cy=\"20.64\" r=\"1.44\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"22.08\" cy=\"20.64\" r=\"1.44\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>",
+      "id": "joinpieces",
+      "key": "J",
+      "name": "Join Pieces",
+      "summary": "Sew one piece of a satin straight on from another, with no cut between."
+    },
+    {
       "group": "Eyedropper Tools",
       "how": [
         "Select what you want to change, then click the object whose look you want.",
@@ -388,5 +401,5 @@
       "summary": "Add lettering."
     }
   ],
-  "version": "0.1.14"
+  "version": "0.1.15"
 }
