@@ -356,6 +356,10 @@ pub struct Params {
     /// object of its own, a two-rail satin, so this one no longer sews
     /// them. By their places among the shape's columns. `held=3+5`.
     pub held: Option<Vec<usize>>,
+    /// A satin's columns switched off by their eye in the Layers list: not
+    /// sewn and not shown, the rest sewn as before. By their places among
+    /// the shape's columns. `poff=1+3`.
+    pub off: Option<Vec<usize>>,
     /// Lines a filled satin is cut along before it's cut into columns
     /// (mm, from one point to another): Split (Y) at a sharp point, and at
     /// a crossing the front stroke's two edges, where the back stroke stops
@@ -713,6 +717,7 @@ impl Params {
             letters: child.letters.clone(),
             pieces: child.pieces.clone(),
             held: child.held.clone(),
+            off: child.off.clone(),
             splits: child.splits.clone(),
             walk: child.walk,
             rail_line: child.rail_line,
@@ -902,6 +907,10 @@ impl Params {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.held = said.filter(|s| !s.is_empty());
             }
+            "poff" => {
+                let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
+                self.off = said.filter(|s| !s.is_empty());
+            }
             "pieces" => {
                 let said: Option<Vec<PieceStep>> = v.split('+').map(PieceStep::parse).collect();
                 self.pieces = said.filter(|s| !s.is_empty());
@@ -974,6 +983,10 @@ impl Params {
         if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();
             t.push(format!("held={}", words.join("+")));
+        }
+        if let Some(off) = self.off.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = off.iter().map(|c| c.to_string()).collect();
+            t.push(format!("poff={}", words.join("+")));
         }
         if self.stop == Some(true) {
             t.push("stop".into());
@@ -1206,6 +1219,14 @@ mod tests {
         assert_eq!(Params::parse("pieces=3bb").pieces, None);
         assert_eq!(Params::parse("pieces=b").pieces, None);
         assert_eq!(Params::parse("pieces=").pieces, None);
+    }
+
+    #[test]
+    fn pieces_switched_off_round_trip_and_never_read_as_dont_stitch() {
+        let p = Params::parse("satin poff=1+3");
+        assert_eq!(p.off, Some(vec![1, 3]));
+        assert_eq!(p.kind, Some(Kind::Satin), "not Don't Stitch");
+        assert!(p.tokens().contains(&"poff=1+3".to_string()));
     }
 
     #[test]

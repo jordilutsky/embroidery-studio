@@ -1391,6 +1391,22 @@ pub(crate) mod tests {
       <path id="L_satin" fill="#123456" d="M10 10 L14 10 L14 36 L40 36 L40 40 L10 40 Z"/>
     </svg>"##;
 
+    #[test]
+    fn a_piece_switched_off_by_its_eye_is_not_sewn_and_comes_back() {
+        let mut s = studio_with(L);
+        let all = s.design.per_shape[0];
+        let pieces = s.piece_visits(0).len();
+        assert!(pieces >= 2, "the L is in pieces: {pieces}");
+        let column = s.piece_visits(0)[0].column;
+        s.set_piece_off(0, column, true);
+        s.replan();
+        assert!(s.design.per_shape[0] < all, "fewer stitches: {} of {all}", s.design.per_shape[0]);
+        assert_eq!(s.piece_visits(0).len(), pieces - 1);
+        s.set_piece_off(0, column, false);
+        s.replan();
+        assert_eq!(s.design.per_shape[0], all, "all of it again");
+    }
+
     pub(crate) fn studio_with(svg: &str) -> Studio {
         let mut s = Studio::with_file(None, None);
         s.set_document(Document::from_svg(svg, "t", None).unwrap());

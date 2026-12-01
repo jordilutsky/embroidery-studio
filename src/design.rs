@@ -2093,7 +2093,8 @@ fn satin_pieces_strip(
     let mut column_no = 0;
     for r in sewn_list {
         match r {
-            Ok(_) if p.held.as_ref().is_some_and(|h| h.contains(&column_no)) => {
+            Ok(_) if p.held.as_ref().is_some_and(|h| h.contains(&column_no))
+                || p.off.as_ref().is_some_and(|h| h.contains(&column_no)) => {
                 column_no += 1;
             }
             Ok((rails, laps)) => {

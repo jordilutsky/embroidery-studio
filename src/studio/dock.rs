@@ -203,6 +203,9 @@ pub(crate) struct PieceVisit {
     /// Its stitches, for its picture and lighting it when it has no
     /// outline (a hand-built satin's piece, a section of a fill or run).
     pub stitches: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
+    /// Switched off by its eye (not sewn): listed after the rest, its eye
+    /// faint, to switch back on.
+    pub off: bool,
 }
 
 /// One stretch of a text's sewing that's in one letter: which glyph (its
@@ -3045,6 +3048,25 @@ impl Studio {
                     .enumerate()
                     .map(|(k, v)| ObjRow::Piece { i, depth, k, visit: v.clone() }),
             );
+            // The pieces switched off: after the rest, to switch back on.
+            let n = visits.len();
+            let off = self.doc.shapes[i].params.off.clone().unwrap_or_default();
+            rows.extend(off.into_iter().enumerate().map(|(j, column)| ObjRow::Piece {
+                i,
+                depth,
+                k: n + j,
+                visit: PieceVisit {
+                    column,
+                    turned: false,
+                    arrival: zigzag::design::Arrival::Sewn,
+                    cut_at: None,
+                    start: None,
+                    entry: None,
+                    outline: None,
+                    stitches: None,
+                    off: true,
+                },
+            }));
         }
     }
 
@@ -3070,6 +3092,7 @@ impl Studio {
                     Some(std::rc::Rc::new(ring))
                 });
                 out.push(PieceVisit {
+                    off: false,
                     column,
                     turned,
                     arrival: if out.is_empty() { zigzag::design::Arrival::Sewn } else { arrival },
@@ -3091,6 +3114,7 @@ impl Studio {
             }
             let cut_at = (!out.is_empty()).then(|| all.get(k.wrapping_sub(1)).map(|p| p.end)).flatten();
             out.push(PieceVisit {
+                off: false,
                 column: k,
                 turned: false,
                 arrival: if out.is_empty() { zigzag::design::Arrival::Sewn } else { zigzag::design::Arrival::Cut },
@@ -3356,6 +3380,29 @@ impl Studio {
     /// object is sewn. (A big design is planned off this thread: an edit
     /// shows before its plan does, and until then the plan's places are of
     /// the document as it was.)
+    /// Piece `column` of satin `i` switched off (not sewn, not shown) or
+    /// back on: its eye in the Layers list. One undo step.
+    pub(crate) fn set_piece_off(&mut self, i: usize, column: usize, off: bool) {
+        let done = self.structural(|d| {
+            let p = &mut d.shapes.get_mut(i).ok_or_else(|| anyhow::anyhow!("no such object"))?.params;
+            let mut list = p.off.take().unwrap_or_default();
+            list.retain(|&c| c != column);
+            if off {
+                list.push(column);
+                list.sort_unstable();
+            }
+            p.off = (!list.is_empty()).then_some(list);
+            Ok(())
+        });
+        if done.is_ok() {
+            self.status = if off {
+                tr("Piece switched off: it won't be sewn. Click its eye to switch it back on.").into()
+            } else {
+                tr("Piece switched back on.").into()
+            };
+        }
+    }
+
     /// A row of object `i` clicked, among `listed` (the objects in the
     /// order their rows are): with `range` (Shift) every row from the one
     /// last clicked to this one, with `toggle` (⌘) this one in or out,
@@ -3998,6 +4045,8 @@ impl Studio {
         // piece dragged among them; and a cut whose scissors were clicked.
         let mut piece_rows: Vec<(usize, usize, usize, Rect)> = Vec::new();
         let mut uncut: Option<(usize, usize)> = None;
+        // A piece's eye clicked: (object, column, switch it off).
+        let mut piece_eye: Option<(usize, usize, bool)> = None;
         let mut cut_clicked = false;
         let mut open_text: Option<usize> = None;
         // The list fills its dock when it's alone there; sharing, it's as
@@ -4491,6 +4540,22 @@ impl Studio {
                                 painter.rect_filled(row_body(rect), 5.0, p.hover);
                             }
                             let name = tr!("Piece {n}", n = k + 1);
+                            // Its eye: click to switch the piece off (not
+                            // sewn) or back on.
+                            let eye = Rect::from_center_size(
+                                Pos2::new(rect.left() + 0.5 * FLAG_COL, rect.center().y),
+                                Vec2::splat(11.0),
+                            );
+                            let at = ui.input(|inp| inp.pointer.hover_pos());
+                            let on_eye = at.is_some_and(|q| q.x - rect.left() < FLAG_COL && rect.y_range().contains(q.y));
+                            if !visit.off {
+                                icons::paint(painter, eye, Icon::Eye, p.secondary);
+                            } else {
+                                icons::paint(painter, eye, Icon::Eye, if on_eye { p.secondary } else { p.tertiary.gamma_multiply(0.5) });
+                            }
+                            if resp.clicked() && on_eye {
+                                piece_eye = Some((i, visit.column, !visit.off));
+                            }
                             // Its picture: the piece itself, drawn as the
                             // objects' pictures are (the same look), in its
                             // thread.
@@ -4551,7 +4616,7 @@ impl Studio {
                                 self.dock_ui.piece_hover = Some(ring.clone());
                             }
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, &name));
-                            if resp.drag_started() {
+                            if resp.drag_started() && !visit.off {
                                 self.dock_ui.piece_drag = Some((uid, k));
                             }
                             // Dragging a piece of this object over this row:
@@ -5251,6 +5316,9 @@ impl Studio {
             (group_click, clicked) = (None, None);
             self.set_selection(&members);
             self.open_picker(at, None);
+        }
+        if let Some((i, column, off)) = piece_eye {
+            self.set_piece_off(i, column, off);
         }
         self.layer_drag(ui, drag_start, drop);
         if let Some(i) = clicked {
