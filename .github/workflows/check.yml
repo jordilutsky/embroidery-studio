@@ -1,0 +1,30 @@
+# Compiles and runs the tests on GitHub (nothing is built on Jordi's Mac).
+# Runs on every push to a work branch, so each change is checked before it
+# reaches main, where the Mac build makes the app she installs.
+name: Check
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths-ignore: ['**.md', 'docs/**']
+
+jobs:
+  test:
+    name: Compile and test
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+      - name: Compile everything, tests included
+        run: cargo test --locked --features gui,ble --no-run
+      - name: Run the tests
+        run: cargo test --locked --features gui,ble --no-fail-fast 2>&1 | tee test-output.txt
+      - name: Summary of failures
+        if: always()
+        run: |
+          grep -E '^test result:|^failures:|^    [a-z_:0-9]+$|panicked at' test-output.txt | head -150 || true
