@@ -546,6 +546,22 @@ impl Studio {
 
     /// D: each section's start (green) and end (red), of what's selected
     /// (everything, nothing selected).
+    /// Where a section's green (`start`) or red dot is shown: in the middle
+    /// of the path where it begins or ends (between its first two stitches
+    /// or its last two: across a satin, its centre), not on its edge.
+    pub(crate) fn dot_point(&self, s: &Section, start: bool) -> P {
+        let q = if start { s.start } else { s.end };
+        let Some(pts) = self.design.blocks.get(s.b).and_then(|b| b.runs.get(s.r)).map(|r| &r.pts) else {
+            return q;
+        };
+        let Some(k) = pts.iter().position(|x| x.dist(q) < 1e-6) else { return q };
+        let other = if start { pts.get(k + 1) } else { k.checked_sub(1).and_then(|j| pts.get(j)) };
+        match other {
+            Some(&o) if o.dist(q) < 150.0 => (q + o) * 0.5,
+            _ => q,
+        }
+    }
+
     pub fn section_dots(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
         if !self.view_tools.show_dots {
             return;
@@ -556,8 +572,8 @@ impl Studio {
             if !sel.is_empty() && !s.shapes.iter().any(|k| sel.contains(k)) {
                 continue;
             }
-            for (q, start) in [(s.start, true), (s.end, false)] {
-                let at = self.view.to_screen(rect, q);
+            for start in [true, false] {
+                let at = self.view.to_screen(rect, self.dot_point(&s, start));
                 painter.circle_filled(at, 6.0, Color32::WHITE);
                 painter.circle_filled(at, 4.5, dot_color(start, &p));
             }
@@ -713,12 +729,34 @@ impl Studio {
     /// to `at`: that piece starts there (a satin at whichever of its ends
     /// is nearer; a fill or a run, anywhere on its outline).
     pub(crate) fn move_route_end(&mut self, end: P, at: P) {
-        let all = self.sections();
-        let Some(sec) = all.iter().min_by(|a, b| a.start.dist(end).total_cmp(&b.start.dist(end))).cloned() else {
+        let d = &self.design;
+        // The satin piece the line arrives at.
+        let piece = (0..d.satin_columns.len())
+            .filter_map(|e| d.column_ends.get(e).map(|&(s, f)| (s.dist(end), e, s, f)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .filter(|x| x.0 < 5.0);
+        if let Some((_, e, s, f)) = piece {
+            let (i, column, _) = d.satin_columns[e];
+            if at.dist(f) < at.dist(s) {
+                if self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some()) {
+                    self.switch_direction(i);
+                } else {
+                    let mut steps = self.piece_steps(i);
+                    if let Some(st) = steps.iter_mut().find(|x| x.column == column) {
+                        st.turned = !st.turned;
+                    }
+                    self.set_pieces(i, steps);
+                }
+            }
+            self.status = tr("It starts there now; the travel line follows.").into();
             return;
-        };
-        self.drop_dot(&sec, true, at);
-        self.status = tr("It starts there now; the travel line follows.").into();
+        }
+        // A fill or a run: anywhere on its outline.
+        let all = self.sections();
+        if let Some(sec) = all.iter().find(|s| s.shapes.len() == 1 && s.start.dist(end) < 5.0).cloned() {
+            self.drop_dot(&sec, true, at);
+            self.status = tr("It starts there now; the travel line follows.").into();
+        }
     }
 
     /// The travel line to object `uid` taken away, the thread cut there
@@ -797,12 +835,13 @@ impl Studio {
             .filter(|s| sel.is_empty() || s.shapes.iter().any(|k| sel.contains(k)))
             .collect();
         let to_s = |q: P| self.view.to_screen(rect, q);
+        let shown: Vec<(P, P)> = sections.iter().map(|s| (self.dot_point(s, true), self.dot_point(s, false))).collect();
         let dot_at = |pos: Option<Pos2>| -> Option<(usize, bool)> {
             let pos = pos?;
-            sections
+            shown
                 .iter()
                 .enumerate()
-                .flat_map(|(k, s)| [(k, true, s.start), (k, false, s.end)])
+                .flat_map(|(k, &(a, b))| [(k, true, a), (k, false, b)])
                 .map(|(k, st, q)| (to_s(q).distance(pos), k, st))
                 .filter(|(d, _, _)| *d <= REACH)
                 .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -1408,13 +1447,16 @@ pub(crate) mod tests {
         let mut s = found.expect("a gap the thread travels across");
         let b = s.doc.shapes[1].uid;
         let end = *s.connections().iter().find(|c| c.uid == b).unwrap().way.last().unwrap();
-        let sec = s.sections().into_iter().find(|x| x.shapes.contains(&1)).unwrap();
-        let (from, to) = (sec.start, sec.end);
+        let span = |s: &crate::app::Studio| {
+            let e = (0..s.design.satin_columns.len()).find(|&e| s.design.satin_columns[e].0 == 1).unwrap();
+            s.design.column_ends[e]
+        };
+        let (from, to) = span(&s);
         assert!(from.dist(end) < 5.0, "the line ends where it starts: {from:?} {end:?}");
         s.move_route_end(end, to);
         s.replan();
-        let sec = s.sections().into_iter().find(|x| x.shapes.contains(&1)).unwrap();
-        assert!(sec.start.dist(to) < sec.start.dist(from), "starts at the other end now: {:?} (was {from:?}, dragged to {to:?}); {}", sec.start, s.status);
+        let (now, _) = span(&s);
+        assert!(now.dist(to) < now.dist(from), "starts at the other end now: {now:?} (was {from:?}, dragged to {to:?}); {}", s.status);
     }
 
     #[test]
