@@ -132,6 +132,8 @@ pub enum Icon {
     AngleLines,
     /// Split: a V, cut from its inner corner to its tip.
     Split,
+    /// Walking: a line of small running stitches.
+    Walk,
     /// The Pen's modes: a curve between two anchor points (a shape or
     /// line), and needle points joined by stitches (manual stitches).
     PenPath,
@@ -548,6 +550,13 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon, c: Color32) {
                 Some(c),
             );
             line(&[(0.42, 0.56), (0.76, 0.22)]);
+        }
+        Icon::Walk => {
+            for k in 0..4 {
+                let x = 0.1 + k as f32 * 0.22;
+                let y = 0.78 - k as f32 * 0.18;
+                line(&[(x, y), (x + 0.14, y - 0.11)]);
+            }
         }
         Icon::Split => {
             line(&[(0.08, 0.1), (0.5, 0.92), (0.92, 0.1)]);

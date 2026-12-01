@@ -617,7 +617,7 @@ pub fn issue_url() -> String {
 /// Tools, with their single-key shortcuts (handled with the rest). The
 /// names are translated where they're shown, as `trc("tool", name)` (the
 /// tool "Type" isn't the menu "Type").
-pub const TOOLS: [(Tool, &str, Key); 17] = [
+pub const TOOLS: [(Tool, &str, Key); 18] = [
     (Tool::Select, "Select", Key::V),
     (Tool::Direct, "Direct Selection", Key::A),
     (Tool::Hand, "Hand", Key::H),
@@ -630,6 +630,7 @@ pub const TOOLS: [(Tool, &str, Key); 17] = [
     (Tool::Rails, "Rails", Key::N),
     (Tool::AngleLines, "Angle Lines", Key::Z),
     (Tool::Split, "Split", Key::Y),
+    (Tool::Walk, "Walking", Key::W),
     (Tool::Measure, "Measure", Key::I),
     (Tool::Text, "Type", Key::T),
     // (In groups: the tool strip shows them in their group's slot.)
@@ -1270,6 +1271,14 @@ impl Studio {
     }
 
     pub fn set_tool(&mut self, t: Tool) {
+        // Walking: W again finishes the path being drawn.
+        if t == Tool::Walk && self.tool == Tool::Walk && !self.view_tools.walk.is_empty() {
+            self.finish_walk();
+            return;
+        }
+        if self.tool == Tool::Walk && t != Tool::Walk {
+            self.view_tools.walk.clear();
+        }
         if t != self.tool {
             self.auto_hide_agent();
         }
@@ -1318,6 +1327,13 @@ impl Studio {
             && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::C))
         {
             self.set_tool(Tool::Anchor);
+            return;
+        }
+        // Shift+W: the selected points as a walking path (before W alone).
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::W))
+        {
+            self.walk_from_selected_points();
             return;
         }
         // Shift+M, Shift+B and Shift+` are the Shape Builder, the Blob Brush

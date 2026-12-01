@@ -107,6 +107,9 @@ pub enum Tool {
     /// Split (Y): click a point on one rail of a satin, then on the other:
     /// cut across there, two satins each ending on the line.
     Split,
+    /// Walking (W): click out a path of running stitches the needle walks
+    /// along, uncut, into the satin that covers it; W again to finish.
+    Walk,
     /// Paint a smoothed line (satin or run).
     Brush,
     /// Blob Brush (Shift+B): paint a filled shape, which joins the fills

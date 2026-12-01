@@ -1104,9 +1104,53 @@ pub fn check(
             _ => {}
         }
     }
+    // A walking path (a satin's way in, drawn by hand: its `via`) that
+    // isn't under the satin sewn over it shows on the finished piece.
+    for (si, way) in &design.routes {
+        let Some(s) = shapes.get(*si) else { continue };
+        if s.params.kind != Some(Kind::Satin) || way.len() < 3 {
+            continue;
+        }
+        let at = design.sew_order.iter().position(|&k| k == *si).unwrap_or(0);
+        let over: Vec<(Vec<Polyline>, crate::geom::FillRule)> = design.sew_order[at..]
+            .iter()
+            .filter_map(|&k| shapes.get(k))
+            .filter(|t| t.params.kind == Some(Kind::Satin))
+            .filter_map(satin_area)
+            .collect();
+        // (Its ends are where the thread was and where the satin begins.)
+        let inner = &way[1..way.len() - 1];
+        let shows = inner
+            .iter()
+            .filter(|&&q| !over.iter().any(|(rings, rule)| crate::geom::point_inside(rings, *rule, q)))
+            .count();
+        if shows > 0 {
+            add(
+                Some(*si),
+                Level::Warning,
+                "Its walking path shows: part of it isn't under the satin sewn over it. Move the path inside the satin, or take it away.".into(),
+            );
+        }
+    }
     out.extend(machine_issues(design, opt));
     out.sort_by_key(|i| std::cmp::Reverse(i.level));
     out
+}
+
+/// What a satin covers: a filled shape's area, or a two-rail satin's
+/// column between its rails.
+pub fn satin_area(s: &Shape) -> Option<(Vec<Polyline>, crate::geom::FillRule)> {
+    match &s.geometry {
+        Geometry::Fill { rings, rule } => Some((rings.clone(), *rule)),
+        Geometry::Stroke { .. } => {
+            let rings: Vec<Polyline> = satin_rails(s)
+                .into_iter()
+                .filter_map(|r| r.ok())
+                .flat_map(|r| r.outline())
+                .collect();
+            (!rings.is_empty()).then_some((rings, crate::geom::FillRule::NonZero))
+        }
+    }
 }
 
 /// Satin under the narrow width for this share of its length (or more):

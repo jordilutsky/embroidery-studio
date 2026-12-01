@@ -56,6 +56,7 @@ mod path_edit;
 mod path_tools;
 mod pieces;
 mod rails;
+mod walk;
 mod pen;
 mod perf_bench;
 mod plan_keep;

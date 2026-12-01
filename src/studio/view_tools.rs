@@ -45,6 +45,8 @@ pub struct ViewTools {
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
+    /// Walking (W): the path's points so far (design units).
+    pub walk: Vec<zigzag::geom::P>,
     pub points: bool,
     /// Settings › General › Draw stitches on the GPU (off: egui's painter
     /// draws them).
@@ -103,6 +105,7 @@ impl Default for ViewTools {
             piece_turn: None,
             rail_from: None,
             rung_drag: None,
+            walk: Vec::new(),
             points: false,
             gpu_stitches: true,
             measure: None,
@@ -512,6 +515,7 @@ impl Studio {
             Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
             Tool::Manual => self.manual_canvas(ui, resp, painter, rect),
             Tool::Rails | Tool::AngleLines | Tool::Split => self.rails_canvas(ui, resp, painter, rect),
+            Tool::Walk => self.walk_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
             Tool::Text => self.type_canvas(ui, resp, rect),

@@ -35,7 +35,7 @@ pub struct ToolEntry {
 
 /// The tool strip's tools, top to bottom, each group's in its flyout's
 /// order.
-pub const TOOLS: [Tool; 27] = [
+pub const TOOLS: [Tool; 28] = [
     Tool::Select,
     Tool::Direct,
     Tool::Lasso,
@@ -60,6 +60,7 @@ pub const TOOLS: [Tool; 27] = [
     Tool::Rails,
     Tool::AngleLines,
     Tool::Split,
+    Tool::Walk,
     Tool::Eyedropper,
     Tool::Measure,
     Tool::Text,
@@ -320,6 +321,17 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "J joins the halves back into one run, uncut.",
             ],
         ),
+        Tool::Walk => (
+            "Walking",
+            "W",
+            None,
+            "Walk the needle to the next stroke in small running stitches, hidden under the satin sewn over it.",
+            &[
+                "Click out the path, ending inside the satin it leads into; press W again (or Return) to finish.",
+                "Shift+W makes a walking path of points selected on a path (Direct Selection).",
+                "A walking path left showing is warned about before export.",
+            ],
+        ),
         Tool::Eyedropper => (
             "Eyedropper",
             "E",
@@ -393,6 +405,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::Rails => Icon::Rails,
         Tool::AngleLines => Icon::AngleLines,
         Tool::Split => Icon::Split,
+        Tool::Walk => Icon::Walk,
         Tool::Eyedropper => Icon::Eyedropper,
         Tool::Measure => Icon::Measure,
         Tool::Text => Icon::Text,
