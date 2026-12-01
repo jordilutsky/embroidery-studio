@@ -200,6 +200,9 @@ pub(crate) struct PieceVisit {
     /// Its outline (a satin's piece: its column between its rails), for
     /// the thumbnail and for lighting it on the canvas.
     pub outline: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
+    /// Its stitches, for its picture and lighting it when it has no
+    /// outline (a hand-built satin's piece, a section of a fill or run).
+    pub stitches: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
 }
 
 /// One stretch of a text's sewing that's in one letter: which glyph (its
@@ -3067,6 +3070,7 @@ impl Studio {
                     cut_at: prev_end.filter(|_| !out.is_empty() && arrival == zigzag::design::Arrival::Cut),
                     start: ends.map(|x| x.0),
                     entry: Some(e),
+                    stitches: if outline.is_none() { self.piece_stitches(i, ends) } else { None },
                     outline,
                 });
                 prev_end = ends.map(|x| x.1);
@@ -3088,9 +3092,43 @@ impl Studio {
                 start: Some(s.start),
                 entry: None,
                 outline: None,
+                stitches: self.section_stitches(i, s.b, s.r),
             });
         }
         out
+    }
+
+    /// Object `i`'s stitches in run `r` of block `b`, in order.
+    fn section_stitches(&self, i: usize, b: usize, r: usize) -> Option<std::rc::Rc<Vec<zigzag::geom::P>>> {
+        let d = &self.design;
+        let run = d.blocks.get(b)?.runs.get(r)?;
+        let marks = d.stitch_shapes.get(b)?.get(r)?;
+        let mut out = Vec::new();
+        for (k, &(from, s)) in marks.iter().enumerate() {
+            if s != i {
+                continue;
+            }
+            let to = marks.get(k + 1).map_or(run.pts.len(), |m| m.0).min(run.pts.len());
+            out.extend_from_slice(&run.pts[from.min(to)..to]);
+        }
+        (out.len() >= 2).then(|| std::rc::Rc::new(out))
+    }
+
+    /// The stitches of the piece of object `i` sewn from `ends.0` to
+    /// `ends.1` (its first and last stitch).
+    fn piece_stitches(&self, i: usize, ends: Option<(zigzag::geom::P, zigzag::geom::P)>) -> Option<std::rc::Rc<Vec<zigzag::geom::P>>> {
+        let (a, z) = ends?;
+        let d = &self.design;
+        for (b, block) in d.blocks.iter().enumerate() {
+            for (r, run) in block.runs.iter().enumerate() {
+                let Some(s) = run.pts.iter().position(|q| q.dist(a) < 1e-6) else { continue };
+                let Some(e) = run.pts[s..].iter().position(|q| q.dist(z) < 1e-6) else { continue };
+                let _ = (b, r, i);
+                let pts = run.pts[s..=s + e].to_vec();
+                return (pts.len() >= 2).then(|| std::rc::Rc::new(pts));
+            }
+        }
+        None
     }
 
     /// Whether object `i` is sewn in pieces to list under it: a satin cut
@@ -4323,12 +4361,29 @@ impl Studio {
                                 Pos2::new(rect.left() + indent + 29.0, rect.center().y),
                                 Vec2::splat(THUMB),
                             );
-                            if let (Some(ring), Some(shape)) = (&visit.outline, self.doc.shapes.get(i)) {
-                                let mut piece = shape.clone();
-                                piece.geometry = zigzag::svg::Geometry::Fill {
+                            let geometry = if let Some(ring) = &visit.outline {
+                                Some(zigzag::svg::Geometry::Fill {
                                     rings: vec![ring.as_ref().clone()],
                                     rule: zigzag::geom::FillRule::NonZero,
-                                };
+                                })
+                            } else {
+                                // No outline: its stitches, drawn as a line.
+                                visit.stitches.as_ref().map(|pts| {
+                                    let (mut lo, mut hi) = (pts[0], pts[0]);
+                                    for q in pts.iter() {
+                                        (lo.x, lo.y) = (lo.x.min(q.x), lo.y.min(q.y));
+                                        (hi.x, hi.y) = (hi.x.max(q.x), hi.y.max(q.y));
+                                    }
+                                    let side = (hi.x - lo.x).max(hi.y - lo.y).max(1e-6);
+                                    zigzag::svg::Geometry::Stroke {
+                                        lines: vec![(pts.as_ref().clone(), false)],
+                                        width: side / 30.0,
+                                    }
+                                })
+                            };
+                            if let (Some(geometry), Some(shape)) = (geometry, self.doc.shapes.get(i)) {
+                                let mut piece = shape.clone();
+                                piece.geometry = geometry;
                                 self.dock_ui.thumbs.paint(
                                     painter,
                                     thumb,
@@ -4351,10 +4406,10 @@ impl Studio {
                             // Pointed at, or clicked (it stays lit): the piece
                             // lit on the canvas.
                             if resp.clicked() {
-                                self.dock_ui.piece_lit = visit.outline.clone();
+                                self.dock_ui.piece_lit = visit.outline.clone().or_else(|| visit.stitches.clone());
                             }
                             if resp.hovered()
-                                && let Some(ring) = &visit.outline
+                                && let Some(ring) = visit.outline.as_ref().or(visit.stitches.as_ref())
                             {
                                 self.dock_ui.piece_hover = Some(ring.clone());
                             }
