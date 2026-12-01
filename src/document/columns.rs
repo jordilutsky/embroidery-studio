@@ -212,8 +212,40 @@ impl Document {
         if line.len() < 2 {
             bail!("draw the line along the satin, from near one end to near the other");
         }
-        let first: BezPath = vec![rail(&r.a), rail(&line)];
-        let second: BezPath = vec![rail(&line), rail(&r.b)];
+        let mut first: BezPath = vec![rail(&r.a), rail(&line)];
+        let mut second: BezPath = vec![rail(&line), rail(&r.b)];
+        // Its angle lines, each cut where it crosses the line: one half to
+        // each column (a ladder either side).
+        let (ra, rb) = s.params.rails.map_or((0, 1), |(x, y)| (x as usize - 1, y as usize - 1));
+        let path = self.edit_path(i)?;
+        let crossing = |u: P, v: P| -> Option<P> {
+            line.windows(2).find_map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (r1, r2) = (v - u, b - a);
+                let den = r1.x * r2.y - r1.y * r2.x;
+                if den.abs() < 1e-12 {
+                    return None;
+                }
+                let ac = a - u;
+                let t = (ac.x * r2.y - ac.y * r2.x) / den;
+                let k = (ac.x * r1.y - ac.y * r1.x) / den;
+                ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&k)).then(|| u + r1 * t)
+            })
+        };
+        let near_a = |x: P| r.a.iter().map(|q| q.dist(x)).fold(f64::INFINITY, f64::min);
+        let near_b = |x: P| r.b.iter().map(|q| q.dist(x)).fold(f64::INFINITY, f64::min);
+        for (k, sp) in path.iter().enumerate() {
+            if k == ra || k == rb || sp.anchors.len() < 2 {
+                continue;
+            }
+            let (u, v) = (sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p);
+            // (Its end on the first rail first.)
+            let (u, v) = if near_a(u) + near_b(v) <= near_a(v) + near_b(u) { (u, v) } else { (v, u) };
+            if let Some(m) = crossing(u, v) {
+                first.push(open(&[u, m]));
+                second.push(open(&[m, v]));
+            }
+        }
         let uid = s.uid;
         let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
         let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;

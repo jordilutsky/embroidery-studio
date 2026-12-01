@@ -99,6 +99,9 @@ impl Studio {
         rect: Rect,
     ) {
         let n_tool = self.tool == Tool::Rails;
+        // The artwork's own outlines (the lines the design is drawn in), in
+        // blue, under what's built on them.
+        self.artwork_outlines(ui, painter, rect);
         // Cutting across, not adding a rung: Split, or Rails with Shift.
         let cutting = self.tool == Tool::Split || (n_tool && ui.input(|i| i.modifiers.shift));
         // Y or Shift+N on a traced (filled) satin: a line from one of its
@@ -953,6 +956,25 @@ impl Studio {
             _ => {
                 self.view_tools.split_from = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
+            }
+        }
+    }
+
+    /// Every filled shape's outline, thin and blue: the drawing satin is
+    /// built inside (N, Z, Y, Shift+N).
+    fn artwork_outlines(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
+        let blue = crate::theme::pal(ui.ctx()).accent;
+        for s in &self.doc.shapes {
+            if s.params.hidden() {
+                continue;
+            }
+            if let zigzag::svg::Geometry::Fill { rings, .. } = &s.geometry {
+                for ring in rings {
+                    let pts: Vec<Pos2> = ring.iter().map(|&q| self.view.to_screen(rect, q)).collect();
+                    if pts.len() >= 2 {
+                        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.2, blue)));
+                    }
+                }
             }
         }
     }
