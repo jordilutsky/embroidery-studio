@@ -487,8 +487,8 @@ impl Studio {
     pub fn cuts_canvas(&mut self, ctx: &egui::Context, resp: &egui::Response, rect: Rect) -> bool {
         let p = crate::theme::pal(ctx);
         let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(rect);
-        // The piece pointed at in the Layers list, lit.
-        if let Some(ring) = self.dock_ui.piece_hover.take() {
+        // The piece pointed at in the Layers list (else the one clicked), lit.
+        if let Some(ring) = self.dock_ui.piece_hover.take().or_else(|| self.dock_ui.piece_lit.clone()) {
             let pts: Vec<Pos2> = ring.iter().map(|&q| self.view.to_screen(rect, q)).collect();
             painter.add(egui::Shape::closed_line(pts.clone(), Stroke::new(5.0, Color32::from_black_alpha(120))));
             painter.add(egui::Shape::closed_line(pts, Stroke::new(3.0, p.accent)));

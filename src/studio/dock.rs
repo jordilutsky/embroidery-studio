@@ -507,6 +507,8 @@ pub struct DockUi {
     pub(crate) cut_click_frame: u64,
     /// The piece pointed at in the list, lit on the canvas.
     pub(crate) piece_hover: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
+    /// The piece clicked in the list, lit on the canvas until another is.
+    pub(crate) piece_lit: Option<std::rc::Rc<Vec<zigzag::geom::P>>>,
     /// A piece being dragged to another place among its object's pieces:
     /// the object (uid) and the piece's place in its list.
     piece_drag: Option<(usize, usize)>,
@@ -4346,7 +4348,11 @@ impl Studio {
                                 &format!("{}", k + 1),
                                 p.tertiary,
                             );
-                            // Pointed at: the piece lit on the canvas.
+                            // Pointed at, or clicked (it stays lit): the piece
+                            // lit on the canvas.
+                            if resp.clicked() {
+                                self.dock_ui.piece_lit = visit.outline.clone();
+                            }
                             if resp.hovered()
                                 && let Some(ring) = &visit.outline
                             {
