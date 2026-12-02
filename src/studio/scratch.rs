@@ -351,6 +351,8 @@ impl Studio {
                 }
             }
         }
+        // Crossings in it: asked about here, before strokes go over them.
+        self.scratch_crossings(ui, painter, rect, srcs);
         // The pink outline, and the closing lines.
         for r in &scr {
             if r.len() >= 2 {

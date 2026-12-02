@@ -922,14 +922,21 @@ impl Document {
         let mut out = Vec::new();
         for (i, s) in self.shapes.iter().enumerate() {
             let Geometry::Fill { rings, rule } = &s.geometry else { continue };
-            if s.params.kind != Some(Kind::Satin) || s.params.hidden() || s.params.is_border() {
+            // (A shape being built from scratch is Don't Stitch: its
+            // crossings are asked about too, before strokes go over them.)
+            let scratch = s.params.kind == Some(Kind::Skip) && s.params.rails.is_none() && s.params.rail_line != Some(true);
+            if !(s.params.kind == Some(Kind::Satin) || scratch) || s.params.hidden() || s.params.is_border() {
                 continue;
             }
-            // (Where it's sewn as columns now, for the suggestion.)
+            // (Where it's sewn as columns now, for the suggestion: none for
+            // one built from scratch — working them out is slow.)
             let mut plain = s.clone();
             plain.params.splits = None;
-            let columns: Vec<Rails> =
-                crate::design::satin_rails(&plain).into_iter().filter_map(|r| r.ok()).collect();
+            let columns: Vec<Rails> = if scratch {
+                Vec::new()
+            } else {
+                crate::design::satin_rails(&plain).into_iter().filter_map(|r| r.ok()).collect()
+            };
             for comp in crate::stitch::satin::components(rings, *rule) {
                 let corners = crate::stitch::columns::inside_corner_points(&comp);
                 let mut seen: Vec<[usize; 4]> = Vec::new();
@@ -1423,6 +1430,18 @@ mod tests {
         // A line that misses the satin's middle (at an end) is refused.
         let end = path[0].anchors[0].p;
         assert!(d.cut_satin(x, end, end).is_err());
+    }
+
+    #[test]
+    fn a_shape_being_built_from_scratch_is_asked_about_its_crossings_too() {
+        const PLUS2: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <path id="plus_satin" fill="#123456" d="M28 10 L32 10 L32 28 L50 28 L50 32 L32 32 L32 50 L28 50 L28 32 L10 32 L10 28 L28 28 Z"/>
+        </svg>"##;
+        let mut d = Document::from_svg(PLUS2, "t", None).unwrap();
+        for s in d.shapes.iter_mut() {
+            s.params.kind = Some(Kind::Skip);
+        }
+        assert!(!d.junctions().is_empty(), "the X is found on the Don't Stitch shape being built on");
     }
 
     #[test]
