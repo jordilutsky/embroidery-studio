@@ -142,7 +142,9 @@ impl Studio {
             .split_on
             .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
             .or(self.sel_index().filter(|&i| self.doc.shapes.get(i).is_some_and(filled_satin)))
-            .or(if self.sel_index().is_none() { under } else { None });
+            // (Whatever's selected: the satin under the pointer, so its
+            // split lines light up and Delete takes them away.)
+            .or(under);
         if cutting
             && self.railed().is_none()
             && let Some(i) = cut_on
