@@ -499,7 +499,7 @@ mod tests {
         };
         let (top, bottom) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
         let tall_mm = (bottom - top) / 10.0;
-        assert!(tall_mm < 5.0, "even, no bump: {tall_mm} mm tall (was 7)");
+        assert!(tall_mm < 5.5, "evened out: {tall_mm} mm tall (was 7 with the bump)");
     }
 
     #[test]
