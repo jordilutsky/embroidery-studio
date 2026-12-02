@@ -1050,7 +1050,12 @@ mod tests {
     #[test]
     fn start_and_end_markers_are_placed_and_dragged() {
         use egui_kittest::kittest::Queryable;
-        let mut h = studio(Some("badge.svg"));
+        // (Tall enough for every row of the Stitch panel.)
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/badge.svg"));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1200.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(Some(path), None));
+        h.run_steps(4);
         h.state_mut().prefs.advanced = true;
         let sun = h.state().names.iter().position(|n| n == "sun").unwrap();
         h.state_mut().set_selection(&[sun]);
