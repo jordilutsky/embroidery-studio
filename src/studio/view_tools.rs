@@ -660,6 +660,55 @@ impl Studio {
                 return;
             }
         }
+        // A hole (an empty space inside a shape), pointed at with the arrow:
+        // lit pale pink with its outline; a double-click fills it in as a
+        // shape of its own.
+        if self.tool == Tool::Select && self.drag.is_none() && !self.doc.shapes.is_empty() {
+            if let Some(h) = resp.hover_pos().map(|s| self.view.to_design(rect, s)) {
+                let over_shape = crate::canvas::hit_test_where(&self.doc.shapes, h, 0.0, |i| !self.doc.shapes[i].params.hidden()).is_some();
+                let hole = if over_shape {
+                    None
+                } else {
+                    (0..self.doc.shapes.len()).rev().find_map(|i| {
+                        let s = &self.doc.shapes[i];
+                        if s.params.hidden() || !matches!(s.geometry, zigzag::svg::Geometry::Fill { .. }) {
+                            return None;
+                        }
+                        let b = crate::app::shape_bounds(s);
+                        if h.x < b.min.x || h.x > b.max.x || h.y < b.min.y || h.y > b.max.y {
+                            return None;
+                        }
+                        self.doc.area_at(i, &[], h).map(|a| (i, a))
+                    })
+                };
+                if let Some((i, area)) = hole {
+                    crate::canvas::paint_solid(painter, rect, &self.view, &area, Color32::from_rgba_unmultiplied(255, 140, 190, 90));
+                    for r in &area {
+                        let pts: Vec<egui::Pos2> = r.iter().map(|&q| self.view.to_screen(rect, q)).collect();
+                        if pts.len() >= 2 {
+                            painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, Color32::from_rgb(236, 72, 153))));
+                        }
+                    }
+                    if resp.double_clicked() {
+                        let mut made = None;
+                        match self.structural(|d| {
+                            made = Some(d.area_to_shape(i, &area, zigzag::params::Kind::Fill)?);
+                            Ok(())
+                        }) {
+                            Ok(()) => {
+                                if let Some(j) = made {
+                                    self.select_index(Some(j));
+                                }
+                                self.status = tr("Hole filled: a shape of its own now. Pick its thread and stitch.").into();
+                            }
+                            Err(e) => self.status = format!("{e:#}"),
+                        }
+                    } else {
+                        self.status = tr("A hole: double-click to fill it in as its own shape.").into();
+                    }
+                }
+            }
+        }
         // D: every section's start and end, in any tool (J draws its own).
         if self.tool != Tool::JoinPieces && self.tool != Tool::Walk {
             self.section_dots(ui, painter, rect);
