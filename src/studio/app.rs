@@ -1267,7 +1267,74 @@ impl Studio {
             }
             return None;
         }
+        // Pieces hidden by their eye in Layers: left out of what's drawn.
+        if slot == 0 && !self.dock_ui.hidden_pieces.is_empty() {
+            let shown = self.design_without_hidden_pieces(d);
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            generation.hash(&mut h);
+            let mut keys: Vec<_> = self.dock_ui.hidden_pieces.iter().copied().collect();
+            keys.sort_unstable();
+            keys.hash(&mut h);
+            return self.paint_stitches_in(painter, rect, &self.view, &shown, opt, slot, h.finish());
+        }
         self.paint_stitches_in(painter, rect, &self.view, d, opt, slot, generation)
+    }
+
+    /// `d` with the stitches of the pieces hidden in Layers taken out (each
+    /// from its first stitch to its last, as the plan's piece ends say),
+    /// the runs split there so nothing is drawn across.
+    fn design_without_hidden_pieces(&self, d: &Design) -> Design {
+        let mut out = d.clone();
+        // Each hidden piece's (object, first, last).
+        let hide: Vec<(usize, P, P)> = d
+            .satin_columns
+            .iter()
+            .zip(&d.column_ends)
+            .filter(|((i, c, _), _)| {
+                self.doc.shapes.get(*i).is_some_and(|s| self.dock_ui.hidden_pieces.contains(&(s.uid, *c)))
+            })
+            .map(|((i, _, _), &(a, b))| (*i, a, b))
+            .collect();
+        for (bi, block) in out.blocks.iter_mut().enumerate() {
+            let mut runs = Vec::new();
+            for (ri, run) in block.runs.iter().enumerate() {
+                let marks = d.stitch_shapes.get(bi).and_then(|x| x.get(ri)).cloned().unwrap_or_default();
+                let owner = |k: usize| marks.iter().rev().find(|m| m.0 <= k).map(|m| m.1);
+                let mut keep = vec![true; run.pts.len()];
+                for &(i, a, b) in &hide {
+                    let mut k = 0;
+                    while k < run.pts.len() {
+                        if owner(k) == Some(i) && run.pts[k].dist(a) < 1e-6 {
+                            let end = (k..run.pts.len()).find(|&j| run.pts[j].dist(b) < 1e-6 && owner(j) == Some(i));
+                            if let Some(e) = end {
+                                keep[k..=e].iter_mut().for_each(|x| *x = false);
+                                k = e + 1;
+                                continue;
+                            }
+                        }
+                        k += 1;
+                    }
+                }
+                let mut cur: Vec<P> = Vec::new();
+                let mut first = true;
+                for (k, &q) in run.pts.iter().enumerate() {
+                    if keep[k] {
+                        cur.push(q);
+                    } else if !cur.is_empty() {
+                        runs.push(zigzag::design::Run { pts: std::mem::take(&mut cur), trim_before: first && run.trim_before });
+                        first = false;
+                    }
+                }
+                if !cur.is_empty() {
+                    runs.push(zigzag::design::Run { pts: cur, trim_before: first && run.trim_before });
+                }
+            }
+            block.runs = runs;
+        }
+        // (The runs no longer match the plan's marks: none are kept.)
+        out.stitch_shapes.clear();
+        out
     }
 
     /// [`Studio::paint_stitches`] through any view. Slots from 2 are the

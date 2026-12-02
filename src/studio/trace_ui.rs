@@ -401,7 +401,7 @@ impl Studio {
                             for (v, label, tip) in [
                                 (ImportAs::Shapes, tr("Solid shapes"), tr("No stitches yet (nothing to wait for): build them by hand with N")),
                                 (ImportAs::Satin, tr("Automatic satin"), tr("Every shape as satin")),
-                                (ImportAs::Tatami, tr("Tatami fill"), tr("Every shape as tatami fill")),
+                                (ImportAs::Tatami, tr("Fill"), tr("Every shape as fill")),
                             ] {
                                 ui.selectable_value(&mut self.view_tools.import_as, v, label).on_hover_text(tip);
                             }

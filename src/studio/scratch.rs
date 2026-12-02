@@ -805,7 +805,7 @@ impl Studio {
                     if self.view_tools.wand.is_some() {
                         ui.label(tr("Make the pink area:"));
                         ui.horizontal_wrapped(|ui| {
-                            for (k, l) in [(Kind::Satin, tr("Satin")), (Kind::Fill, tr("Tatami")), (Kind::Contour, tr("Contour")), (Kind::Skip, tr("Shape only"))] {
+                            for (k, l) in [(Kind::Satin, tr("Satin")), (Kind::Fill, tr("Fill")), (Kind::Contour, tr("Contour")), (Kind::Skip, tr("Shape only"))] {
                                 if ui.button(l).clicked() {
                                     act = Some(Do::Make(k));
                                 }

@@ -532,6 +532,9 @@ pub struct DockUi {
     /// A hand-built satin's rail width, mm, as last measured: (its uid,
     /// the document's revision then, the width). Measuring reads the path.
     pub(crate) rail_w: Option<(usize, u64, f64)>,
+    /// Pieces hidden by their eye in the Layers list (object uid, column):
+    /// on the canvas only, to see the rest; the sewing is as it was.
+    pub(crate) hidden_pieces: std::collections::HashSet<(usize, usize)>,
     /// The Layers list being drawn or acted on is the Sequence panel's.
     pub(crate) in_sequence: bool,
     /// The layers being dragged are the Sequence panel's rows.
@@ -4562,13 +4565,14 @@ impl Studio {
                             );
                             let at = ui.input(|inp| inp.pointer.hover_pos());
                             let on_eye = at.is_some_and(|q| q.x - rect.left() < FLAG_COL && rect.y_range().contains(q.y));
-                            if !visit.off {
+                            let hidden_here = visit.off || self.dock_ui.hidden_pieces.contains(&(uid, visit.column));
+                            if !hidden_here {
                                 icons::paint(painter, eye, Icon::Eye, p.secondary);
                             } else {
                                 icons::paint(painter, eye, Icon::Eye, if on_eye { p.secondary } else { p.tertiary.gamma_multiply(0.5) });
                             }
                             if resp.clicked() && on_eye {
-                                piece_eye = Some((i, visit.column, !visit.off));
+                                piece_eye = Some((i, visit.column, visit.off));
                             }
                             // Its picture: the piece itself, drawn as the
                             // objects' pictures are (the same look), in its
@@ -5331,8 +5335,16 @@ impl Studio {
             self.set_selection(&members);
             self.open_picker(at, None);
         }
-        if let Some((i, column, off)) = piece_eye {
-            self.set_piece_off(i, column, off);
+        // A piece's eye: hide it on the canvas (or show it again). One
+        // switched off by an older version is switched back on.
+        if let Some((i, column, was_off)) = piece_eye {
+            if was_off {
+                self.set_piece_off(i, column, false);
+            } else if let Some(uid) = self.doc.shapes.get(i).map(|s| s.uid) {
+                if !self.dock_ui.hidden_pieces.remove(&(uid, column)) {
+                    self.dock_ui.hidden_pieces.insert((uid, column));
+                }
+            }
         }
         self.layer_drag(ui, drag_start, drop);
         if let Some(i) = clicked {
