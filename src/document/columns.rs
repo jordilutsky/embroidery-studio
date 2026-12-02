@@ -791,6 +791,10 @@ impl Document {
         let mut params = s.params.clone();
         params.kind = Some(Kind::Satin);
         params.rails = Some((1, 2));
+        // (Built from scratch: cursive, sewn on forward.)
+        if label.contains("scratch") {
+            params.fwd = Some(true);
+        }
         for clear in [&mut params.border, &mut params.overlap, &mut params.cut, &mut params.mitred] {
             *clear = None;
         }

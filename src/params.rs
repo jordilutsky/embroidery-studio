@@ -360,6 +360,9 @@ pub struct Params {
     /// sewn and not shown, the rest sewn as before. By their places among
     /// the shape's columns. `poff=1+3`.
     pub off: Option<Vec<usize>>,
+    /// A two-rail satin sewn on forward, ending at its far end (cursive
+    /// built from scratch). `fwd=1`.
+    pub fwd: Option<bool>,
     /// Lines a filled satin is cut along before it's cut into columns
     /// (mm, from one point to another): Split (Y) at a sharp point, and at
     /// a crossing the front stroke's two edges, where the back stroke stops
@@ -718,6 +721,7 @@ impl Params {
             pieces: child.pieces.clone(),
             held: child.held.clone(),
             off: child.off.clone(),
+            fwd: child.fwd.or(self.fwd),
             splits: child.splits.clone(),
             walk: child.walk,
             rail_line: child.rail_line,
@@ -907,6 +911,7 @@ impl Params {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.held = said.filter(|s| !s.is_empty());
             }
+            "fwd" => self.fwd = Some(v == "1"),
             "poff" => {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.off = said.filter(|s| !s.is_empty());
@@ -983,6 +988,9 @@ impl Params {
         if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();
             t.push(format!("held={}", words.join("+")));
+        }
+        if self.fwd == Some(true) {
+            t.push("fwd=1".into());
         }
         if let Some(off) = self.off.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = off.iter().map(|c| c.to_string()).collect();

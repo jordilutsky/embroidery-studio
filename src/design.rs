@@ -2125,7 +2125,7 @@ fn satin_pieces_strip(
                     // letter.)
                     // (Only what's made from scratch: a satin broken out of
                     // an automatic one sews as it did.)
-                    forward: p.rails.is_some() && shape.id.contains("scratch"),
+                    forward: p.rails.is_some() && (p.fwd == Some(true) || shape.id.contains("scratch")),
                 };
                 let (fwd, sewn) = satin::column_with_laps(rails, &sp, &laps);
                 let (alt, alt_sewn) = if !rails.closed {
