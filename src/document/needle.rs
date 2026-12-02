@@ -59,7 +59,12 @@ impl Document {
             // The gap itself (up to the front's needle points), and the
             // overlap in under the front from it.
             let _ = &under;
-            let gap = ev(zone, edge.clone(), PathOp::MinusFront);
+            // (The gap: what closing the two together fills in — grown
+            // over and shrunk back, so no bump is added past their outsides.)
+            let _ = &zone;
+            let both = ev(back_norm.clone(), edge.clone(), PathOp::Unite);
+            let closed = boolean::offset(&boolean::offset(&both, FillRule::EvenOdd, GAP_REACH), FillRule::EvenOdd, -GAP_REACH);
+            let gap = ev(ev(ev(closed, lasso, PathOp::Intersect), edge.clone(), PathOp::MinusFront), back_norm.clone(), PathOp::MinusFront);
             let into = ev(
                 boolean::offset(&gap, FillRule::EvenOdd, overlap_mm.max(0.0) * 10.0),
                 edge,
