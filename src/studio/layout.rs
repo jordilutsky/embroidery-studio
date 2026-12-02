@@ -2373,6 +2373,7 @@ impl Studio {
         let mut rotate: Option<f64> = None;
         let mut flip: Option<(f64, f64)> = None;
         let mut center = false;
+        let mut align_op: Option<crate::commands::ObjAlign> = None;
         panel_form(ui, "transform-form", |fm| {
             // The fields first, in line with the labels; after them the
             // reference point, over the proportions lock.
@@ -2420,6 +2421,34 @@ impl Studio {
                 if done || (changed && !active) {
                     commit = Some(f);
                 }
+            }
+            // Align (two or more selected): Illustrator's Align buttons.
+            if self.sel_indices().len() >= 2 {
+                use crate::commands::ObjAlign as A;
+                fm.row(tr("Align"), |ui, _| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (op, label, tip) in [
+                            (A::Left, "⇤", tr("Left edges")),
+                            (A::Across, "↔", tr("Centers across")),
+                            (A::Right, "⇥", tr("Right edges")),
+                            (A::Top, "⤒", tr("Top edges")),
+                            (A::Down, "↕", tr("Centers down")),
+                            (A::Bottom, "⤓", tr("Bottom edges")),
+                        ] {
+                            if ui.small_button(label).on_hover_text(tip).clicked() {
+                                align_op = Some(op);
+                            }
+                        }
+                    });
+                });
+                fm.row(tr("Distribute"), |ui, _| {
+                    if ui.small_button(tr("Across")).on_hover_text(tr("Centers evenly apart, left to right")).clicked() {
+                        align_op = Some(A::SpreadAcross);
+                    }
+                    if ui.small_button(tr("Down")).on_hover_text(tr("Centers evenly apart, top to bottom")).clicked() {
+                        align_op = Some(A::SpreadDown);
+                    }
+                });
             }
             fm.row(tr("Rotate"), |ui, _| {
                 let r = ui.add(
@@ -2511,6 +2540,9 @@ impl Studio {
                 self.transform_selected(m, if resized { "Resized" } else { "Moved" });
             }
             self.layout.fields = None;
+        }
+        if let Some(op) = align_op {
+            self.align_objects(op);
         }
         if let Some(deg) = rotate {
             self.transform_selected(rotate_about(c, deg), "Rotated");
