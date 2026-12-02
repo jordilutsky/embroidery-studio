@@ -93,10 +93,14 @@ impl Document {
             bail!(if close { "no gap there to close" } else { "nothing overlaps past that there" });
         }
         let (back_rings, back_rule) = self.fill_area(back)?;
-        let made = boolean::pathfinder(
+        let made: Vec<Polyline> = boolean::pathfinder(
             &[(back_rings, back_rule), (change, FillRule::EvenOdd)],
             if close { PathOp::Unite } else { PathOp::MinusFront },
-        );
+        )
+        .into_iter()
+        // (Cutting along an edge can leave a ring with no width there.)
+        .filter(|r| r.len() >= 3 && boolean::ring_area(r).abs() > 4.0)
+        .collect();
         // The corners the outline had, kept where they still are.
         let corners: Vec<P> = self
             .edit_path(back)
