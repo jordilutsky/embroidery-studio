@@ -85,6 +85,8 @@ pub struct ViewTools {
     pub fit_close: bool,
     /// Shift+X: every lasso is a gap to close (X alone: overlaps to trim).
     pub fit_gap_mode: bool,
+    /// How traced images come in (the Trace window's Import as).
+    pub import_as: crate::trace_ui::ImportAs,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -206,6 +208,7 @@ impl Default for ViewTools {
             fit_area: Vec::new(),
             fit_close: false,
             fit_gap_mode: false,
+            import_as: Default::default(),
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
@@ -626,6 +629,23 @@ impl Studio {
             self.view_tools.lasso.clear();
             self.view_tools.build.cancel();
             return;
+        }
+        // An empty canvas: a big "click to upload" in the middle.
+        if self.doc.shapes.is_empty() && self.tool == Tool::Select && self.trace.is_none() {
+            let c = rect.center();
+            let p = crate::theme::pal(ui.ctx());
+            let hot = resp.hovered();
+            let card = Rect::from_center_size(c, Vec2::new(340.0, 120.0));
+            painter.rect_stroke(card, 14.0, Stroke::new(if hot { 2.0 } else { 1.5 }, if hot { p.accent } else { p.separator }), egui::StrokeKind::Inside);
+            painter.text(c - Vec2::new(0.0, 14.0), egui::Align2::CENTER_CENTER, tr("Click to upload"), egui::FontId::proportional(22.0), if hot { p.accent } else { p.text });
+            painter.text(c + Vec2::new(0.0, 18.0), egui::Align2::CENTER_CENTER, tr("an image to trace, an SVG or a machine file — or drop it here"), egui::FontId::proportional(13.0), p.secondary);
+            if hot {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() {
+                self.run_action(crate::commands::Action::Open);
+                return;
+            }
         }
         // D: every section's start and end, in any tool (J draws its own).
         if self.tool != Tool::JoinPieces && self.tool != Tool::Walk {

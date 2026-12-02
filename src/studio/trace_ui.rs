@@ -41,6 +41,17 @@ pub struct TraceUi {
     traced: Option<(TraceOptions, bool)>,
 }
 
+/// How a traced image comes in (the Trace window's "Import as"): solid
+/// shapes with no stitches (nothing to wait for: build them by hand),
+/// automatic satin, or tatami fill (what it always was).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImportAs {
+    Shapes,
+    Satin,
+    #[default]
+    Tatami,
+}
+
 const PREVIEW: Vec2 = Vec2::new(380.0, 300.0);
 
 /// Of `n` thread colors, how many swatches the row under the picture
@@ -384,6 +395,17 @@ impl Studio {
                         });
                         ui.add_space(space::S);
                         ui.spacing_mut().item_spacing.y = space::S;
+                        // How it comes in: kept from one trace to the next.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(tr("Import as"));
+                            for (v, label, tip) in [
+                                (ImportAs::Shapes, tr("Solid shapes"), tr("No stitches yet (nothing to wait for): build them by hand with N")),
+                                (ImportAs::Satin, tr("Automatic satin"), tr("Every shape as satin")),
+                                (ImportAs::Tatami, tr("Tatami fill"), tr("Every shape as tatami fill")),
+                            ] {
+                                ui.selectable_value(&mut self.view_tools.import_as, v, label).on_hover_text(tip);
+                            }
+                        });
                         ui.checkbox(&mut o.remove_background, tr("Remove white background"));
                         ui.checkbox(&mut t.use_threads, tr!("Use {palette} thread colors", palette = palette_name));
                         ui.checkbox(&mut o.lines, tr("Sew thin lines as lines"));
@@ -449,9 +471,23 @@ impl Studio {
             colors = trn!("{n} color", "{n} colors", n = r.colors.len()),
             objects = trn!("{n} object", "{n} objects", n = r.shapes + r.lines)
         );
+        // Each shape's stitch as asked (lines traced as lines stay runs,
+        // unless it's to be shapes alone).
+        let how = self.view_tools.import_as;
+        let set_kind = move |s: &mut zigzag::svg::Shape| {
+            let filled = matches!(s.geometry, zigzag::svg::Geometry::Fill { .. });
+            match how {
+                ImportAs::Shapes => s.params.kind = Some(zigzag::params::Kind::Skip),
+                ImportAs::Satin if filled => s.params.kind = Some(zigzag::params::Kind::Satin),
+                _ => {}
+            }
+        };
         match target {
             Target::Open => match zigzag::document::Document::from_svg(&r.svg, name, None) {
-                Ok(doc) => {
+                Ok(mut doc) => {
+                    if how != ImportAs::Tatami {
+                        doc.shapes.iter_mut().for_each(set_kind);
+                    }
                     self.open_document(doc);
                     self.status = tr!("Traced {what}. Save to keep it as SVG.", what = what);
                 }
@@ -461,6 +497,13 @@ impl Studio {
                 let mut added = Vec::new();
                 match self.structural(|d| {
                     added = d.add_svg(&r.svg, zigzag::document::Placement::default())?;
+                    if how != ImportAs::Tatami {
+                        for &i in &added {
+                            if let Some(s) = d.shapes.get_mut(i) {
+                                set_kind(s);
+                            }
+                        }
+                    }
                     Ok(())
                 }) {
                     Ok(()) => {
