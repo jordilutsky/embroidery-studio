@@ -535,6 +535,9 @@ pub struct DockUi {
     /// Pieces hidden by their eye in the Layers list (object uid, column):
     /// on the canvas only, to see the rest; the sewing is as it was.
     pub(crate) hidden_pieces: std::collections::HashSet<(usize, usize)>,
+    /// The red cut lines between pieces hidden (a switch at the top of
+    /// Layers and Sequence), to see the list plainly.
+    pub(crate) hide_cuts: bool,
     /// The Layers list being drawn or acted on is the Sequence panel's.
     pub(crate) in_sequence: bool,
     /// The layers being dragged are the Sequence panel's rows.
@@ -4042,15 +4045,24 @@ impl Studio {
         let fixed = sequence && self.doc.settings.hat_order;
         // Layers: one click puts everything into a group per thread color,
         // in the order the colors first come.
-        if !sequence && self.doc.shapes.len() > 1 {
+        if self.doc.shapes.len() > 1 {
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
-                if ui
-                    .small_button(tr("Group by Colour"))
-                    .on_hover_text(tr("Put every object into a group for its thread color, colors in the order they're sewn. Undo takes it back."))
-                    .clicked()
+                if !sequence
+                    && ui
+                        .small_button(tr("Group by Colour"))
+                        .on_hover_text(tr("Put every object into a group for its thread color, colors in the order they're sewn. Undo takes it back."))
+                        .clicked()
                 {
                     self.group_by_colour();
+                }
+                let label = if self.dock_ui.hide_cuts { tr("Show Cut Lines") } else { tr("Hide Cut Lines") };
+                if ui
+                    .small_button(label)
+                    .on_hover_text(tr("The red lines between pieces, where the thread is cut: hide them to see the list plainly (the cuts stay)"))
+                    .clicked()
+                {
+                    self.dock_ui.hide_cuts = !self.dock_ui.hide_cuts;
                 }
             });
         }
@@ -4650,7 +4662,7 @@ impl Studio {
                                     Stroke::new(2.0, p.accent),
                                 );
                             }
-                            if k > 0 && visit.arrival == zigzag::design::Arrival::Cut {
+                            if k > 0 && visit.arrival == zigzag::design::Arrival::Cut && !self.dock_ui.hide_cuts {
                                 let y = rect.top() + 1.0;
                                 let line = Rect::from_min_max(
                                     Pos2::new(rect.left() + indent + 24.0, y - 4.0),
