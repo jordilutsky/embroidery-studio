@@ -349,13 +349,13 @@ pub fn tool(t: Tool) -> ToolEntry {
         ),
         Tool::NeedleFit => (
             "Needle-Point Fit",
-            "U",
+            "X",
             None,
             "Where two shapes meet, cut the one sewn first back to where the other's needle points land, or close a gap.",
             &[
                 "Lasso the spot where they meet: what would be cut back shows in red.",
                 "Delete trims it; set how much overlap stays in the bar at the top (0 mm: they just meet).",
-                "Shift+lasso a gap: it shows in green, and Return grows the back shape across it.",
+                "Shift+X (or Shift+lasso) for a gap: it shows in green, and Return grows the back shape across it.",
                 "⇄ swaps which shape is cut back.",
             ],
         ),

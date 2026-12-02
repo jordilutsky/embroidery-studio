@@ -289,7 +289,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         Item(Action::Kind(Kind::Motif), "Motif Fill", None),
         Item(Action::Kind(Kind::Manual), "Manual Stitches", None),
         Sep,
-        Item(Action::Kind(Kind::Skip), "Don't Stitch", plain(Key::X)),
+        Item(Action::Kind(Kind::Skip), "Don't Stitch", cmd(Key::X)),
     ];
     let mut all = vec![
         (
@@ -668,7 +668,7 @@ pub const TOOLS: [(Tool, &str, Key); 19] = [
     (Tool::AngleLines, "Angle Lines", Key::Z),
     (Tool::Split, "Split", Key::Y),
     (Tool::Walk, "Walking", Key::W),
-    (Tool::NeedleFit, "Needle-Point Fit", Key::U),
+    (Tool::NeedleFit, "Needle-Point Fit", Key::X),
     (Tool::Measure, "Measure", Key::I),
     (Tool::Text, "Type", Key::T),
     // (In groups: the tool strip shows them in their group's slot.)
@@ -1195,7 +1195,12 @@ impl Studio {
                 self.set_tool(Tool::Select);
                 self.status = tr("Tool put down: back to the arrow.").into();
             }
-            Action::Tool(t) => self.set_tool(t),
+            Action::Tool(t) => {
+                if t == Tool::NeedleFit {
+                    self.view_tools.fit_gap_mode = false;
+                }
+                self.set_tool(t)
+            }
             Action::ToggleGrid => self.view_tools.grid = !self.view_tools.grid,
             Action::Units(u) => self.set_units(u),
             Action::ToggleSmartGuides => {
@@ -1415,6 +1420,16 @@ impl Studio {
             self.set_tool(Tool::Split);
             self.view_tools.split_trim = true;
             self.status = tr("Split + Trim: click the inner corner, then the tip. The thread is trimmed at the line.").into();
+            return;
+        }
+        // Shift+X: Needle-Point Fit for closing gaps (before X alone, which
+        // trims overlaps).
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::X))
+        {
+            self.set_tool(Tool::NeedleFit);
+            self.view_tools.fit_gap_mode = true;
+            self.status = tr("Close a gap: lasso the gap between two shapes, then Return.").into();
             return;
         }
         // Shift+W: the selected points as a walking path (before W alone).

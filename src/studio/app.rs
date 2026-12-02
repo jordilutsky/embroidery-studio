@@ -478,7 +478,7 @@ impl Studio {
                     "Y" => Tool::Split,
                     "W" => Tool::Walk,
                     "crossings" => Tool::Crossings,
-                    "U" => Tool::NeedleFit,
+                    "X" => Tool::NeedleFit,
                     _ => s.tool,
                 };
             }

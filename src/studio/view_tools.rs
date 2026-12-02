@@ -83,6 +83,8 @@ pub struct ViewTools {
     pub fit_lasso: Vec<zigzag::geom::P>,
     pub fit_area: Vec<zigzag::geom::P>,
     pub fit_close: bool,
+    /// Shift+X: every lasso is a gap to close (X alone: overlaps to trim).
+    pub fit_gap_mode: bool,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -203,6 +205,7 @@ impl Default for ViewTools {
             fit_lasso: Vec::new(),
             fit_area: Vec::new(),
             fit_close: false,
+            fit_gap_mode: false,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,

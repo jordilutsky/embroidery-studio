@@ -43,7 +43,7 @@ pub fn kind_help(k: Kind, on_filled_shape: bool) -> &'static str {
         }
         (Kind::Run, true) => tr("Running stitch along the outline: a thin line. (R)"),
         (Kind::Run, false) => tr("Running stitch: a thin line for details and fine outlines. (R)"),
-        (Kind::Skip, _) => tr("Don't stitch this object. (X)"),
+        (Kind::Skip, _) => tr("Don't stitch this object. (⌘X)"),
         (Kind::Contour, _) => {
             tr("Contour fill: rows that follow the outline inward, like ripples, or a spiral out from the center. Good for organic shapes. (C)")
         }

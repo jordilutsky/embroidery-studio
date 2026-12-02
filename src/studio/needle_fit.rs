@@ -1,4 +1,4 @@
-//! Needle-Point Fit (U): lasso where two shapes meet. The one sewn first
+//! Needle-Point Fit (X; Shift+X for gaps): lasso where two shapes meet. The one sewn first
 //! (the back) is shown where it would change: Delete trims it back to
 //! where the front one's needle points land (plus the overlap set in the
 //! bar over the canvas); with Shift held while lassoing, it's a gap, and
@@ -67,7 +67,7 @@ impl Studio {
         }
         if resp.drag_stopped() && self.view_tools.fit_lasso.len() >= 3 {
             self.view_tools.fit_area = std::mem::take(&mut self.view_tools.fit_lasso);
-            self.view_tools.fit_close = ui.input(|i| i.modifiers.shift);
+            self.view_tools.fit_close = self.view_tools.fit_gap_mode || ui.input(|i| i.modifiers.shift);
             self.view_tools.fit_swap = false;
             self.view_tools.fit_preview = None;
         }

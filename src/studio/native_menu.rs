@@ -275,6 +275,8 @@ mod imp {
                         | Action::Delete
                         | Action::SelectAll
                         | Action::Deselect
+                        // (⌘X is Don't Stitch: while typing, it cuts text.)
+                        | Action::Kind(_)
                 );
                 let enabled = studio.action_enabled_with(*a, &ms) && !(typing && edit);
                 let checked = studio.action_checked(*a);
