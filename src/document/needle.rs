@@ -52,16 +52,10 @@ impl Document {
             boolean::pathfinder(&[(a, FillRule::EvenOdd), (b, FillRule::EvenOdd)], op)
         };
         if close {
-            // The gap: near both shapes, inside the lasso, not in either.
-            let near_back = boolean::offset(&back_norm, FillRule::EvenOdd, GAP_REACH);
-            let near_front = boolean::offset(&edge, FillRule::EvenOdd, GAP_REACH);
-            let zone = ev(ev(lasso, near_back, PathOp::Intersect), near_front, PathOp::Intersect);
-            // The gap itself (up to the front's needle points), and the
-            // overlap in under the front from it.
+            // The gap: what closing the two together fills in (grown over
+            // and shrunk back, so no bump is added past their outsides),
+            // inside the lasso; then the overlap in under the front from it.
             let _ = &under;
-            // (The gap: what closing the two together fills in — grown
-            // over and shrunk back, so no bump is added past their outsides.)
-            let _ = &zone;
             let both = ev(back_norm.clone(), edge.clone(), PathOp::Unite);
             let closed = boolean::offset(&boolean::offset(&both, FillRule::EvenOdd, GAP_REACH), FillRule::EvenOdd, -GAP_REACH);
             let gap = ev(ev(ev(closed, lasso, PathOp::Intersect), edge.clone(), PathOp::MinusFront), back_norm.clone(), PathOp::MinusFront);
