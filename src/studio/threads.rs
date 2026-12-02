@@ -409,6 +409,23 @@ impl Studio {
         });
         section(ui);
         let mut picked = false;
+        // The threads already in the design, first: one click to use one.
+        let used: Vec<[u8; 3]> = self.design_threads().into_iter().map(|t| t.0).collect();
+        if !used.is_empty() {
+            ui.label(egui::RichText::new(tr("In this design")).size(11.0).color(p.secondary));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(space::XS);
+                for &u in &used {
+                    let r = swatch(ui, u, 22.0, !mixed && u == c);
+                    let (_, name, number) = named(brand, u);
+                    if r.on_hover_text(label(name, number)).clicked() {
+                        c = u;
+                        picked = true;
+                    }
+                }
+            });
+            section(ui);
+        }
         if let Some(t) = self.palette_section(ui, (!mixed).then_some(c), "picker") {
             c = t;
             picked = true;
