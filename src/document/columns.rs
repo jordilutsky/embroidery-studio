@@ -1458,6 +1458,22 @@ mod tests {
     }
 
     #[test]
+    fn a_point_shared_by_two_walls_moves_both() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <rect id="sq skip" x="10" y="10" width="40" height="40" fill="#123456"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let (a, b, c) = (P::new(-200.0, 0.0), P::new(0.0, 50.0), P::new(200.0, 0.0));
+        d.add_closing_line(0, a, b).unwrap();
+        d.add_closing_line(0, b, c).unwrap();
+        let to = P::new(0.0, 120.0);
+        assert_eq!(d.move_split_point(0, b, to).unwrap(), 2, "both walls' ends at the shared point");
+        let ends: Vec<P> = d.shapes[0].params.splits.clone().unwrap().iter().flat_map(|l| [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)]).collect();
+        assert_eq!(ends.iter().filter(|e| e.dist(to) < 1.0).count(), 2);
+        assert!(!ends.iter().any(|e| e.dist(b) < 1.0));
+    }
+
+    #[test]
     fn a_shape_being_built_from_scratch_is_asked_about_its_crossings_too() {
         const PLUS2: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
           <path id="plus_satin" fill="#123456" d="M28 10 L32 10 L32 28 L50 28 L50 32 L32 32 L32 50 L28 50 L28 32 L10 32 L10 28 L28 28 Z"/>
