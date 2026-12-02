@@ -1420,8 +1420,13 @@ impl Studio {
             return;
         };
         let to = |p: P| self.view.to_screen(rect, p);
+        // A satin built with rails: its angle lines (every subpath but the
+        // two rails) purple and heavier, never mistaken for the outline.
+        let rails = self.sel_index().and_then(|i| self.doc.shapes.get(i)).and_then(|s| s.params.rails);
+        let is_rung = |k: usize| rails.is_some_and(|(a, b)| k + 1 != a as usize && k + 1 != b as usize);
+        let purple = Color32::from_rgb(160, 90, 230);
         // Each subpath as one line, a curve sampled by its size on screen.
-        for sp in path.iter() {
+        for (k_sp, sp) in path.iter().enumerate() {
             let mut pts: Vec<Pos2> = Vec::new();
             for (a, b) in sp.segments() {
                 let c = sp.cubic(a, b);
@@ -1439,7 +1444,8 @@ impl Studio {
                 pts.extend(s.into_iter().skip(skip).map(to));
             }
             if pts.len() >= 2 {
-                painter.add(egui::Shape::line(pts, Stroke::new(1.0, BLUE)));
+                let stroke = if is_rung(k_sp) { Stroke::new(2.5, purple) } else { Stroke::new(1.0, BLUE) };
+                painter.add(egui::Shape::line(pts, stroke));
             }
         }
         for ((s, k), out) in self.shown_handles(&path) {
@@ -1458,11 +1464,20 @@ impl Studio {
                     continue;
                 }
                 let r = Rect::from_center_size(c, Vec2::splat(6.0));
-                if selected.contains(&(s, k)) {
-                    painter.rect_filled(r, 0.0, BLUE);
+                let ink = if is_rung(s) { purple } else { BLUE };
+                if is_rung(s) {
+                    // (An angle line's ends: round purple dots, not squares.)
+                    if selected.contains(&(s, k)) {
+                        painter.circle_filled(c, 4.5, ink);
+                    } else {
+                        painter.circle_filled(c, 4.5, Color32::WHITE);
+                        painter.circle_stroke(c, 4.5, Stroke::new(1.5, ink));
+                    }
+                } else if selected.contains(&(s, k)) {
+                    painter.rect_filled(r, 0.0, ink);
                 } else {
                     painter.rect_filled(r, 0.0, Color32::WHITE);
-                    painter.rect_stroke(r, 0.0, Stroke::new(1.0, BLUE), egui::StrokeKind::Inside);
+                    painter.rect_stroke(r, 0.0, Stroke::new(1.0, ink), egui::StrokeKind::Inside);
                 }
             }
         }

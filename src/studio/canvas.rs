@@ -668,7 +668,16 @@ pub fn draw_outline(
             .map(|(l, c)| (l.iter().map(|&p| view.to_screen(rect, p)).collect(), *c))
             .collect(),
     };
-    for (pts, closed) in lines {
+    // A satin built with rails: its angle lines purple and solid, apart
+    // from its outline.
+    let rails = shape.params.rails;
+    for (k, (pts, closed)) in lines.into_iter().enumerate() {
+        if rails.is_some_and(|(a, b)| k + 1 != a as usize && k + 1 != b as usize) && matches!(shape.geometry, Geometry::Stroke { .. }) {
+            if pts.len() >= 2 {
+                painter.add(egui::Shape::line(pts, Stroke::new(2.0, Color32::from_rgb(160, 90, 230))));
+            }
+            continue;
+        }
         // A traced outline packs many points into each pixel on screen:
         // those add nothing but work (and dashes) here.
         let mut kept: Vec<Pos2> = Vec::with_capacity(pts.len() / 2 + 2);
