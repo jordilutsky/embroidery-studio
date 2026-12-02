@@ -39,6 +39,31 @@ impl Studio {
             rect,
             "Click an object to give the selection its thread and stitch settings · Alt-click to give it the selection's · Shift-click for the thread alone",
         );
+        // What it copies: a bar over the canvas (Shift-click: colour only,
+        // whatever's chosen).
+        let mut mode = self.view_tools.eyedrop_mode;
+        egui::Area::new(ui.make_persistent_id("eyedropper-bar"))
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(rect.center_top() + egui::Vec2::new(0.0, crate::theme::space::M + 34.0))
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(zigzag::i18n::tr("Eyedropper copies"));
+                        crate::theme::segmented(
+                            ui,
+                            "eyedrop-mode",
+                            &mut mode,
+                            &[
+                                (0u8, zigzag::i18n::tr("Colour + stitch")),
+                                (1u8, zigzag::i18n::tr("Colour only")),
+                                (2u8, zigzag::i18n::tr("Stitch only")),
+                            ],
+                        );
+                    });
+                });
+            });
+        self.view_tools.eyedrop_mode = mode;
         // On the press, as in VectorCraft: nothing to drag.
         let pressed = ui.input(|i| i.pointer.primary_pressed()) && resp.is_pointer_button_down_on();
         let Some(pos) = resp.interact_pointer_pos().filter(|_| pressed) else {
@@ -47,6 +72,7 @@ impl Studio {
         let q = self.view.to_design(rect, pos);
         let tol = 6.0 * 10.0 / self.view.scale as f64;
         let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        let shift = shift || mode == 1;
         if alt {
             // The other way: onto the object clicked, which has to be one
             // that can be changed.
@@ -103,9 +129,12 @@ impl Studio {
     /// undo step; none if they have it already.
     fn give_look(&mut self, targets: &[usize], look: &Look, thread_only: bool) {
         let (params, color) = look;
+        let stitch_only = !thread_only && self.view_tools.eyedrop_mode == 2;
         let mut after = self.doc.shapes.clone();
         for &i in targets {
-            after[i].color = *color;
+            if !stitch_only {
+                after[i].color = *color;
+            }
             if !thread_only {
                 give_settings(&mut after[i], params);
             }

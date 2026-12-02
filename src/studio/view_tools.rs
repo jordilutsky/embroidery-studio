@@ -89,6 +89,8 @@ pub struct ViewTools {
     pub import_as: crate::trace_ui::ImportAs,
     /// The Vector view: the shapes in solid color, no stitches.
     pub vector_view: bool,
+    /// What the Eyedropper copies: 0 colour + stitch, 1 colour, 2 stitch.
+    pub eyedrop_mode: u8,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -212,6 +214,7 @@ impl Default for ViewTools {
             fit_gap_mode: false,
             import_as: Default::default(),
             vector_view: false,
+            eyedrop_mode: 0,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
