@@ -234,6 +234,63 @@ impl Studio {
             .collect()
     }
 
+    /// A satin built from scratch, selected, carried on (N): the shape it
+    /// was built on picked again, and its angle lines taken up as the
+    /// stroke being built, so a new one extends this satin — one section,
+    /// not a second.
+    pub(crate) fn carry_on_stroke(&mut self, m: usize) -> bool {
+        let Some(s) = self.doc.shapes.get(m) else { return false };
+        let Some((ra, rb)) = s.params.rails else { return false };
+        // Its label: the `scratch…` part of its id.
+        let Some(label) = s.id.split(|c: char| c == '_' || c == ' ').find(|w| w.starts_with("scratch")).map(str::to_string) else {
+            return false;
+        };
+        let Ok(path) = self.doc.edit_path(m) else { return false };
+        let (ra, rb) = (ra as usize - 1, rb as usize - 1);
+        // (Each was drawn a little past both rails: back to as clicked.)
+        let k = 0.15;
+        let rungs: Vec<(P, P)> = path
+            .iter()
+            .enumerate()
+            .filter(|(i, sp)| *i != ra && *i != rb && sp.anchors.len() == 2)
+            .map(|(_, sp)| {
+                let (sa, sb) = (sp.anchors[0].p, sp.anchors[1].p);
+                let d = (sb - sa) * (1.0 / (1.0 + 2.0 * k));
+                (sa + d * k, sa + d * (1.0 + k))
+            })
+            .collect();
+        let mid = path.get(ra).and_then(|r| r.anchors.get(r.anchors.len() / 2)).map(|a| a.p);
+        // The shape it was built on: Don't Stitch, under its rail.
+        let src = mid.and_then(|q| {
+            (0..self.doc.shapes.len()).find(|&i| {
+                let x = &self.doc.shapes[i];
+                x.params.kind == Some(Kind::Skip)
+                    && x.params.rails.is_none()
+                    && match &x.geometry {
+                        zigzag::svg::Geometry::Fill { rings, rule } => {
+                            zigzag::geom::point_inside(rings, *rule, q) || nearest(rings, q).is_some_and(|n| n.1 < 30.0)
+                        }
+                        _ => false,
+                    }
+            })
+        });
+        let Some(src) = src else {
+            self.status = tr("Couldn't find the shape it was built on.").into();
+            return false;
+        };
+        let made = self.doc.shapes[m].uid;
+        self.select_index(Some(src));
+        if self.tool != Tool::Rails {
+            self.set_tool(Tool::Rails);
+        }
+        self.view_tools.scratch_made = Some(made);
+        self.view_tools.scratch_label = Some(label);
+        self.view_tools.scratch_rungs = rungs;
+        self.view_tools.scratch_from = None;
+        self.status = tr("Carrying on this stroke: click across for more angle lines; it stays one satin.").into();
+        true
+    }
+
     fn scratch_rings(&self, srcs: &[usize]) -> Vec<Vec<P>> {
         srcs.iter()
             .flat_map(|&i| match &self.doc.shapes[i].geometry {
@@ -840,6 +897,7 @@ impl Studio {
             Done,
             Make(Kind),
             DropWand,
+            CarryOn(usize),
         }
         let mut act: Option<Do> = None;
         egui::Window::new("tq-tool-popup")
@@ -884,6 +942,13 @@ impl Studio {
                                 act = Some(Do::Auto);
                             }
                         });
+                    } else if let Some(m) = self.sel_index().filter(|&i| {
+                        self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some() && x.id.contains("scratch"))
+                    }) {
+                        ui.label(tr("A satin you built: carry on its stroke?"));
+                        if ui.button(tr("Carry on this stroke")).on_hover_text(tr("New angle lines extend this satin: one section, not a second")).clicked() {
+                            act = Some(Do::CarryOn(m));
+                        }
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
                         ui.horizontal(|ui| {
@@ -942,6 +1007,9 @@ impl Studio {
                 }
             }
             Some(Do::DropWand) => self.view_tools.wand = None,
+            Some(Do::CarryOn(m)) => {
+                self.carry_on_stroke(m);
+            }
             Some(Do::Done) => {
                 self.drop_half_done();
                 self.set_tool(Tool::Select);
@@ -1060,6 +1128,33 @@ mod tests {
             .collect();
         assert_eq!(satins.len(), 2, "two objects: {}", s.status);
         assert!(s.view_tools.scratch_rungs.is_empty(), "the stroke let go of");
+    }
+
+    #[test]
+    fn a_finished_stroke_carried_on_stays_one_satin() {
+        let (mut s, lo, hi) = scratch_bar();
+        for y in [lo.y + 50.0, (lo.y + hi.y) / 2.0] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, P::new(lo.x, y), false);
+            s.scratch_click(&srcs, P::new(hi.x, y), false);
+        }
+        let m = made(&s);
+        assert_eq!(m.len(), 1);
+        // Left: the stroke let go of, the satin selected.
+        s.view_tools.scratch_rungs.clear();
+        s.view_tools.scratch_made = None;
+        s.view_tools.scratch_label = None;
+        s.select_index(Some(m[0]));
+        assert!(s.carry_on_stroke(m[0]), "{}", s.status);
+        assert_eq!(s.view_tools.scratch_rungs.len(), 2);
+        let srcs = s.scratch_shapes();
+        assert_eq!(srcs.len(), 1, "back on the shape it was built on");
+        s.scratch_click(&srcs, P::new(lo.x, hi.y - 50.0), false);
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, P::new(hi.x, hi.y - 50.0), false);
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "one satin, carried on: {}", s.status);
+        assert_eq!(s.doc.edit_path(m[0]).unwrap().len(), 5, "rails and three angle lines");
     }
 
     #[test]
