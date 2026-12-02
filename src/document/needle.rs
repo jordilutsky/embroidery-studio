@@ -60,10 +60,19 @@ impl Document {
             let reach = ev(zone, under, PathOp::MinusFront);
             Ok(ev(reach, back_norm, PathOp::MinusFront))
         } else {
-            // What of the back lies deeper under the front than the
-            // overlap, inside the lasso.
-            let deep = ev(lasso, under, PathOp::Intersect);
-            Ok(ev(back_norm, deep, PathOp::Intersect))
+            // What of the back lies under the front, inside the lasso, more
+            // than the overlap in from where the back comes out from under
+            // it (measured from the meeting edge, so no slivers are left
+            // along the front's other sides).
+            let _ = under;
+            let outside = ev(back_norm.clone(), edge.clone(), PathOp::MinusFront);
+            let keep = ev(
+                boolean::offset(&outside, FillRule::EvenOdd, overlap_mm.max(0.0) * 10.0),
+                back_norm.clone(),
+                PathOp::Intersect,
+            );
+            let under_front = ev(ev(back_norm, edge, PathOp::Intersect), lasso, PathOp::Intersect);
+            Ok(ev(under_front, keep, PathOp::MinusFront))
         }
     }
 
@@ -138,31 +147,6 @@ mod tests {
             Geometry::Fill { rings, .. } => Some(rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))),
             _ => None,
         }
-    }
-
-    #[test]
-    fn diagnose_offsets_and_the_trim() {
-        let d = Document::from_svg(PAIR, "t", None).unwrap();
-        let (b, f) = (find(&d, "back"), find(&d, "front"));
-        let (rings, rule) = d.fill_area(f).unwrap();
-        let ext = |r: &[Polyline]| r.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, c), x| (a.min(x), c.max(x)));
-        let grown = boolean::offset(&rings, rule, 10.0);
-        let shrunk = boolean::offset(&rings, rule, -10.0);
-        let edge = d.needle_edge(f).unwrap();
-        let area = lasso(&d);
-        let change = d.needle_fit_preview(b, f, &area, 1.0, false).unwrap();
-        let (back_rings, back_rule) = d.fill_area(b).unwrap();
-        let made = boolean::pathfinder(&[(back_rings.clone(), back_rule), (change.clone(), FillRule::EvenOdd)], PathOp::MinusFront);
-        let corners: Vec<P> = d.edit_path(b).map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect()).unwrap_or_default();
-        let path = fit(&made, &corners);
-        let fitted: Vec<P> = path.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect();
-        let mut d2 = d.clone();
-        d2.set_paths(&[(b, path.clone())]).unwrap();
-        let b2 = find(&d2, "back");
-        panic!(
-            "back {:?} rule {:?} change {:?} made {:?} fitted {:?} corners {:?} after {:?} edit_path {:?}",
-            ext(&back_rings), back_rule, ext(&change), ext(&made), fitted, corners, xs(&d2, b2), d2.edit_path(b2).map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect::<Vec<_>>()).ok()
-        );
     }
 
     #[test]
