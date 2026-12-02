@@ -1609,8 +1609,11 @@ impl Studio {
                 if idx.is_empty() {
                     continue;
                 }
+                let uids: Vec<usize> = idx.iter().map(|&i| d.shapes[i].uid).collect();
                 let id = d.group(&idx)?;
                 d.rename_group(&id, name)?;
+                // (Each color's objects together, the colors in order.)
+                Self::reorder(d, &uids, None);
             }
             Ok(())
         }) {
