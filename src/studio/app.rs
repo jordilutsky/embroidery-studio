@@ -1244,6 +1244,29 @@ impl Studio {
         slot: usize,
         generation: u64,
     ) -> Option<Pos2> {
+        // Vector view: the shapes in solid color, no stitches.
+        if slot == 0 && self.view_tools.vector_view {
+            for s in &self.doc.shapes {
+                if s.params.hidden() {
+                    continue;
+                }
+                let c = Color32::from_rgb(s.color[0], s.color[1], s.color[2]);
+                match &s.geometry {
+                    zigzag::svg::Geometry::Fill { rings, .. } => canvas::paint_solid(painter, rect, &self.view, rings, c),
+                    zigzag::svg::Geometry::Stroke { lines, width } => {
+                        let w = (*width as f32 * self.view.scale / 10.0).max(1.0);
+                        for (l, closed) in lines {
+                            let mut pts: Vec<Pos2> = l.iter().map(|&q| self.view.to_screen(rect, q)).collect();
+                            if *closed && let Some(&f) = pts.first() {
+                                pts.push(f);
+                            }
+                            painter.add(egui::Shape::line(pts, egui::Stroke::new(w, c)));
+                        }
+                    }
+                }
+            }
+            return None;
+        }
         self.paint_stitches_in(painter, rect, &self.view, d, opt, slot, generation)
     }
 

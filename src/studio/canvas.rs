@@ -650,6 +650,44 @@ fn design_shapes(
     last
 }
 
+/// A filled area painted solid (scanlines across, even-odd, so holes stay
+/// open): the Vector view, the artwork itself with no stitches.
+pub fn paint_solid(painter: &egui::Painter, rect: Rect, view: &View, rings: &[Vec<P>], color: Color32) {
+    let scr: Vec<Vec<Pos2>> = rings.iter().map(|r| r.iter().map(|&q| view.to_screen(rect, q)).collect()).collect();
+    let (mut y0, mut y1) = (f32::INFINITY, f32::NEG_INFINITY);
+    for r in &scr {
+        for q in r {
+            y0 = y0.min(q.y);
+            y1 = y1.max(q.y);
+        }
+    }
+    y0 = y0.max(rect.top());
+    y1 = y1.min(rect.bottom());
+    let step = 1.5f32;
+    let mut y = y0.floor() + 0.5;
+    let mut xs: Vec<f32> = Vec::new();
+    while y <= y1 {
+        xs.clear();
+        for r in &scr {
+            let n = r.len();
+            for k in 0..n {
+                let (a, b) = (r[k], r[(k + 1) % n]);
+                if (a.y <= y) != (b.y <= y) {
+                    xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+                }
+            }
+        }
+        xs.sort_by(f32::total_cmp);
+        for w in xs.chunks_exact(2) {
+            let (l, r) = (w[0].max(rect.left()), w[1].min(rect.right()));
+            if r > l {
+                painter.line_segment([Pos2::new(l, y), Pos2::new(r, y)], Stroke::new(step + 0.4, color));
+            }
+        }
+        y += step;
+    }
+}
+
 /// Outline of a shape's source geometry, for selection highlighting.
 pub fn draw_outline(
     painter: &egui::Painter,

@@ -87,6 +87,8 @@ pub struct ViewTools {
     pub fit_gap_mode: bool,
     /// How traced images come in (the Trace window's Import as).
     pub import_as: crate::trace_ui::ImportAs,
+    /// The Vector view: the shapes in solid color, no stitches.
+    pub vector_view: bool,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -209,6 +211,7 @@ impl Default for ViewTools {
             fit_close: false,
             fit_gap_mode: false,
             import_as: Default::default(),
+            vector_view: false,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,

@@ -550,15 +550,27 @@ impl Studio {
                 .on_hover_text(tr("Playback speed"));
             ui.add_space(8.0);
             use crate::canvas::StitchView;
+            // Thread | Stitch Lines | Vector (the shapes in solid color).
+            let mut shown: u8 = if self.view_tools.vector_view {
+                2
+            } else if self.view_tools.stitch_view == StitchView::Lines {
+                1
+            } else {
+                0
+            };
+            let was = shown;
             crate::theme::segmented(
                 ui,
                 "stitch-view",
-                &mut self.view_tools.stitch_view,
-                &[
-                    (StitchView::Thread, tr("Thread")),
-                    (StitchView::Lines, tr("Stitch Lines")),
-                ],
+                &mut shown,
+                &[(0, tr("Thread")), (1, tr("Stitch Lines")), (2, tr("Vector"))],
             );
+            if shown != was {
+                self.view_tools.vector_view = shown == 2;
+                if shown < 2 {
+                    self.view_tools.stitch_view = if shown == 1 { StitchView::Lines } else { StitchView::Thread };
+                }
+            }
             let b = self.design_bounds();
             let stats = [
                 crate::units::fmt_size(b.width(), b.height()),
