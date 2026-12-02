@@ -24,6 +24,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use zigzag::bezier::{Anchor, BezPath, SubPath, cubic_at, hit_segment};
 use zigzag::geom::P;
 use zigzag::i18n::tr;
+use zigzag::trn;
 
 /// How near (screen points) the pointer must be to take a dot or a rail.
 const REACH: f32 = 9.0;
@@ -127,8 +128,10 @@ impl Studio {
         // points to another, cut along before it's cut into columns.
         // (The traced satin selected, or else the one under the pointer, or
         // the one a line's being drawn on.)
+        // (Shift+Y cuts any filled shape; Y splits a satin.)
+        let any_fill = self.view_tools.split_trim;
         let filled_satin = |s: &zigzag::svg::Shape| {
-            s.params.kind == Some(zigzag::params::Kind::Satin)
+            (s.params.kind == Some(zigzag::params::Kind::Satin) || any_fill)
                 && s.params.rails.is_none()
                 && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
         };
@@ -1026,6 +1029,21 @@ impl Studio {
                         self.status = tr("Split on your line (green). Keep clicking to carry it on round a curve; click the last point again to finish.").into();
                     }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
+                }
+            }
+            Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split && self.view_tools.split_trim => {
+                // Shift+Y: the shape cut along the line into objects of their
+                // own (any filled shape: fill, satin, Don't Stitch).
+                let mut made = Vec::new();
+                match self.structural(|d| {
+                    made = d.cut_shape_along(i, a, q)?;
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        self.set_selection(&made);
+                        self.status = trn!("Cut into {n} object along your line.", "Cut into {n} objects along your line.", n = made.len());
+                    }
+                    Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't cut it")),
                 }
             }
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split => {

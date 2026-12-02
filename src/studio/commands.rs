@@ -1419,7 +1419,7 @@ impl Studio {
         {
             self.set_tool(Tool::Split);
             self.view_tools.split_trim = true;
-            self.status = tr("Split + Trim: click the inner corner, then the tip. The thread is trimmed at the line.").into();
+            self.status = tr("Shift+Y: draw a line across a shape (click one side, then the other): it is cut into separate objects along it.").into();
             return;
         }
         // Shift+X: Needle-Point Fit for closing gaps (before X alone, which

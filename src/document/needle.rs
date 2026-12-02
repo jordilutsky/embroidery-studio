@@ -132,6 +132,39 @@ impl Document {
             .map(|r| vec![r.clone()])
     }
 
+    /// Filled shape `i` cut along the line `a`–`b` (Shift+Y) into objects
+    /// of their own: the first piece keeps the object, every other piece is
+    /// a copy with the same thread and stitch. Pieces that no longer touch
+    /// are separate. Returns them all.
+    pub fn cut_shape_along(&mut self, i: usize, a: P, b: P) -> Result<Vec<usize>> {
+        let (rings, rule) = self.fill_area(i)?;
+        // (A little past each end, so a line drawn edge to edge cuts.)
+        let d = b - a;
+        let len = a.dist(b).max(1e-6);
+        let over = d * (20.0 / len);
+        let parts: Vec<Vec<Polyline>> = boolean::slice(&rings, rule, &[vec![a - over, b + over]])
+            .into_iter()
+            .filter(|p| p.iter().map(|r| boolean::ring_area(r).abs()).sum::<f64>() > 4.0)
+            .collect();
+        if parts.len() < 2 {
+            bail!("the line has to cross the shape from one side to the other");
+        }
+        let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+        let uid = self.shapes[i].uid;
+        let mut made = Vec::new();
+        for part in &parts[1..] {
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let j = self.area_to_shape(like, part, kind)?;
+            made.push(self.shapes[j].uid);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        let path = fit(&parts[0], &[]);
+        self.set_paths(&[(i, path)])?;
+        let mut out = vec![uid];
+        out.extend(made);
+        Ok(out.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
     /// `area` (design units) made an object of its own, sewn as `kind`,
     /// with shape `like`'s thread, just after it in the sewing order.
     pub fn area_to_shape(&mut self, like: usize, area: &[Polyline], kind: Kind) -> Result<usize> {
@@ -192,6 +225,26 @@ mod tests {
         match &s.geometry {
             Geometry::Fill { rings, .. } => Some(rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))),
             _ => None,
+        }
+    }
+
+    #[test]
+    fn shift_y_cuts_a_fill_into_separate_objects() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <rect id="sq fill" x="0" y="5" width="20" height="20" fill="#c00000"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = find(&d, "sq");
+        let (lo, hi) = xs(&d, i);
+        let mid = (lo + hi) / 2.0;
+        let n = d.shapes.len();
+        let made = d.cut_shape_along(i, P::new(mid, -1000.0), P::new(mid, 1000.0)).unwrap();
+        assert_eq!(made.len(), 2);
+        assert_eq!(d.shapes.len(), n + 1);
+        for &k in &made {
+            let (a, b) = xs(&d, k);
+            assert!((b - a - (hi - lo) / 2.0).abs() < 1.5, "each half wide: {a}..{b}");
+            assert_eq!(d.shapes[k].params.kind, Some(Kind::Fill));
         }
     }
 
