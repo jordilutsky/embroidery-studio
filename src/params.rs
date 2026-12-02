@@ -728,7 +728,8 @@ impl Params {
             fwd: child.fwd.or(self.fwd),
             ripple_under: child.ripple_under.or(self.ripple_under),
             splits: child.splits.clone(),
-            walk: child.walk,
+            // (A walking path is a line: its stroke part keeps it one.)
+            walk: child.walk.or(self.walk),
             rail_line: child.rail_line,
             trim: child.trim.or(self.trim),
             join: child.join.or(self.join),
