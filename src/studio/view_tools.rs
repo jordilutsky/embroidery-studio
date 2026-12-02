@@ -673,7 +673,7 @@ impl Studio {
                 .constrain_to(rect)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.checkbox(&mut on, tr("🔗 Linked points"))
+                        ui.checkbox(&mut on, tr("Linked points"))
                             .on_hover_text(tr("Moving or deleting a point also moves or deletes the matching point of the shapes stacked with it"));
                     });
                 });
