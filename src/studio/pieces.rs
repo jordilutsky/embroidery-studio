@@ -562,6 +562,48 @@ impl Studio {
         }
     }
 
+    /// D: every section's green start and red end, each a handle: drag the
+    /// green to where the section is to start, the red to where it's to end
+    /// (a satin: its other end turns it round; a fill or a run: anywhere on
+    /// its outline).
+    pub(crate) fn dot_handles(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, rect: Rect) {
+        let sel = self.sel_indices();
+        let mut dropped: Option<(Section, bool, P)> = None;
+        for s in self.sections() {
+            if !sel.is_empty() && !s.shapes.iter().any(|k| sel.contains(k)) {
+                continue;
+            }
+            for start in [true, false] {
+                let at = self.view.to_screen(rect, self.dot_point(&s, start));
+                let resp = ui
+                    .interact(
+                        Rect::from_center_size(at, egui::Vec2::splat(14.0)),
+                        ui.make_persistent_id(("section-dot", s.b, s.r, start)),
+                        egui::Sense::drag(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::Grab)
+                    .on_hover_text(if start { tr("Drag to where this section starts") } else { tr("Drag to where this section ends") });
+                let key = (s.b, s.r, start);
+                if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
+                    let q = self.view.to_design(rect, p);
+                    self.view_tools.dot_drag = Some((key, q));
+                    let c = dot_color(start, &crate::theme::pal(ui.ctx()));
+                    painter.line_segment([at, p], Stroke::new(1.5, c));
+                    painter.circle_filled(p, 7.0, Color32::WHITE);
+                    painter.circle_filled(p, 5.5, c);
+                } else if resp.drag_stopped()
+                    && let Some((k, q)) = self.view_tools.dot_drag.take()
+                    && k == key
+                {
+                    dropped = Some((s.clone(), start, q));
+                }
+            }
+        }
+        if let Some((s, start, q)) = dropped {
+            self.drop_dot(&s, start, q);
+        }
+    }
+
     pub fn section_dots(&self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
         if !self.view_tools.show_dots {
             return;

@@ -3986,6 +3986,10 @@ impl Studio {
         if sewing.is_none() && self.plan_is_current() && self.drag.is_none() {
             self.draw_bridges(&painter, rect);
             self.route_handles(ui, &painter, rect);
+            // D: each section's green and red dots, to drag.
+            if self.view_tools.show_dots && !matches!(self.tool, Tool::JoinPieces | Tool::Walk) {
+                self.dot_handles(ui, &painter, rect);
+            }
         } else {
             self.route_hover = None;
         }
