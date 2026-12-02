@@ -69,6 +69,8 @@ pub enum Action {
     /// Object › Separate Pieces: an object's pieces that don't touch, each
     /// an object of its own.
     SeparatePieces,
+    /// Object › Path › Clean Up Clusters: bunched-up points merged.
+    CleanClusters,
     Duplicate,
     Delete,
     SelectAll,
@@ -384,6 +386,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::OutlineStroke, "Outline Stroke", None),
                         Item(Action::ReleaseCompound, "Release Compound Path", None),
                         Item(Action::SeparatePieces, "Separate Pieces That Don't Touch", None),
+                        Item(Action::CleanClusters, "Clean Up Clusters", None),
                         Item(Action::SimplifyPath, "Simplify…", None),
                         Item(Action::RoundCorners, "Round Corners…", None),
                         Item(Action::ReversePath, "Reverse Direction", None),
@@ -870,7 +873,7 @@ impl Studio {
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -960,7 +963,7 @@ impl Studio {
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1147,6 +1150,34 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::CleanClusters => {
+                // The points picked (Direct Selection, Lasso), or every point
+                // of what's selected.
+                let sel = self.sel_indices();
+                let picked = self.path_edit.selected.clone();
+                let only_uid = self.path_edit.points_of;
+                let uids: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();
+                let mut gone = 0;
+                match self.structural(|d| {
+                    for u in &uids {
+                        if let Some(i) = d.shapes.iter().position(|s| s.uid == *u) {
+                            let only = (Some(*u) == only_uid && !picked.is_empty()).then_some(picked.as_slice());
+                            gone += d.clean_clusters(i, 0.5, only).unwrap_or(0);
+                        }
+                    }
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        self.path_edit.selected.clear();
+                        self.status = if gone == 0 {
+                            tr("No bunched-up points (closer than 0.5 mm).").into()
+                        } else {
+                            trn!("{n} bunched-up point merged.", "{n} bunched-up points merged.", n = gone)
+                        };
+                    }
+                    Err(e) => self.status = format!("{e:#}"),
+                }
+            }
             Action::SeparatePieces => {
                 let sel = self.sel_indices();
                 let uids: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();

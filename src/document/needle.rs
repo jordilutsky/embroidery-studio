@@ -207,6 +207,59 @@ impl Document {
     }
 }
 
+/// Points of `sp` that bunch up within `near` (design units) of the one
+/// kept before them, merged into it: the first of each bunch stays (its
+/// way in), taking the last's way out. `only`: just these points.
+pub fn merge_clusters(sp: &mut crate::bezier::SubPath, near: f64, only: Option<&[usize]>) -> usize {
+    let mut out: Vec<crate::bezier::Anchor> = Vec::new();
+    let mut gone = 0;
+    for (k, a) in sp.anchors.iter().enumerate() {
+        let may = only.is_none_or(|o| o.contains(&k));
+        if let Some(last) = out.last_mut()
+            && may
+            && last.p.dist(a.p) < near
+        {
+            // (Its way out is the merged point's now.)
+            let d = a.h_out - a.p;
+            last.h_out = last.p + d;
+            gone += 1;
+            continue;
+        }
+        out.push(*a);
+    }
+    // A closed outline's last bunching into its first.
+    if sp.closed && out.len() > 3 && out[0].p.dist(out[out.len() - 1].p) < near && only.is_none() {
+        out.pop();
+        gone += 1;
+    }
+    if out.len() >= 2 {
+        sp.anchors = out;
+    }
+    gone
+}
+
+impl Document {
+    /// Shape `i`'s bunched-up points merged (Object › Clean Up Clusters):
+    /// points closer than `near_mm` to the one before them go into it, the
+    /// outline otherwise as it was. `only`: the points picked (subpath,
+    /// anchor). Returns how many went.
+    pub fn clean_clusters(&mut self, i: usize, near_mm: f64, only: Option<&[crate::bezier::AnchorRef]>) -> Result<usize> {
+        let mut path = self.edit_path(i)?;
+        let mut gone = 0;
+        for (s, sp) in path.iter_mut().enumerate() {
+            let picked: Option<Vec<usize>> = only.map(|o| o.iter().filter(|r| r.0 == s).map(|r| r.1).collect());
+            if picked.as_ref().is_some_and(|p| p.is_empty()) {
+                continue;
+            }
+            gone += merge_clusters(sp, near_mm * 10.0, picked.as_deref());
+        }
+        if gone > 0 {
+            self.set_path(i, &path)?;
+        }
+        Ok(gone)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +320,17 @@ mod tests {
         assert_eq!(d.shapes.len(), n + 1);
         // Already one piece: left as it is.
         assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
+    }
+
+    #[test]
+    fn bunched_points_merge_and_the_rest_stay() {
+        use crate::bezier::{Anchor, SubPath};
+        let c = |x: f64, y: f64| Anchor::corner(P::new(x, y));
+        let mut sp = SubPath { anchors: vec![c(0.0, 0.0), c(100.0, 0.0), c(101.0, 1.0), c(102.0, 0.0), c(100.0, 100.0), c(0.0, 100.0)], closed: true };
+        let gone = merge_clusters(&mut sp, 5.0, None);
+        assert_eq!(gone, 2);
+        let pts: Vec<P> = sp.anchors.iter().map(|a| a.p).collect();
+        assert_eq!(pts, vec![P::new(0.0, 0.0), P::new(100.0, 0.0), P::new(100.0, 100.0), P::new(0.0, 100.0)]);
     }
 
     #[test]
