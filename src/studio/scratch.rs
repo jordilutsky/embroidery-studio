@@ -1098,21 +1098,24 @@ mod tests {
         // is nearer that end.
         let d = &s.design;
         let mut first: Option<P> = None;
+        let mut last_pt: Option<P> = None;
         'find: for (bk, block) in d.blocks.iter().enumerate() {
             for (rk, run) in block.runs.iter().enumerate() {
                 for (k, &(from, sh)) in d.stitch_shapes[bk][rk].iter().enumerate() {
                     if sh == second {
                         let to = d.stitch_shapes[bk][rk].get(k + 1).map_or(run.pts.len(), |m| m.0);
-                        // (Sewn forward, it ends at the far end: the last
-                        // stitch says which end it began at.)
-                        first = run.pts[from..to].last().copied();
+                        // (Cut before it: its first needle point is its own.)
+                        first = run.pts[from..to].first().copied();
+                        last_pt = run.pts[from..to].last().copied();
                         break 'find;
                     }
                 }
             }
         }
         let f = first.expect("it's sewn");
-        assert!(f.dist(a) < f.dist(b), "sewn from the end clicked, on to the other: ends {f:?}, near {a:?} not {b:?}");
+        let l = last_pt.unwrap();
+        assert!(f.dist(b) < f.dist(a), "sewn from the end clicked: begins {f:?}, ends {l:?}; clicked {b:?}, other end {a:?}");
+        assert!(l.dist(a) < l.dist(b), "on to the other end (sewn forward): begins {f:?}, ends {l:?}");
         assert_eq!(s.view_tools.pick_start, None);
     }
 
