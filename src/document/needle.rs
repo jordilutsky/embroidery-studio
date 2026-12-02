@@ -165,6 +165,31 @@ impl Document {
         Ok(out.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
+    /// Filled shape `i`'s pieces that don't touch, each made an object of
+    /// its own (the first keeps the object; the rest are copies with the
+    /// same thread and stitch). Returns them all; one piece: just it.
+    pub fn separate_parts(&mut self, i: usize) -> Result<Vec<usize>> {
+        let (rings, rule) = self.fill_area(i)?;
+        let parts: Vec<Vec<Polyline>> = boolean::parts(&rings, rule)
+            .into_iter()
+            .filter(|p| p.iter().map(|r| boolean::ring_area(r).abs()).sum::<f64>() > 4.0)
+            .collect();
+        if parts.len() < 2 {
+            return Ok(vec![i]);
+        }
+        let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+        let uid = self.shapes[i].uid;
+        let mut made = vec![uid];
+        for part in &parts[1..] {
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let j = self.area_to_shape(like, part, kind)?;
+            made.push(self.shapes[j].uid);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
     /// `area` (design units) made an object of its own, sewn as `kind`,
     /// with shape `like`'s thread, just after it in the sewing order.
     pub fn area_to_shape(&mut self, like: usize, area: &[Polyline], kind: Kind) -> Result<usize> {
@@ -226,6 +251,22 @@ mod tests {
             Geometry::Fill { rings, .. } => Some(rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))),
             _ => None,
         }
+    }
+
+    #[test]
+    fn pieces_that_don_t_touch_become_objects_of_their_own() {
+        // One object, two squares apart.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <path id="two fill" d="M0 5 H10 V15 H0 Z M30 5 H40 V15 H30 Z" fill="#c00000"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = find(&d, "two");
+        let n = d.shapes.len();
+        let made = d.separate_parts(i).unwrap();
+        assert_eq!(made.len(), 2);
+        assert_eq!(d.shapes.len(), n + 1);
+        // Already one piece: left as it is.
+        assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
     }
 
     #[test]

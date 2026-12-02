@@ -66,6 +66,9 @@ pub enum Action {
     PasteInFront,
     PasteInBack,
     AlignObjects(ObjAlign),
+    /// Object › Separate Pieces: an object's pieces that don't touch, each
+    /// an object of its own.
+    SeparatePieces,
     Duplicate,
     Delete,
     SelectAll,
@@ -380,6 +383,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::RemoveOutline, "Remove Outline", None),
                         Item(Action::OutlineStroke, "Outline Stroke", None),
                         Item(Action::ReleaseCompound, "Release Compound Path", None),
+                        Item(Action::SeparatePieces, "Separate Pieces That Don't Touch", None),
                         Item(Action::SimplifyPath, "Simplify…", None),
                         Item(Action::RoundCorners, "Round Corners…", None),
                         Item(Action::ReversePath, "Reverse Direction", None),
@@ -866,7 +870,7 @@ impl Studio {
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -956,7 +960,7 @@ impl Studio {
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1143,6 +1147,29 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::SeparatePieces => {
+                let sel = self.sel_indices();
+                let uids: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();
+                let mut all: Vec<usize> = Vec::new();
+                match self.structural(|d| {
+                    for u in &uids {
+                        if let Some(i) = d.shapes.iter().position(|s| s.uid == *u)
+                            && matches!(d.shapes[i].geometry, zigzag::svg::Geometry::Fill { .. })
+                        {
+                            let made = d.separate_parts(i)?;
+                            all.extend(made.iter().map(|&k| d.shapes[k].uid));
+                        }
+                    }
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        let idx: Vec<usize> = all.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
+                        self.set_selection(&idx);
+                        self.status = trn!("{n} object now.", "{n} objects now: each piece on its own.", n = idx.len());
+                    }
+                    Err(e) => self.status = tr!("Couldn't separate them: {error}", error = format!("{e:#}")),
+                }
+            }
             Action::Duplicate => self.duplicate_selected(),
             Action::Delete => self.delete_selection(),
             Action::SelectAll => {
