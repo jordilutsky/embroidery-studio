@@ -38,7 +38,7 @@ impl Bars {
     pub const STANDARD: Bars = Bars {
         titlebar: 48.0,
         statusbar: 30.0,
-        tools: 44.0,
+        tools: 76.0,
         icon_strip: crate::dock::ICON_STRIP_W,
     };
 
@@ -47,7 +47,7 @@ impl Bars {
     pub const COMPACT: Bars = Bars {
         titlebar: 34.0,
         statusbar: 34.0,
-        tools: 34.0,
+        tools: 70.0,
         icon_strip: 34.0,
     };
 }
@@ -235,6 +235,11 @@ impl Studio {
         egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.add_space(8.0);
+            // Two columns, as Photoshop's tool bar: every tool in sight, no
+            // scrolling.
+            ui.horizontal_wrapped(|ui| {
+            ui.set_max_width(2.0 * 30.0 + 6.0);
+            ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
             for (t, label, key) in TOOLS {
                 // Groups: the Pen's (Pen, Add / Delete Anchor Point, Anchor
                 // Point) and the shapes', each in one slot with a flyout.
@@ -313,6 +318,7 @@ impl Studio {
             if cr.clicked() {
                 self.set_tool(Tool::Crossings);
             }
+            });
             ui.add_space(6.0);
             let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 1.0), Sense::hover());
             ui.painter()
