@@ -756,6 +756,11 @@ impl Studio {
                 }
             }
         }
+        // Hidden: gone from the canvas this frame, not when the next plan
+        // comes (on a big design that's a while).
+        if on && flag == Flag::Hide {
+            self.drop_planned(of);
+        }
         if on {
             let keep: Vec<usize> = self
                 .sel_indices()
