@@ -306,7 +306,7 @@ impl Studio {
     }
 
     /// A thread's name, as the Threads panel gives it.
-    fn thread_name(&self, c: [u8; 3]) -> String {
+    pub(crate) fn thread_name(&self, c: [u8; 3]) -> String {
         let (_, name, number) = crate::threads::named(self.view_tools.brand, c);
         crate::threads::label(name, number)
     }

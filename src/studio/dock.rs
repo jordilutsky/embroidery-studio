@@ -4037,6 +4037,20 @@ impl Studio {
         // sewn. Cap order sews in an order of its own: nothing to drag to.
         let sequence = self.dock_ui.in_sequence;
         let fixed = sequence && self.doc.settings.hat_order;
+        // Layers: one click puts everything into a group per thread color,
+        // in the order the colors first come.
+        if !sequence && self.doc.shapes.len() > 1 {
+            ui.horizontal(|ui| {
+                ui.add_space(4.0);
+                if ui
+                    .small_button(tr("Group by Colour"))
+                    .on_hover_text(tr("Put every object into a group for its thread color, colors in the order they're sewn. Undo takes it back."))
+                    .clicked()
+                {
+                    self.group_by_colour();
+                }
+            });
+        }
         self.refresh_letters();
         let rows = self.object_rows();
         // A letter's row: what's said of the thread after it.

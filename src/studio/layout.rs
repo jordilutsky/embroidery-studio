@@ -1591,6 +1591,34 @@ impl Studio {
         }
     }
 
+    /// Layers › Group by Colour: every object into a group for its thread
+    /// color (named for the thread), the groups in the order the colors
+    /// first come. One undo step.
+    pub fn group_by_colour(&mut self) {
+        let mut colours: Vec<[u8; 3]> = Vec::new();
+        for s in &self.doc.shapes {
+            if !colours.contains(&s.color) {
+                colours.push(s.color);
+            }
+        }
+        let names: Vec<String> = colours.iter().map(|&c| self.thread_name(c)).collect();
+        let n = colours.len();
+        match self.structural(|d| {
+            for (c, name) in colours.iter().zip(&names) {
+                let idx: Vec<usize> = (0..d.shapes.len()).filter(|&i| d.shapes[i].color == *c).collect();
+                if idx.is_empty() {
+                    continue;
+                }
+                let id = d.group(&idx)?;
+                d.rename_group(&id, name)?;
+            }
+            Ok(())
+        }) {
+            Ok(()) => self.status = trn!("Grouped by colour: {n} group.", "Grouped by colour: {n} groups.", n = n),
+            Err(e) => self.status = tr!("Couldn't group by colour: {error}", error = format!("{e:#}")),
+        }
+    }
+
     /// Object › Align Objects: the selected objects (a group, or a shape
     /// and its outline, moving as one) lined up on the selection's edges or
     /// centers, or spread so their centers are evenly apart. One undo step.
@@ -3383,6 +3411,35 @@ mod tests {
         h.run_steps(2);
         assert_eq!(h.state().sel_index(), Some(0));
         assert_eq!(h.state().doc.shapes.len(), 5);
+    }
+
+    #[test]
+    fn group_by_colour_makes_one_group_per_thread_in_one_undo_step() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <rect id="r1" x="5" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="b1" x="20" y="5" width="10" height="10" fill="#0000c0"/>
+            <rect id="r2" x="35" y="5" width="10" height="10" fill="#c00000"/>
+            <rect id="b2" x="50" y="5" width="10" height="10" fill="#0000c0"/>
+        </svg>"##;
+        let doc = zigzag::document::Document::from_svg(svg, "t", None).unwrap();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1000.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(None, None));
+        h.state_mut().set_document(doc);
+        h.run_steps(3);
+        let undos = h.state().undo.len();
+        h.state_mut().group_by_colour();
+        h.run_steps(2);
+        let s = h.state();
+        let group_of = |id: &str| s.doc.shapes.iter().find(|x| x.id.starts_with(id)).unwrap().groups.last().cloned();
+        assert!(group_of("r1").is_some(), "{}", s.status);
+        assert_eq!(group_of("r1"), group_of("r2"));
+        assert_eq!(group_of("b1"), group_of("b2"));
+        assert_ne!(group_of("r1"), group_of("b1"));
+        assert_eq!(s.undo.len(), undos + 1);
+        // The reds first (the color that comes first), then the blues.
+        let pos = |id: &str| s.doc.shapes.iter().position(|x| x.id.starts_with(id)).unwrap();
+        assert!(pos("r2") < pos("b1"), "colors together, in order");
     }
 
     #[test]
