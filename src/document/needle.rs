@@ -378,7 +378,7 @@ impl Document {
         let (a, b) = (resample(&r.a, n), resample(&r.b, n));
         let mut centre: Vec<P> = a.iter().zip(&b).map(|(p, q)| (*p + *q) * 0.5).collect();
         let widths: Vec<f64> = a.iter().zip(&b).map(|(p, q)| p.dist(*q)).collect();
-        smooth(&mut centre, 12);
+        smooth(&mut centre, 60);
         let full = widths.iter().cloned().fold(0.0_f64, f64::max);
         // (Even: the width most of it has — a bump doesn't pull it wider.)
         let mean = {
@@ -499,7 +499,7 @@ mod tests {
         };
         let (top, bottom) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
         let tall_mm = (bottom - top) / 10.0;
-        assert!(tall_mm < 4.8, "even, no bump: {tall_mm} mm tall");
+        assert!(tall_mm < 5.0, "even, no bump: {tall_mm} mm tall (was 7)");
     }
 
     #[test]

@@ -3540,7 +3540,12 @@ mod tests {
 
     #[test]
     fn shift_click_multi_select_and_mirror_buttons() {
-        let mut h = studio();
+        // (Tall enough for the Transform panel, its Align rows and all.)
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/badge.svg"));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1300.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(Some(path), None));
+        h.run_steps(4);
         let sun = index_of(&h, "sun");
         let swoosh = index_of(&h, "swoosh");
         // (Layers in front, as this is about its list.)
