@@ -52,6 +52,24 @@ pub(crate) struct Section {
     pub entries: Vec<usize>,
 }
 
+/// A run of pieces sewn from its other end: the same pieces in the
+/// opposite order, each turned round, and what the thread does between
+/// two pieces (a cut, a jump, sewn on, or the planner's choice) kept with
+/// that same gap — the stitching is the same, it only starts where it
+/// used to end. (The thread after the last stays after the last.)
+pub(crate) fn start_from_other_end(part: &mut Vec<PieceStep>) {
+    let n = part.len();
+    let old = part.clone();
+    for k in 0..n {
+        let mut st = old[n - 1 - k];
+        st.turned = !st.turned;
+        // Between new k and new k+1 is the gap between old n-2-k and
+        // old n-1-k: its link was the one after old n-2-k.
+        st.after = if k + 1 < n { old[n - 2 - k].after } else { old[n - 1].after };
+        part[k] = st;
+    }
+}
+
 /// The start dot's green (as the Start marker's), the end dot's red.
 fn dot_color(start: bool, p: &crate::theme::Pal) -> Color32 {
     if start {
@@ -661,10 +679,7 @@ impl Studio {
                         true
                     }
                 });
-                part.reverse();
-                for st in part.iter_mut() {
-                    st.turned = !st.turned;
-                }
+                start_from_other_end(&mut part);
                 for (k, st) in part.into_iter().enumerate() {
                     steps.insert((first + k).min(steps.len()), st);
                 }
@@ -1344,14 +1359,7 @@ impl Studio {
                 true
             }
         });
-        part.reverse();
-        let n = part.len();
-        let afters: Vec<Option<Link>> = part.iter().map(|x| x.after).collect();
-        for (k, st) in part.iter_mut().enumerate() {
-            st.turned = !st.turned;
-            // (The links between them, turned with them.)
-            st.after = if k + 1 < n { afters[k + 1].or(Some(Link::Run)) } else { afters[0] };
-        }
+        start_from_other_end(&mut part);
         for (k, st) in part.into_iter().enumerate() {
             steps.insert((first + k).min(steps.len()), st);
         }
@@ -1498,6 +1506,25 @@ pub(crate) mod tests {
         s.set_piece_off(0, column, false);
         s.replan();
         assert_eq!(s.design.per_shape[0], all, "all of it again");
+    }
+
+    #[test]
+    fn starting_from_the_other_end_keeps_each_gap_s_cut_with_that_gap() {
+        use zigzag::params::{Link, PieceStep};
+        let st = |column, after| PieceStep { column, turned: false, after };
+        // 0, cut, 1, sewn on, 2 (then a cut after the last).
+        let mut part = vec![st(0, Some(Link::Trim)), st(1, Some(Link::Run)), st(2, Some(Link::Trim))];
+        super::start_from_other_end(&mut part);
+        let cols: Vec<usize> = part.iter().map(|p| p.column).collect();
+        assert_eq!(cols, [2, 1, 0]);
+        assert!(part.iter().all(|p| p.turned));
+        // 2 → 1 was sewn on, 1 → 0 was the cut; the last keeps its cut after.
+        assert_eq!(part[0].after, Some(Link::Run));
+        assert_eq!(part[1].after, Some(Link::Trim));
+        assert_eq!(part[2].after, Some(Link::Trim));
+        // Twice: back as it was.
+        super::start_from_other_end(&mut part);
+        assert_eq!(part, vec![st(0, Some(Link::Trim)), st(1, Some(Link::Run)), st(2, Some(Link::Trim))]);
     }
 
     pub(crate) fn studio_with(svg: &str) -> Studio {
