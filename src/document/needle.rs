@@ -380,7 +380,12 @@ impl Document {
         let widths: Vec<f64> = a.iter().zip(&b).map(|(p, q)| p.dist(*q)).collect();
         smooth(&mut centre, 12);
         let full = widths.iter().cloned().fold(0.0_f64, f64::max);
-        let mean = widths.iter().sum::<f64>() / n as f64;
+        // (Even: the width most of it has — a bump doesn't pull it wider.)
+        let mean = {
+            let mut w = widths.clone();
+            w.sort_by(f64::total_cmp);
+            w[w.len() / 2]
+        };
         let w_at = |k: usize| {
             let t = k as f64 / (n - 1) as f64;
             match taper {

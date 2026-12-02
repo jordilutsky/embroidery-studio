@@ -1247,6 +1247,8 @@ mod tests {
             let srcs = s.scratch_shapes();
             s.scratch_click(&srcs, P::new(lo.x, y), true);
             s.scratch_click(&srcs, P::new(hi.x, y), true);
+            // (The last point again: that wall's done, the next starts fresh.)
+            s.scratch_click(&srcs, P::new(hi.x, y), true);
         }
         assert_eq!(s.doc.shapes[0].params.splits.as_ref().map(|v| v.len()), Some(2), "{}", s.status);
         let srcs = s.scratch_shapes();

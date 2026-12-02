@@ -2428,12 +2428,12 @@ impl Studio {
                 fm.row(tr("Align"), |ui, _| {
                     ui.horizontal_wrapped(|ui| {
                         for (op, label, tip) in [
-                            (A::Left, "⇤", tr("Left edges")),
-                            (A::Across, "↔", tr("Centers across")),
-                            (A::Right, "⇥", tr("Right edges")),
-                            (A::Top, "⤒", tr("Top edges")),
-                            (A::Down, "↕", tr("Centers down")),
-                            (A::Bottom, "⤓", tr("Bottom edges")),
+                            (A::Left, tr("Left"), tr("Left edges")),
+                            (A::Across, "Center", tr("Centers across")),
+                            (A::Right, "Right", tr("Right edges")),
+                            (A::Top, "Top", tr("Top edges")),
+                            (A::Down, "Middle", tr("Centers down")),
+                            (A::Bottom, "Bottom", tr("Bottom edges")),
                         ] {
                             if ui.small_button(label).on_hover_text(tip).clicked() {
                                 align_op = Some(op);
