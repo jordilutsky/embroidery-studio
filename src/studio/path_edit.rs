@@ -457,10 +457,77 @@ impl Studio {
             self.path_edit.selected.clear();
             return;
         }
-        match self.structural(|d| d.set_path(i, &path)) {
+        // Linked points: the shapes stacked with it whose points sit where
+        // this one's moved or deleted points were get the same change.
+        let linked = if self.view_tools.linked_points { self.linked_edits(i, &path) } else { Vec::new() };
+        let mut all = vec![(i, path)];
+        all.extend(linked);
+        match self.structural(|d| d.set_paths(&all)) {
             Ok(()) => self.status = what.into(),
             Err(e) => self.status = tr!("Couldn't edit the path: {error}", error = format!("{e:#}")),
         }
+    }
+
+    /// For Linked points: the other shapes' outlines with the same change
+    /// as shape `i`'s going from its outline now to `path` — each point of
+    /// theirs where one of `i`'s moved (within a hair) moved with it, and
+    /// where one of `i`'s went, taken out too.
+    fn linked_edits(&self, i: usize, path: &BezPath) -> Vec<(usize, BezPath)> {
+        let Ok(old) = self.doc.edit_path(i) else { return Vec::new() };
+        let same_shape = old.len() == path.len() && old.iter().zip(path).all(|(a, b)| a.anchors.len() == b.anchors.len());
+        let mut moves: Vec<(P, P)> = Vec::new();
+        let mut gone: Vec<P> = Vec::new();
+        if same_shape {
+            for (a, b) in old.iter().zip(path) {
+                for (x, y) in a.anchors.iter().zip(&b.anchors) {
+                    if x.p.dist(y.p) > 1e-6 {
+                        moves.push((x.p, y.p));
+                    }
+                }
+            }
+        } else {
+            let now: Vec<P> = path.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect();
+            gone = old
+                .iter()
+                .flat_map(|s| s.anchors.iter().map(|a| a.p))
+                .filter(|p| !now.iter().any(|q| q.dist(*p) < 1e-6))
+                .collect();
+        }
+        if moves.is_empty() && gone.is_empty() {
+            return Vec::new();
+        }
+        let near = 2.0; // 0.2 mm
+        let mut out = Vec::new();
+        for k in 0..self.doc.shapes.len() {
+            if k == i || self.doc.shapes[k].params.hidden() || self.doc.shapes[k].params.locked() {
+                continue;
+            }
+            let Ok(mut other) = self.doc.edit_path(k) else { continue };
+            let mut changed = false;
+            for sp in other.iter_mut() {
+                for a in sp.anchors.iter_mut() {
+                    if let Some(&(_, to)) = moves.iter().find(|(from, _)| from.dist(a.p) < near) {
+                        let d = to - a.p;
+                        a.p = a.p + d;
+                        a.h_in = a.h_in + d;
+                        a.h_out = a.h_out + d;
+                        changed = true;
+                    }
+                }
+                if !gone.is_empty() && sp.anchors.len() > 2 {
+                    let before = sp.anchors.len();
+                    sp.anchors.retain(|a| !gone.iter().any(|g| g.dist(a.p) < near));
+                    if sp.anchors.len() < 2 {
+                        continue;
+                    }
+                    changed |= sp.anchors.len() != before;
+                }
+            }
+            if changed {
+                out.push((k, other));
+            }
+        }
+        out
     }
 
     fn begin_point_drag(&mut self, path: BezPath, start: P, grab: Grab, lead: Option<AnchorRef>) {

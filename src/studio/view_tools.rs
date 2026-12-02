@@ -96,6 +96,9 @@ pub struct ViewTools {
     pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
     /// A wall's end being dragged (from scratch): where it was, where it is.
     pub wall_drag: Option<(zigzag::geom::P, zigzag::geom::P)>,
+    /// Direct Selection's Linked points: moving or deleting a point moves
+    /// or deletes the matching point of the shapes stacked with it.
+    pub linked_points: bool,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -222,6 +225,7 @@ impl Default for ViewTools {
             eyedrop_mode: 0,
             wand: None,
             wall_drag: None,
+            linked_points: false,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
@@ -659,6 +663,21 @@ impl Studio {
                 self.run_action(crate::commands::Action::Open);
                 return;
             }
+        }
+        // Direct Selection: the Linked points switch, over the canvas.
+        if self.tool == Tool::Direct {
+            let mut on = self.view_tools.linked_points;
+            egui::Area::new(ui.make_persistent_id("linked-points-bar"))
+                .pivot(egui::Align2::CENTER_TOP)
+                .fixed_pos(rect.center_top() + Vec2::new(0.0, crate::theme::space::M))
+                .constrain_to(rect)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.checkbox(&mut on, tr("🔗 Linked points"))
+                            .on_hover_text(tr("Moving or deleting a point also moves or deletes the matching point of the shapes stacked with it"));
+                    });
+                });
+            self.view_tools.linked_points = on;
         }
         // A hole (an empty space inside a shape), pointed at with the arrow:
         // lit pale pink with its outline; a double-click fills it in as a
