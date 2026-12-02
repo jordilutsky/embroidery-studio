@@ -114,6 +114,41 @@ impl Document {
     }
 }
 
+impl Document {
+    /// The area of filled shape `i` that point `q` is in, as cut up by
+    /// `walls` (lines, design units): flooded like water up to its outline
+    /// and the walls (the N Magic Wand). In one of its holes: the hole.
+    pub fn area_at(&self, i: usize, walls: &[Polyline], q: P) -> Option<Vec<Polyline>> {
+        let (rings, rule) = self.fill_area(i).ok()?;
+        if crate::geom::point_inside(&rings, rule, q) {
+            let parts = boolean::slice(&rings, rule, walls);
+            return parts.into_iter().find(|p| crate::geom::point_inside(p, FillRule::EvenOdd, q));
+        }
+        // A hole: the smallest ring round the point.
+        rings
+            .iter()
+            .filter(|r| r.len() >= 3 && crate::geom::point_inside(std::slice::from_ref(*r), FillRule::EvenOdd, q))
+            .min_by(|a, b| boolean::ring_area(a).abs().total_cmp(&boolean::ring_area(b).abs()))
+            .map(|r| vec![r.clone()])
+    }
+
+    /// `area` (design units) made an object of its own, sewn as `kind`,
+    /// with shape `like`'s thread, just after it in the sewing order.
+    pub fn area_to_shape(&mut self, like: usize, area: &[Polyline], kind: Kind) -> Result<usize> {
+        let path = fit(area, &[]);
+        if path.is_empty() {
+            bail!("that area is too small to make a shape of");
+        }
+        let made = self.duplicate(&[like], P::new(0.0, 0.0))?;
+        let j = *made.first().ok_or_else(|| anyhow!("couldn't make it"))?;
+        self.set_paths(&[(j, path)])?;
+        let s = &mut self.shapes[j];
+        s.params.kind = Some(kind);
+        (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
+        Ok(j)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +193,34 @@ mod tests {
             Geometry::Fill { rings, .. } => Some(rings.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))),
             _ => None,
         }
+    }
+
+    #[test]
+    fn the_magic_wand_floods_to_the_walls_and_makes_a_shape_of_the_area() {
+        // A 20 mm square with a wall across its middle.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <rect id="sq skip" x="0" y="5" width="20" height="20" fill="#c00000"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = find(&d, "sq");
+        let (lo, hi) = xs(&d, i);
+        let ys: Vec<f64> = match &d.shapes[i].geometry {
+            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.y).collect(),
+            _ => unreachable!(),
+        };
+        let (top, bottom) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
+        let mid = (lo + hi) / 2.0;
+        let wall = vec![vec![P::new(mid, top - 5.0), P::new(mid, bottom + 5.0)]];
+        let left = d.area_at(i, &wall, P::new(lo + 10.0, (top + bottom) / 2.0)).expect("an area");
+        let ext = |r: &[Polyline]| r.iter().flatten().map(|p| p.x).fold((f64::MAX, f64::MIN), |(a, c), x| (a.min(x), c.max(x)));
+        let (l0, l1) = ext(&left);
+        assert!((l0 - lo).abs() < 1.0 && (l1 - mid).abs() < 1.0, "the left half: {l0}..{l1} of {lo}..{hi}");
+        let n = d.shapes.len();
+        let j = d.area_to_shape(i, &left, Kind::Satin).unwrap();
+        assert_eq!(d.shapes.len(), n + 1);
+        assert_eq!(d.shapes[j].params.kind, Some(Kind::Satin));
+        let (m0, m1) = xs(&d, j);
+        assert!((m0 - lo).abs() < 1.0 && (m1 - mid).abs() < 1.5, "made {m0}..{m1}");
     }
 
     #[test]

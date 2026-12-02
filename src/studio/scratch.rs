@@ -341,6 +341,16 @@ impl Studio {
                 }
             }
         }
+        // The area the Magic Wand picked: pale pink.
+        if let Some((_, area)) = &self.view_tools.wand {
+            crate::canvas::paint_solid(painter, rect, &self.view, area, Color32::from_rgba_unmultiplied(255, 140, 190, 120));
+            for r in area {
+                let pts: Vec<Pos2> = r.iter().map(|&q| to_s(q)).collect();
+                if pts.len() >= 2 {
+                    painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, PINK)));
+                }
+            }
+        }
         // The pink outline, and the closing lines.
         for r in &scr {
             if r.len() >= 2 {
@@ -485,7 +495,19 @@ impl Studio {
             return;
         }
         let Some(q) = snap else {
-            self.status = tr("Click on the pink outline.").into();
+            // Inside, away from the outline: the Magic Wand — the area
+            // floods up to the outline and the walls, lit pale pink.
+            if let Some(h) = hover {
+                let walls: Vec<Vec<P>> = closes.iter().map(|&(a, b)| vec![a, b]).collect();
+                let found = srcs.iter().find_map(|&k| self.doc.area_at(k, &walls, h).map(|a| (self.doc.shapes[k].uid, a)));
+                match found {
+                    Some(w) => {
+                        self.view_tools.wand = Some(w);
+                        self.status = tr("Area picked (pale pink): choose its stitch in the pop-up.").into();
+                    }
+                    None => self.status = tr("Click on the pink outline, or inside an area to fill it.").into(),
+                }
+            }
             return;
         };
         self.scratch_click(srcs, q, shift);
@@ -758,6 +780,8 @@ impl Studio {
             Switch(usize),
             HideDots,
             Done,
+            Make(Kind),
+            DropWand,
         }
         let mut act: Option<Do> = None;
         egui::Window::new("tq-tool-popup")
@@ -778,6 +802,20 @@ impl Studio {
                             act = Some(Do::Done);
                         }
                     });
+                    if self.view_tools.wand.is_some() {
+                        ui.label(tr("Make the pink area:"));
+                        ui.horizontal_wrapped(|ui| {
+                            for (k, l) in [(Kind::Satin, tr("Satin")), (Kind::Fill, tr("Tatami")), (Kind::Contour, tr("Contour")), (Kind::Skip, tr("Shape only"))] {
+                                if ui.button(l).clicked() {
+                                    act = Some(Do::Make(k));
+                                }
+                            }
+                            if ui.button(tr("Cancel")).clicked() {
+                                act = Some(Do::DropWand);
+                            }
+                        });
+                        ui.separator();
+                    }
                     if !scratch.is_empty() {
                         ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws a wall where a stroke should break; Shift+Y across a satin made here cuts it into two objects. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
                         ui.horizontal(|ui| {
@@ -826,6 +864,26 @@ impl Studio {
             });
         match act {
             None => {}
+            Some(Do::Make(kind)) => {
+                if let Some((uid, area)) = self.view_tools.wand.take()
+                    && let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)
+                {
+                    let mut made = None;
+                    match self.structural(|d| {
+                        made = Some(d.area_to_shape(i, &area, kind)?);
+                        Ok(())
+                    }) {
+                        Ok(()) => {
+                            self.status = tr("Made from the pink area. N to add or angle its lines.").into();
+                            if let Some(j) = made {
+                                self.select_index(Some(j));
+                            }
+                        }
+                        Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't make it")),
+                    }
+                }
+            }
+            Some(Do::DropWand) => self.view_tools.wand = None,
             Some(Do::Done) => {
                 self.drop_half_done();
                 self.set_tool(Tool::Select);

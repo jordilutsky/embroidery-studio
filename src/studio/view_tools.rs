@@ -91,6 +91,9 @@ pub struct ViewTools {
     pub vector_view: bool,
     /// What the Eyedropper copies: 0 colour + stitch, 1 colour, 2 stitch.
     pub eyedrop_mode: u8,
+    /// N's Magic Wand: an area clicked inside (flooded to the outline and
+    /// walls), lit pale pink, waiting for its stitch: (the shape's uid, it).
+    pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -215,6 +218,7 @@ impl Default for ViewTools {
             import_as: Default::default(),
             vector_view: false,
             eyedrop_mode: 0,
+            wand: None,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
