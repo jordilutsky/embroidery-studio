@@ -56,8 +56,16 @@ impl Document {
             let near_back = boolean::offset(&back_norm, FillRule::EvenOdd, GAP_REACH);
             let near_front = boolean::offset(&edge, FillRule::EvenOdd, GAP_REACH);
             let zone = ev(ev(lasso, near_back, PathOp::Intersect), near_front, PathOp::Intersect);
-            // Up to the front's needle points and the overlap under them.
-            let reach = ev(zone, under, PathOp::MinusFront);
+            // The gap itself (up to the front's needle points), and the
+            // overlap in under the front from it.
+            let _ = &under;
+            let gap = ev(zone, edge.clone(), PathOp::MinusFront);
+            let into = ev(
+                boolean::offset(&gap, FillRule::EvenOdd, overlap_mm.max(0.0) * 10.0),
+                edge,
+                PathOp::Intersect,
+            );
+            let reach = ev(gap, into, PathOp::Unite);
             Ok(ev(reach, back_norm, PathOp::MinusFront))
         } else {
             // What of the back lies under the front, inside the lasso, more
