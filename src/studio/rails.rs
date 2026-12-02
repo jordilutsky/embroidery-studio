@@ -31,7 +31,9 @@ const RAIL: Color32 = Color32::from_rgb(236, 72, 153);
 /// The start dot's green.
 const START: Color32 = Color32::from_rgb(52, 199, 89);
 /// Split lines (Y, Shift+N): orange, where they were drawn.
-const SPLIT: Color32 = Color32::from_rgb(255, 140, 0);
+/// Split lines and walls: bright green, apart from the pink outline and
+/// the yellow travel lines.
+const SPLIT: Color32 = Color32::from_rgb(0, 200, 80);
 const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
 /// An angle line's end: purple (not the red and green of a start and end).
 const ANGLE_DOT: Color32 = Color32::from_rgb(160, 90, 230);
@@ -1003,13 +1005,26 @@ impl Studio {
         } else {
             self.view_tools.split_on = None;
         }
+        // The last point clicked again: the line is done (as the pen tool).
+        if self.view_tools.split_from.is_some_and(|a| a.dist(q) <= 1.0) {
+            self.view_tools.split_from = None;
+            self.view_tools.split_on = None;
+            self.status = tr("Line done. Click to start another.").into();
+            return;
+        }
         match self.view_tools.split_from.take() {
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split && !self.view_tools.split_trim => {
                 // Y: exactly the line drawn, kept where it is (orange): the
                 // shape is cut along it before it's made columns, each side
                 // ending on it.
                 match self.structural(|d| d.add_split(i, a, q)) {
-                    Ok(()) => self.status = tr("Split exactly on your line (orange). Each side ends on it; Option-click the line to take it away.").into(),
+                    Ok(()) => {
+                        // Carried on from here, point after point, to follow
+                        // a curve; the last point clicked again finishes.
+                        self.view_tools.split_from = Some(q);
+                        self.view_tools.split_on = Some(uid);
+                        self.status = tr("Split on your line (green). Keep clicking to carry it on round a curve; click the last point again to finish.").into();
+                    }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
                 }
             }

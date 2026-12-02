@@ -94,6 +94,8 @@ pub struct ViewTools {
     /// N's Magic Wand: an area clicked inside (flooded to the outline and
     /// walls), lit pale pink, waiting for its stitch: (the shape's uid, it).
     pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
+    /// A wall's end being dragged (from scratch): where it was, where it is.
+    pub wall_drag: Option<(zigzag::geom::P, zigzag::geom::P)>,
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
@@ -219,6 +221,7 @@ impl Default for ViewTools {
             vector_view: false,
             eyedrop_mode: 0,
             wand: None,
+            wall_drag: None,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,

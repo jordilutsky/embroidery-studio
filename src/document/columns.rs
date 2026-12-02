@@ -896,6 +896,31 @@ impl Document {
         self.sync()
     }
 
+    /// Shape `i`'s split lines and walls with an end at `from` (design
+    /// units): that end moved to `to` — a point shared by two lines moves
+    /// both, so a line drawn point after point bends there. Returns how
+    /// many ends moved.
+    pub fn move_split_point(&mut self, i: usize, from: P, to: P) -> Result<usize> {
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        let mut moved = 0;
+        if let Some(lines) = s.params.splits.as_mut() {
+            for l in lines.iter_mut() {
+                for e in [0usize, 2] {
+                    if P::new(l[e] * 10.0, l[e + 1] * 10.0).dist(from) < 1.5 {
+                        (l[e], l[e + 1]) = (to.x / 10.0, to.y / 10.0);
+                        moved += 1;
+                    }
+                }
+            }
+        }
+        if moved == 0 {
+            bail!("no line ends there");
+        }
+        s.params.pieces = None;
+        self.sync()?;
+        Ok(moved)
+    }
+
     /// Take away filled satin `i`'s split lines that match `lines` (design
     /// units, either way round).
     pub fn remove_splits(&mut self, i: usize, lines: &[(P, P)]) -> Result<()> {

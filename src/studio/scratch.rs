@@ -359,8 +359,14 @@ impl Studio {
                 painter.add(egui::Shape::closed_line(r.clone(), Stroke::new(1.6, PINK)));
             }
         }
+        // Walls: bright green, each end a dot to drag.
+        let wall = Color32::from_rgb(0, 200, 80);
         for &(a, b) in &closes {
-            painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.5, PINK));
+            painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.5, wall));
+            for e in [a, b] {
+                painter.circle_filled(to_s(e), 4.0, Color32::WHITE);
+                painter.circle_stroke(to_s(e), 4.0, Stroke::new(1.5, wall));
+            }
         }
         // The angle lines of the stroke being built.
         for &(a, b) in &self.view_tools.scratch_rungs {
@@ -408,6 +414,46 @@ impl Studio {
         });
         self.view_tools.over_rung = on_rung.is_some();
         self.view_tools.rung_hover = on_rung;
+        // A wall's end dragged: it moves (and the wall it carries on into).
+        if resp.drag_started()
+            && self.view_tools.wall_drag.is_none()
+            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(&e) = closes.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>().iter().find(|&&e| to_s(e).distance(pos) <= REACH)
+        {
+            self.view_tools.wall_drag = Some((e, e));
+        }
+        if let Some((from, _)) = self.view_tools.wall_drag {
+            if let Some(h) = hover {
+                self.view_tools.wall_drag = Some((from, h));
+                painter.circle_filled(to_s(h), 5.0, Color32::from_rgb(0, 200, 80));
+            }
+            if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                if let Some((from, to)) = self.view_tools.wall_drag.take()
+                    && from.dist(to) > 0.5
+                {
+                    let owners: Vec<usize> = srcs.to_vec();
+                    let done = self.structural(|d| {
+                        let mut any = false;
+                        for &k in &owners {
+                            any |= d.move_split_point(k, from, to).is_ok();
+                        }
+                        if !any {
+                            anyhow::bail!("no wall ends there");
+                        }
+                        Ok(())
+                    });
+                    self.status = match done {
+                        Ok(()) => tr("Wall moved.").into(),
+                        Err(e) => format!("{e:#}"),
+                    };
+                    let srcs = self.scratch_shapes();
+                    if self.view_tools.scratch_rungs.len() >= 2 && !srcs.is_empty() {
+                        self.scratch_rebuild(&srcs);
+                    }
+                }
+            }
+            return;
+        }
         // A purple dot dragged: that end of the angle line moves (along the
         // outline or a wall), and the satin is made again when let go.
         let dot_at = |pos: Pos2| {
@@ -584,6 +630,11 @@ impl Studio {
                 self.view_tools.close_from = Some(q);
                 return;
             };
+            // The same point again: the line is done (as the pen tool).
+            if a.dist(q) < 1.0 {
+                self.status = tr("Wall done. Click to start another.").into();
+                return;
+            }
             // On the shape nearest its first end.
             let owner = srcs
                 .iter()
@@ -595,7 +646,12 @@ impl Studio {
                 })
                 .unwrap_or(srcs[0]);
             match self.structural(|d| d.add_closing_line(owner, a, q)) {
-                Ok(()) => self.status = tr("Wall drawn: angle lines can end on it, and the satin's edge follows it.").into(),
+                Ok(()) => {
+                    // Carried on from here, point after point, to follow a
+                    // curve; click the last point again to finish.
+                    self.view_tools.close_from = Some(q);
+                    self.status = tr("Wall drawn. Keep clicking to carry it on round a curve; click the last point again to finish.").into();
+                }
                 Err(e) => self.status = format!("{e:#}"),
             }
             self.scratch_reselect(&uids);
