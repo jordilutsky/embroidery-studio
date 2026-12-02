@@ -6652,6 +6652,18 @@ impl Studio {
                 }
             }
             Kind::Ripple => {
+                fm.row(tr("Underlay"), |ui, _| {
+                    let mut under = pr.ripple_under.unwrap_or(0);
+                    if theme::segmented(
+                        ui,
+                        "ripple-under",
+                        &mut under,
+                        &[(0u8, tr("None")), (1u8, tr("Raised")), (2u8, tr("Pressed in"))],
+                    ) {
+                        pr.ripple_under = (under > 0).then_some(under);
+                    }
+                    ui.label("").on_hover_text(tr("Raised: a fill sewn first, the ripple on top. Pressed in: only the fill, its needles dropping along the ripple so it sinks."));
+                });
                 fm.row(tr("Style"), |ui, _| {
                     let mut spiral = pr.spiral == Some(true);
                     if theme::segmented(

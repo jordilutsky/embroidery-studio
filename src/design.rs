@@ -2516,6 +2516,40 @@ fn pattern_runs(
                 len,
                 p.spiral == Some(true),
             );
+            // With an underlay: a fill sewn first (the ripple raised on it),
+            // or only the fill, its needles dropping along the ripple rows
+            // (the ripple pressed in).
+            if let Some(under) = p.ripple_under {
+                let f = &opt.fabric;
+                let pattern = (under == 2).then(|| crate::stitch::motif::Motif {
+                    lines: rows.iter().map(|r| r.iter().map(|&q| q - shape.origin).collect()).collect(),
+                    w: 1.0e7,
+                    h: 1.0e7,
+                    layout: crate::stitch::motif::Layout::Grid,
+                });
+                let base = FillParams {
+                    angle: p.fill_angle().to_radians(),
+                    spacing: mm(p.fill_spacing(f)),
+                    len: mm(p.fill_len(f)),
+                    inset: 0.0,
+                    pull: mm(p.fill_pull(f)),
+                    stagger: 4,
+                    bottom_up: opt.hat_order,
+                    min_stitch: opt.min_stitch,
+                    origin: shape.origin,
+                    pattern,
+                    fade: 0.0,
+                };
+                let fill: Vec<Piece> = tatami(rings, rule, &base).into_iter().map(Piece::reversible).collect();
+                if under == 2 {
+                    return ShapeRuns::new(vec![fill], area);
+                }
+                let top: Vec<Piece> = rows
+                    .into_iter()
+                    .map(|r| if p.spiral == Some(true) { Piece::reversible(r) } else { Piece::ring(r) })
+                    .collect();
+                return ShapeRuns::new(vec![fill, top], area);
+            }
             let pieces = rows
                 .into_iter()
                 .map(|r| {
@@ -8057,6 +8091,25 @@ mod tests {
                 assert!(!preview_points.contains(&p), "stale travel point: {p:?}");
             }
         }
+    }
+
+    #[test]
+    fn ripple_with_an_underlay_sews_a_fill_raised_or_pressed_in() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+            <rect id="r ripple" x="5" y="5" width="40" height="40" fill="#c00000"/>
+        </svg>"##;
+        let count = |under: Option<u8>| {
+            let mut doc = crate::document::Document::from_svg(svg, "t", None).unwrap();
+            doc.shapes[0].params.ripple_under = under;
+            let d = doc.plan();
+            d.stitch_count()
+        };
+        let (plain, raised, pressed) = (count(None), count(Some(1)), count(Some(2)));
+        assert!(raised > plain, "raised adds a fill under the ripple: {raised} vs {plain}");
+        assert!(pressed > 0 && pressed < raised, "pressed in: the fill alone, {pressed}");
+        let p = Params::parse("ripple rul=2");
+        assert_eq!(p.ripple_under, Some(2));
+        assert!(p.tokens().contains(&"rul=2".to_string()));
     }
 
     #[test]
