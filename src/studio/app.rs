@@ -282,6 +282,11 @@ pub struct Studio {
     /// The selected satin's rails, rungs and mean width, worked out once
     /// per version of it rather than every frame.
     pub(crate) satin_memo: std::cell::RefCell<Option<(u64, std::rc::Rc<SatinInfo>)>>,
+    /// A big shape's satin columns being worked out off the window's
+    /// thread (so it never freezes): its key, and where they'll come.
+    /// Columns are being worked out off-thread: draw again soon.
+    pub(crate) satin_busy: std::cell::Cell<bool>,
+    pub(crate) satin_pending: std::cell::RefCell<Option<(u64, std::sync::mpsc::Receiver<Vec<zigzag::stitch::satin::Rails>>)>>,
     /// Last per-frame edit-detection snapshot, avoiding fresh `Snap` clones on idle frames.
     pub(crate) snap_memo: Option<Snap>,
     /// Cached thread connections keyed by `(self.replans, self.doc.rev(), self.doc.shapes.len())`.
@@ -1025,6 +1030,8 @@ impl Studio {
             capture: None,
             bounds_memo: Default::default(),
             satin_memo: Default::default(),
+            satin_pending: Default::default(),
+            satin_busy: Default::default(),
             snap_memo: None,
             connections_memo: Default::default(),
             stops_memo: Default::default(),
@@ -2453,6 +2460,11 @@ impl Studio {
 
     /// One UI frame. Separate from `eframe::App::ui` so tests can drive it with plain egui.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
+        // (Satin columns coming from their thread: look again shortly.)
+        if self.satin_busy.replace(false) {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+            self.status = tr("Working out the satin's columns…").into();
+        }
         let ctx = ui.ctx().clone();
         // Settings that follow you, while signed in (see `sync`).
         self.take_account_news();
@@ -4489,13 +4501,45 @@ impl Studio {
         {
             return v.clone();
         }
+        // A big outline (a whole traced letter): its columns worked out on
+        // a thread of their own, the window going on meanwhile; nothing
+        // shown till they come.
+        let points: usize = match &s.geometry {
+            Geometry::Fill { rings, .. } => rings.iter().map(|r| r.len()).sum(),
+            Geometry::Stroke { lines, .. } => lines.iter().map(|l| l.0.len()).sum(),
+        };
+        let found: Vec<zigzag::stitch::satin::Rails> = if points > 1500 {
+            let mut pending = self.satin_pending.borrow_mut();
+            let ready = match pending.as_ref() {
+                Some((k, rx)) if *k == key => rx.try_recv().ok(),
+                _ => {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let shape = s.clone();
+                    std::thread::spawn(move || {
+                        let r: Vec<zigzag::stitch::satin::Rails> = design::satin_rails(&shape).into_iter().filter_map(|r| r.ok()).collect();
+                        let _ = tx.send(r);
+                    });
+                    *pending = Some((key, rx));
+                    None
+                }
+            };
+            match ready {
+                Some(r) => {
+                    *pending = None;
+                    r
+                }
+                None => {
+                    self.satin_busy.set(true);
+                    return std::rc::Rc::new(SatinInfo { rails: Vec::new(), rungs: Vec::new(), mean_width: 0.0 });
+                }
+            }
+        } else {
+            design::satin_rails(s).into_iter().filter_map(|r| r.ok()).collect()
+        };
         let mut rails = Vec::new();
         let mut rungs = Vec::new();
         let mut widths = Vec::new();
-        for r in design::satin_rails(s)
-            .iter()
-            .filter_map(|r| r.as_ref().ok())
-        {
+        for r in found.iter() {
             rails.push((r.a.clone(), r.b.clone()));
             rungs.extend(zigzag::stitch::satin::pairs(r, 25.0));
             widths.extend(
