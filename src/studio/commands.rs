@@ -71,6 +71,8 @@ pub enum Action {
     SeparatePieces,
     /// Object › Path › Clean Up Clusters: bunched-up points merged.
     CleanClusters,
+    /// Object › Auto-Digitize: a first pass at each shape's stitch.
+    AutoDigitize,
     Duplicate,
     Delete,
     SelectAll,
@@ -431,6 +433,8 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::AlignObjects(ObjAlign::SpreadDown), "Distribute Down", None),
                     ],
                 ),
+                Sep,
+                Item(Action::AutoDigitize, "Auto-Digitize", None),
                 Sep,
                 Item(Action::Group, "Group", cmd(Key::G)),
                 Item(Action::Ungroup, "Ungroup", cmd_shift(Key::G)),
@@ -874,6 +878,7 @@ impl Studio {
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
+            Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -964,6 +969,7 @@ impl Studio {
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
+            Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1150,6 +1156,25 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::AutoDigitize => {
+                // What's selected, or everything.
+                let sel = self.sel_indices();
+                let idx: Vec<usize> = if sel.is_empty() { (0..self.doc.shapes.len()).collect() } else { sel };
+                let mut n = 0;
+                match self.structural(|d| {
+                    n = d.auto_digitize(&idx)?;
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        self.status = trn!(
+                            "Auto-digitized {n} shape: narrow ones satin, wide ones fill. Undo (⌘Z) to go back.",
+                            "Auto-digitized {n} shapes: narrow ones satin, wide ones fill. Undo (⌘Z) to go back.",
+                            n = n
+                        )
+                    }
+                    Err(e) => self.status = format!("{e:#}"),
+                }
+            }
             Action::CleanClusters => {
                 // The points picked (Direct Selection, Lasso), or every point
                 // of what's selected.

@@ -260,6 +260,60 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Auto-digitize (a first pass): each filled shape of `indices` sewn
+    /// the way its size says — narrow (on average under 7 mm across)
+    /// satin, wider fill with its rows across its length; a shape that's
+    /// Don't Stitch or hidden is left alone. Returns how many changed.
+    pub fn auto_digitize(&mut self, indices: &[usize]) -> Result<usize> {
+        let mut changed = 0;
+        for &i in indices {
+            let Some(s) = self.shapes.get(i) else { continue };
+            if s.params.hidden() || s.params.kind == Some(Kind::Skip) || s.params.rails.is_some() {
+                continue;
+            }
+            let Geometry::Fill { rings, rule } = &s.geometry else { continue };
+            let norm = boolean::normalize(rings, *rule);
+            let area: f64 = norm.iter().map(|r| boolean::ring_area(r)).sum::<f64>().abs();
+            let perimeter: f64 = norm
+                .iter()
+                .map(|r| r.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>() + r.first().zip(r.last()).map_or(0.0, |(a, b)| a.dist(*b)))
+                .sum();
+            if area < 1.0 || perimeter < 1.0 {
+                continue;
+            }
+            // (A long band's width: twice its area over its outline.)
+            let width_mm = 2.0 * area / perimeter / 10.0;
+            // Its length's direction: the main axis of its outline points.
+            let pts: Vec<P> = norm.iter().flatten().copied().collect();
+            let n = pts.len() as f64;
+            let c = pts.iter().fold(P::default(), |a, &p| a + p) * (1.0 / n);
+            let (mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0);
+            for p in &pts {
+                let d = *p - c;
+                sxx += d.x * d.x;
+                syy += d.y * d.y;
+                sxy += d.x * d.y;
+            }
+            let along = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+            let s = &mut self.shapes[i];
+            if width_mm < 7.0 {
+                s.params.kind = Some(Kind::Satin);
+            } else {
+                s.params.kind = Some(Kind::Fill);
+                // Rows across the length: a little off square, as hand
+                // digitizing does, so they don't line up with the edges.
+                s.params.angle = Some(((along.to_degrees() + 90.0 + 10.0) % 180.0 + 180.0) % 180.0);
+            }
+            changed += 1;
+        }
+        if changed > 0 {
+            self.sync()?;
+        }
+        Ok(changed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,6 +374,20 @@ mod tests {
         assert_eq!(d.shapes.len(), n + 1);
         // Already one piece: left as it is.
         assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
+    }
+
+    #[test]
+    fn auto_digitize_makes_narrow_shapes_satin_and_wide_ones_fill() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="60mm" viewBox="0 0 100 60">
+            <rect id="thin" x="0" y="0" width="60" height="4" fill="#c00000"/>
+            <rect id="wide" x="0" y="10" width="60" height="40" fill="#0000c0"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let all: Vec<usize> = (0..d.shapes.len()).collect();
+        assert_eq!(d.auto_digitize(&all).unwrap(), 2);
+        let k = |id: &str| d.shapes.iter().find(|s| s.id.starts_with(id)).unwrap().params.kind;
+        assert_eq!(k("thin"), Some(Kind::Satin));
+        assert_eq!(k("wide"), Some(Kind::Fill));
     }
 
     #[test]
