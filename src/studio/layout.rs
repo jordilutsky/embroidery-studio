@@ -2964,7 +2964,12 @@ mod tests {
 
     #[test]
     fn pathfinder_buttons_and_offset_path() {
-        let mut h = studio();
+        // (Tall enough for the Transform panel under Layers and Stitch.)
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/badge.svg"));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1300.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(Some(path), None));
+        h.run_steps(4);
         let n = h.state().doc.shapes.len();
         let sun = index_of(&h, "sun");
         let disc = index_of(&h, "disc");

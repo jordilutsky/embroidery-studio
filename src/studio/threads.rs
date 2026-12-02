@@ -827,7 +827,8 @@ mod tests {
         );
         // Picking the thread the first layer already has still gives it
         // to the other.
-        h.get_by_label(&label(name, number)).click();
+        // (The chart's swatch: the design's own threads are listed first.)
+        h.get_all_by_label(&label(name, number)).last().unwrap().click();
         h.run_steps(3);
         assert_eq!(h.state().doc.shapes[sun].color, c);
         assert_eq!(h.state().selection_thread(), SelThread::One(c));
