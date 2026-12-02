@@ -2128,7 +2128,9 @@ fn satin_pieces_strip(
                     forward: p.rails.is_some() && (p.fwd == Some(true) || shape.id.contains("scratch")),
                 };
                 let (fwd, sewn) = satin::column_with_laps(rails, &sp, &laps);
-                let (alt, alt_sewn) = if !rails.closed {
+                // (Sewn forward, it goes the way it was built: from the
+                // start picked, never turned round to save travel.)
+                let (alt, alt_sewn) = if !rails.closed && !sp.forward {
                     let (la, lb) = (
                         crate::geom::polyline_length(&rails.a),
                         crate::geom::polyline_length(&rails.b),
