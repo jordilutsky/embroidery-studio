@@ -9,7 +9,7 @@ use zigzag::document::Pathfinder;
 use zigzag::geom::{rotate_about, scale_about, translation};
 use zigzag::i18n::tr;
 use zigzag::params::Kind;
-use zigzag::tr;
+use zigzag::{tr, trn};
 
 /// Object › Align Objects: Illustrator's Align panel's buttons, for the
 /// objects selected (a group as one), lined up with the selection's edges.
