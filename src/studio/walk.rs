@@ -234,7 +234,8 @@ mod tests {
         s.replan();
         assert_eq!(s.doc.shapes.len(), n + 1, "kept: {}", s.status);
         let w = s.sel_index().unwrap();
-        assert_eq!(s.doc.shapes[w].params.walk, Some(true));
+        let what: Vec<String> = s.doc.shapes.iter().map(|x| format!("{} walk={:?} kind={:?}", x.id, x.params.walk, x.params.kind)).collect();
+        assert_eq!(s.doc.shapes[w].params.walk, Some(true), "selected {w}: {what:?}; {}", s.status);
         let issues = zigzag::checks::check(&s.doc.shapes, &s.design, &s.doc.plan_options(), None);
         assert!(issues.iter().any(|i| i.shape == Some(w) && i.message.contains("walking path shows")), "{issues:?}");
     }
