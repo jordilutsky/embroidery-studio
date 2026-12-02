@@ -1103,15 +1103,16 @@ mod tests {
                 for (k, &(from, sh)) in d.stitch_shapes[bk][rk].iter().enumerate() {
                     if sh == second {
                         let to = d.stitch_shapes[bk][rk].get(k + 1).map_or(run.pts.len(), |m| m.0);
-                        // (Past any travel in: the stitches from the middle on.)
-                        first = run.pts[from..to].get((to - from) / 4).copied();
+                        // (Sewn forward, it ends at the far end: the last
+                        // stitch says which end it began at.)
+                        first = run.pts[from..to].last().copied();
                         break 'find;
                     }
                 }
             }
         }
         let f = first.expect("it's sewn");
-        assert!(f.dist(b) < f.dist(a), "sewn from the end clicked: {f:?}, near {b:?} not {a:?}");
+        assert!(f.dist(a) < f.dist(b), "sewn from the end clicked, on to the other: ends {f:?}, near {a:?} not {b:?}");
         assert_eq!(s.view_tools.pick_start, None);
     }
 
