@@ -73,6 +73,8 @@ pub enum Action {
     CleanClusters,
     /// Object › Auto-Digitize: a first pass at each shape's stitch.
     AutoDigitize,
+    /// Object › Uniform: a band redrawn clean (even, or tapering).
+    Uniform(u8),
     Duplicate,
     Delete,
     SelectAll,
@@ -435,6 +437,14 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                 ),
                 Sep,
                 Item(Action::AutoDigitize, "Auto-Digitize", None),
+                Sub(
+                    "Uniform",
+                    vec![
+                        Item(Action::Uniform(0), "Even Width", plain(Key::U)),
+                        Item(Action::Uniform(1), "Taper Both Ends", None),
+                        Item(Action::Uniform(2), "Taper One End", None),
+                    ],
+                ),
                 Sep,
                 Item(Action::Group, "Group", cmd(Key::G)),
                 Item(Action::Ungroup, "Ungroup", cmd_shift(Key::G)),
@@ -879,6 +889,7 @@ impl Studio {
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
+            Action::Uniform(_) => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -970,6 +981,7 @@ impl Studio {
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
+            Action::Uniform(_) => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1156,6 +1168,25 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::Uniform(how) => {
+                let taper = match how {
+                    1 => zigzag::document::Taper::Both,
+                    2 => zigzag::document::Taper::One,
+                    _ => zigzag::document::Taper::Even,
+                };
+                let uids: Vec<usize> = self.sel_indices().iter().map(|&i| self.doc.shapes[i].uid).collect();
+                match self.structural(|d| {
+                    for u in &uids {
+                        if let Some(i) = d.shapes.iter().position(|s| s.uid == *u) {
+                            d.uniform(i, taper)?;
+                        }
+                    }
+                    Ok(())
+                }) {
+                    Ok(()) => self.status = tr("Evened out: centre line smoothed, width even (or tapering evenly). Undo (⌘Z) to go back.").into(),
+                    Err(e) => self.status = tr!("Couldn't even it out: {error}", error = format!("{e:#}")),
+                }
+            }
             Action::AutoDigitize => {
                 // What's selected, or everything.
                 let sel = self.sel_indices();

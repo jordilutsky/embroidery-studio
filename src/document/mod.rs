@@ -22,6 +22,7 @@ mod glyphs;
 mod groups;
 mod lettering;
 mod needle;
+pub use needle::Taper;
 mod pathfinder;
 mod paths;
 mod simplify;

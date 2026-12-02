@@ -314,6 +314,107 @@ impl Document {
     }
 }
 
+/// How Uniform reshapes a band's width along it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taper {
+    /// The same width all along.
+    Even,
+    /// Thin, full in the middle, thin: symmetrical.
+    Both,
+    /// Thin at its start, full at its end.
+    One,
+}
+
+/// `line` resampled at `n` points evenly along it.
+fn resample(line: &[P], n: usize) -> Vec<P> {
+    let mut acc = vec![0.0];
+    for w in line.windows(2) {
+        let l = *acc.last().unwrap() + w[0].dist(w[1]);
+        acc.push(l);
+    }
+    let total = *acc.last().unwrap();
+    (0..n)
+        .map(|k| {
+            let s = total * k as f64 / (n - 1) as f64;
+            let j = acc.partition_point(|&a| a < s).clamp(1, line.len() - 1);
+            let (a0, a1) = (acc[j - 1], acc[j]);
+            let t = if a1 > a0 { (s - a0) / (a1 - a0) } else { 0.0 };
+            line[j - 1] + (line[j] - line[j - 1]) * t
+        })
+        .collect()
+}
+
+/// Smooth a line of points by averaging each with its neighbours
+/// (`passes` times), keeping the ends.
+fn smooth(pts: &mut [P], passes: usize) {
+    for _ in 0..passes {
+        let old = pts.to_vec();
+        for k in 1..pts.len().saturating_sub(1) {
+            pts[k] = (old[k - 1] + old[k] * 2.0 + old[k + 1]) * 0.25;
+        }
+    }
+}
+
+impl Document {
+    /// Uniform (U): shape `i`, a band (a crescent, a swoosh), redrawn clean:
+    /// its centre line smoothed (no wobble) and its width along it even,
+    /// or tapering evenly, as `taper` says. Works on a filled shape that
+    /// reads as one column, and on a satin built with rails.
+    pub fn uniform(&mut self, i: usize, taper: Taper) -> Result<()> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no object {i}"))?;
+        // Its two edges, as a satin sees them.
+        let mut probe = s.clone();
+        probe.params.kind = Some(Kind::Satin);
+        probe.params.splits = None;
+        let cols: Vec<crate::stitch::satin::Rails> =
+            crate::design::satin_rails(&probe).into_iter().filter_map(|r| r.ok()).collect();
+        let [r] = cols.as_slice() else {
+            bail!("Uniform works on one band at a time (this shape has {} parts as a satin)", cols.len());
+        };
+        if r.closed || r.a.len() < 2 || r.b.len() < 2 {
+            bail!("Uniform works on a band with two ends, not a ring");
+        }
+        let n = 60;
+        let (a, b) = (resample(&r.a, n), resample(&r.b, n));
+        let mut centre: Vec<P> = a.iter().zip(&b).map(|(p, q)| (*p + *q) * 0.5).collect();
+        let widths: Vec<f64> = a.iter().zip(&b).map(|(p, q)| p.dist(*q)).collect();
+        smooth(&mut centre, 12);
+        let full = widths.iter().cloned().fold(0.0_f64, f64::max);
+        let mean = widths.iter().sum::<f64>() / n as f64;
+        let w_at = |k: usize| {
+            let t = k as f64 / (n - 1) as f64;
+            match taper {
+                Taper::Even => mean,
+                Taper::Both => full * (std::f64::consts::PI * t).sin().max(0.08),
+                Taper::One => full * t.max(0.08),
+            }
+        };
+        // Across the centre line at each point, on the side edge `a` was.
+        let mut side_a = Vec::with_capacity(n);
+        let mut side_b = Vec::with_capacity(n);
+        for k in 0..n {
+            let (p, q) = (centre[k.saturating_sub(1)], centre[(k + 1).min(n - 1)]);
+            let t = q - p;
+            let len = t.x.hypot(t.y).max(1e-9);
+            let mut nrm = P::new(-t.y / len, t.x / len);
+            // (Pointing the way edge `a` lies.)
+            if (a[k] - centre[k]).x * nrm.x + (a[k] - centre[k]).y * nrm.y < 0.0 {
+                nrm = nrm * -1.0;
+            }
+            let half = w_at(k) / 2.0;
+            side_a.push(centre[k] + nrm * half);
+            side_b.push(centre[k] - nrm * half);
+        }
+        let mut ring = side_a;
+        ring.extend(side_b.into_iter().rev());
+        let path = fit(&[ring], &[]);
+        if path.is_empty() {
+            bail!("couldn't redraw it");
+        }
+        self.set_paths(&[(i, path)])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +475,26 @@ mod tests {
         assert_eq!(d.shapes.len(), n + 1);
         // Already one piece: left as it is.
         assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
+    }
+
+    #[test]
+    fn uniform_evens_out_a_lumpy_band() {
+        // A bar 4 mm tall with a bump in its top edge.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <path id="band satin" d="M0 10 L20 10 L25 7 L30 10 L60 10 L60 14 L0 14 Z" fill="#c00000"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = find(&d, "band");
+        d.uniform(i, Taper::Even).unwrap();
+        let i = find(&d, "band");
+        // The bump's gone: the top edge no higher than a hair over the rest.
+        let ys: Vec<f64> = match &d.shapes[i].geometry {
+            Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.y).collect(),
+            _ => unreachable!(),
+        };
+        let (top, bottom) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
+        let tall_mm = (bottom - top) / 10.0;
+        assert!(tall_mm < 4.8, "even, no bump: {tall_mm} mm tall");
     }
 
     #[test]
