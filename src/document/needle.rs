@@ -163,7 +163,11 @@ mod tests {
         let front_left = xs(&d, f).0;
         let area = lasso(&d);
         let before = all(&d);
+        let change = d.needle_fit_preview(b, f, &area, 1.0, false).unwrap();
+        let ext = |r: &[Polyline]| r.iter().flatten().map(|p| (p.x, p.y)).fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(a, c, e, g), (x, y)| (a.min(x), c.max(x), e.min(y), g.max(y)));
+        let before = format!("{before}; change {:?} in {} rings", ext(&change), change.len());
         d.needle_fit(b, f, &area, 1.0, false).unwrap();
+        let before = format!("{before}; path now {:?}", d.edit_path(find(&d, "back")).map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| (a.p.x.round(), a.p.y.round()))).collect::<Vec<_>>()).ok());
         let (b, f) = (find(&d, "back"), find(&d, "front"));
         let unit = (xs(&d, f).1 - xs(&d, f).0) / 20.0; // design units per mm
         let edge = xs(&d, b).1;
