@@ -967,6 +967,55 @@ impl Studio {
         if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
             painter.line_segment([to_s(a), hot.map_or(h, to_s)], Stroke::new(2.5, p.error));
         }
+        // A split line's point dragged: it moves; grabbed in the middle of
+        // a straight bit: it bends into a curve (as walls do).
+        for &(a, b) in &lines {
+            for e in [a, b] {
+                painter.circle_filled(to_s(e), 3.5, Color32::WHITE);
+                painter.circle_stroke(to_s(e), 3.5, Stroke::new(1.5, SPLIT));
+            }
+        }
+        if self.view_tools.split_from.is_none()
+            && self.view_tools.wall_drag.is_none()
+            && resp.drag_started()
+            && let Some(pos) = resp.interact_pointer_pos()
+        {
+            let q = self.view.to_design(rect, pos);
+            if let Some(e) = lines.iter().flat_map(|&(a, b)| [a, b]).find(|&e| to_s(e).distance(pos) <= REACH) {
+                self.view_tools.wall_drag = Some((e, e));
+                self.view_tools.wall_bend = None;
+            } else if let Some(l) = line_at(Some(pos)) {
+                self.view_tools.wall_drag = Some((q, q));
+                self.view_tools.wall_bend = Some(l);
+            }
+        }
+        if let Some((from, _)) = self.view_tools.wall_drag {
+            if let Some(h) = hover {
+                let h = self.view.to_design(rect, h);
+                self.view_tools.wall_drag = Some((from, h));
+                painter.circle_filled(to_s(h), 5.0, SPLIT);
+                if let Some((a, b)) = self.view_tools.wall_bend {
+                    painter.line_segment([to_s(a), to_s(h)], Stroke::new(2.0, SPLIT));
+                    painter.line_segment([to_s(h), to_s(b)], Stroke::new(2.0, SPLIT));
+                }
+            }
+            if resp.drag_stopped() || !ui.input(|k| k.pointer.primary_down()) {
+                let bend = self.view_tools.wall_bend.take();
+                if let Some((from, to)) = self.view_tools.wall_drag.take()
+                    && from.dist(to) > 0.5
+                {
+                    let done = self.structural(|d| match bend {
+                        Some((a, b)) => d.bend_split(i, a, b, to),
+                        None => d.move_split_point(i, from, to).map(|_| ()),
+                    });
+                    self.status = match done {
+                        Ok(()) => tr("Split line moved.").into(),
+                        Err(e) => format!("{e:#}"),
+                    };
+                }
+            }
+            return;
+        }
         if !resp.clicked() {
             return;
         }
