@@ -4076,6 +4076,8 @@ impl Studio {
         let mut uncut: Option<(usize, usize)> = None;
         // A piece's eye clicked: (object, column, switch it off).
         let mut piece_eye: Option<(usize, usize, bool)> = None;
+        // A row's flip clicked (Sequence): that object from its other end.
+        let mut flip_row: Option<usize> = None;
         let mut cut_clicked = false;
         let mut open_text: Option<usize> = None;
         // The list fills its dock when it's alone there; sharing, it's as
@@ -5181,6 +5183,21 @@ impl Studio {
                         );
                         name_right -= 20.0;
                     }
+                    // Sequence (the thread's path): on the row pointed at, a
+                    // "flip" to sew it from its other end.
+                    if sequence && ui.rect_contains_pointer(rect) {
+                        let fr = Rect::from_min_size(Pos2::new(name_right - 30.0, rect.center().y - 9.0), Vec2::new(28.0, 18.0));
+                        let fresp = ui
+                            .interact(fr, ui.make_persistent_id(("flip-row", i)), Sense::click())
+                            .on_hover_text(tr("Start from the other end: sewn the same, from where it ends now"));
+                        fresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Start from the other end")));
+                        painter.rect_filled(fr, 4.0, if fresp.hovered() { p.accent } else { p.hover });
+                        painter.text(fr.center(), egui::Align2::CENTER_CENTER, tr("flip"), egui::FontId::proportional(10.0), if fresp.hovered() { Color32::WHITE } else { p.secondary });
+                        if fresp.clicked() {
+                            flip_row = Some(i);
+                        }
+                        name_right -= 32.0;
+                    }
                     let name_rect = Rect::from_min_max(
                         Pos2::new(rect.left() + indent + 62.0, rect.top()),
                         Pos2::new(name_right, rect.bottom()),
@@ -5346,6 +5363,9 @@ impl Studio {
             (group_click, clicked) = (None, None);
             self.set_selection(&members);
             self.open_picker(at, None);
+        }
+        if let Some(i) = flip_row {
+            self.switch_direction(i);
         }
         // A piece's eye: hide it on the canvas (or show it again). One
         // switched off by an older version is switched back on.
