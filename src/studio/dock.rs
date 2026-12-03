@@ -7147,14 +7147,18 @@ impl Studio {
                 ui.checkbox(&mut self.doc.settings.hat_order, tr("Cap order"))
                     .on_hover_text(tr("Sew from the center out and the bottom up, grouping colors, so puckering is pushed away"));
             });
-            if fm.advanced(self.doc.settings.over_sewn != usual.over_sewn) {
-                fm.row(tr("Travel"), |ui, _| {
-                    ui.checkbox(&mut self.doc.settings.over_sewn, tr("Sew over fill"))
-                        .on_hover_text(tr(
-                            "Where the thread can't get from one part of an object to the next out of sight (under stitches still to come, or under what's sewn on top): off, it's cut; on, it's sewn over the fill already there. On saves cuts, and the running stitch shows on top of the fill.",
-                        ));
-                });
-            }
+            fm.row(tr("Travel"), |ui, _| {
+                let mut never = !self.doc.settings.over_sewn;
+                if ui
+                    .checkbox(&mut never, tr("Never travel over finished stitches"))
+                    .on_hover_text(tr(
+                        "Ticked: where the thread can't get to the next part out of sight, it jumps and cuts instead of running over satin or fill already sewn. Unticked: it runs over them (fewer cuts, but the running stitch shows).",
+                    ))
+                    .changed()
+                {
+                    self.doc.settings.over_sewn = !never;
+                }
+            });
             // (Connect and Blend, which trade cuts for thread that shows,
             // are in Object › Simplify Design…, with what they save.)
             fm.row(tr("Preview on"), |ui, lid| {
