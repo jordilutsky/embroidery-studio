@@ -126,6 +126,9 @@ pub struct LayoutState {
     /// Numeric fields being edited: x, y, w, h (mm).
     pub fields: Option<[f64; 4]>,
     pub lock_aspect: bool,
+    /// Align lines objects up with the hoop (Illustrator's "Align to
+    /// Artboard") instead of with each other.
+    pub align_to_hoop: bool,
     pub rotate_by: f64,
     /// Pastes since the last copy, to cascade them.
     pub pastes: usize,
@@ -1655,7 +1658,8 @@ impl Studio {
             // (All in one group: the objects inside it are what line up.)
             units = units_one(&sel, &self.doc.shapes);
         }
-        if units.len() < 2 {
+        let to_hoop = self.layout.align_to_hoop && !matches!(op, A::SpreadAcross | A::SpreadDown);
+        if units.len() < 2 && !(to_hoop && !units.is_empty()) {
             self.status = tr("Select two or more objects to line up.").into();
             return;
         }
@@ -1679,6 +1683,13 @@ impl Studio {
         for b in bounds.iter().filter(|b| !b.is_empty()) {
             all.add(b.min);
             all.add(b.max);
+        }
+        if to_hoop {
+            // The hoop's sewing field, centred on the design's origin.
+            let (w, h) = self.doc.settings.hoop;
+            all = Bounds::empty();
+            all.add(P::new(-w * 5.0, -h * 5.0));
+            all.add(P::new(w * 5.0, h * 5.0));
         }
         let mut moves: Vec<P> = bounds
             .iter()
@@ -2422,8 +2433,17 @@ impl Studio {
                     commit = Some(f);
                 }
             }
-            // Align (two or more selected): Illustrator's Align buttons.
-            if self.sel_indices().len() >= 2 {
+            // Align: Illustrator's Align buttons, to the selection (two or
+            // more) or to the hoop (one is enough).
+            if !self.sel_indices().is_empty() {
+                fm.row(tr("Align to"), |ui, _| {
+                    ui.selectable_value(&mut self.layout.align_to_hoop, false, tr("Selection"))
+                        .on_hover_text(tr("Line the selected objects up with each other"));
+                    ui.selectable_value(&mut self.layout.align_to_hoop, true, tr("Hoop"))
+                        .on_hover_text(tr("Line them up with the hoop: Center puts them in the middle across, Middle in the middle down"));
+                });
+            }
+            if self.sel_indices().len() >= 2 || (self.layout.align_to_hoop && !self.sel_indices().is_empty()) {
                 use crate::commands::ObjAlign as A;
                 fm.row(tr("Align"), |ui, _| {
                     ui.horizontal_wrapped(|ui| {
