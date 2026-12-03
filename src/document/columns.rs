@@ -757,6 +757,114 @@ impl Document {
         self.cut_satin(i, qa - over, qb + over)
     }
 
+    /// Uniform, from angle lines (subpaths `rungs` of hand-built satin `i`,
+    /// two or more): between the outermost two, both rails redrawn as one
+    /// smooth curve, the width flowing evenly from one end of the stretch
+    /// to the other — no dips. The rest of the satin stays as it was.
+    pub fn even_between_rungs(&mut self, i: usize, rungs: &[usize]) -> Result<()> {
+        let (mut path, ra, rb) = self.rails_of(i)?;
+        let ends: Vec<(P, P)> = rungs
+            .iter()
+            .filter(|&&k| k != ra && k != rb)
+            .filter_map(|&k| path.get(k))
+            .filter(|sp| sp.anchors.len() >= 2)
+            .map(|sp| (sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p))
+            .collect();
+        if ends.len() < 2 {
+            bail!("pick two angle lines or more (their points, with Direct Selection or the lasso)");
+        }
+        let (la, lb) = (rail_line(&path[ra]), rail_line(&path[rb]));
+        // Where along a line (as a share of its length) a point is nearest.
+        let at = |line: &[P], q: P| -> f64 {
+            let mut acc = 0.0;
+            let total: f64 = line.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>().max(1e-9);
+            let mut best = (f64::INFINITY, 0.0);
+            for w in line.windows(2) {
+                let d = w[1] - w[0];
+                let l2 = (d.x * d.x + d.y * d.y).max(1e-12);
+                let t = (((q - w[0]).x * d.x + (q - w[0]).y * d.y) / l2).clamp(0.0, 1.0);
+                let dist = (w[0] + d * t).dist(q);
+                if dist < best.0 {
+                    best = (dist, (acc + t * l2.sqrt()) / total);
+                }
+                acc += l2.sqrt();
+            }
+            best.1
+        };
+        let point_at = |line: &[P], s: f64| -> P {
+            let total: f64 = line.windows(2).map(|w| w[0].dist(w[1])).sum();
+            let mut left = s * total;
+            for w in line.windows(2) {
+                let l = w[0].dist(w[1]);
+                if left <= l && l > 0.0 {
+                    return w[0] + (w[1] - w[0]) * (left / l);
+                }
+                left -= l;
+            }
+            *line.last().unwrap()
+        };
+        // Each rung end on its rail: the stretch from the first to the last.
+        // (Each by its middle: where it crosses the stroke.)
+        let pos_a: Vec<f64> = ends.iter().map(|&(p, q)| at(&la, (p + q) * 0.5)).collect();
+        let (a0, a1) = (pos_a.iter().cloned().fold(f64::MAX, f64::min), pos_a.iter().cloned().fold(f64::MIN, f64::max));
+        let pos_b: Vec<f64> = ends.iter().map(|&(p, q)| at(&lb, (p + q) * 0.5)).collect();
+        let (b0, b1) = (pos_b.iter().cloned().fold(f64::MAX, f64::min), pos_b.iter().cloned().fold(f64::MIN, f64::max));
+        if a1 - a0 < 1e-3 || b1 - b0 < 1e-3 {
+            bail!("pick angle lines further apart");
+        }
+        let n = 24;
+        let sa: Vec<P> = (0..n).map(|k| point_at(&la, a0 + (a1 - a0) * k as f64 / (n - 1) as f64)).collect();
+        let sb: Vec<P> = (0..n).map(|k| point_at(&lb, b0 + (b1 - b0) * k as f64 / (n - 1) as f64)).collect();
+        let mut centre: Vec<P> = sa.iter().zip(&sb).map(|(p, q)| (*p + *q) * 0.5).collect();
+        for _ in 0..30 {
+            let old = centre.clone();
+            for k in 1..n - 1 {
+                centre[k] = (old[k - 1] + old[k] * 2.0 + old[k + 1]) * 0.25;
+            }
+        }
+        let (w0, w1) = (sa[0].dist(sb[0]), sa[n - 1].dist(sb[n - 1]));
+        let mut na = Vec::with_capacity(n);
+        let mut nb = Vec::with_capacity(n);
+        for k in 0..n {
+            let t = k as f64 / (n - 1) as f64;
+            let (p, q) = (centre[k.saturating_sub(1)], centre[(k + 1).min(n - 1)]);
+            let d = q - p;
+            let len = d.x.hypot(d.y).max(1e-9);
+            let mut nrm = P::new(-d.y / len, d.x / len);
+            if (sa[k] - centre[k]).x * nrm.x + (sa[k] - centre[k]).y * nrm.y < 0.0 {
+                nrm = nrm * -1.0;
+            }
+            let half = (w0 + (w1 - w0) * t) / 2.0;
+            na.push(centre[k] + nrm * half);
+            nb.push(centre[k] - nrm * half);
+        }
+        // The rails rebuilt: before the stretch as they were, the stretch
+        // smooth, after it as they were.
+        let rebuild = |line: &[P], s0: f64, s1: f64, mid: &[P]| -> SubPath {
+            let total: f64 = line.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>().max(1e-9);
+            let mut acc = 0.0;
+            let mut before = vec![line[0]];
+            let mut after = Vec::new();
+            for w in line.windows(2) {
+                acc += w[0].dist(w[1]);
+                let s = acc / total;
+                if s < s0 - 1e-6 {
+                    before.push(w[1]);
+                } else if s > s1 + 1e-6 {
+                    after.push(w[1]);
+                }
+            }
+            if s0 <= 1e-6 {
+                before.clear();
+            }
+            let pts: Vec<P> = before.into_iter().chain(mid.iter().copied()).chain(after).collect();
+            rail(&pts)
+        };
+        path[ra] = rebuild(&la, a0, a1, &na);
+        path[rb] = rebuild(&lb, b0, b1, &nb);
+        self.set_path(i, &path)
+    }
+
     /// Shape `i`'s path and its two rails' places in it.
     fn rails_of(&self, i: usize) -> Result<(BezPath, usize, usize)> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no object {i}"))?;
@@ -1388,6 +1496,21 @@ mod tests {
         let mid = (path[0].anchors[0].p + path[1].anchors[1].p) * 0.5;
         d.cut_satin_at(i, mid).unwrap();
         assert_eq!(d.shapes.iter().filter(|s| s.params.rails.is_some()).count(), 2);
+    }
+
+    #[test]
+    fn between_two_angle_lines_the_rails_even_out() {
+        // A bar whose top rail dips in the middle; angle lines at each end.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <path id="bar satin rails=1+2" d="M 10 2 L 30 2 L 32 4 L 34 2 L 50 2 M 10 8 L 50 8 M 12 1 L 12 9 M 48 1 L 48 9" fill="none" stroke="#000" stroke-width="0.5"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = d.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        d.even_between_rungs(i, &[2, 3]).unwrap();
+        let path = d.edit_path(i).unwrap();
+        let top: Vec<f64> = path[0].anchors.iter().map(|a| a.p.y).collect();
+        let (lo, hi) = (top.iter().cloned().fold(f64::MAX, f64::min), top.iter().cloned().fold(f64::MIN, f64::max));
+        assert!(hi - lo < 10.0, "the dip evened out: {top:?}");
     }
 
     #[test]

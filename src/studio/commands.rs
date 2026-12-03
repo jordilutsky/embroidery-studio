@@ -446,6 +446,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::Uniform(0), "Even Width", plain(Key::U)),
                         Item(Action::Uniform(1), "Taper Both Ends", None),
                         Item(Action::Uniform(2), "Taper One End", None),
+                        Item(Action::Uniform(3), "Even Between Picked Angle Lines", None),
                     ],
                 ),
                 Sep,
@@ -1194,6 +1195,21 @@ impl Studio {
                 }
             }
             Action::Uniform(how) => {
+                // Between picked angle lines (a satin built with rails).
+                if how == 3 {
+                    let Some(i) = self.sel_index() else { return };
+                    let rungs: Vec<usize> = {
+                        let mut v: Vec<usize> = self.path_edit.selected.iter().map(|r| r.0).collect();
+                        v.sort_unstable();
+                        v.dedup();
+                        v
+                    };
+                    match self.structural(|d| d.even_between_rungs(i, &rungs)) {
+                        Ok(()) => self.status = tr("Evened out between your angle lines.").into(),
+                        Err(e) => self.status = tr!("Couldn't even it out: {error}", error = format!("{e:#}")),
+                    }
+                    return;
+                }
                 let taper = match how {
                     1 => zigzag::document::Taper::Both,
                     2 => zigzag::document::Taper::One,
