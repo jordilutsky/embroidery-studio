@@ -700,7 +700,10 @@ impl Studio {
         // A hole (an empty space inside a shape), pointed at with the arrow:
         // lit pale pink with its outline; a double-click fills it in as a
         // shape of its own.
-        if self.tool == Tool::Select && self.drag.is_none() && !self.doc.shapes.is_empty() {
+        // (The double-click read from the pointer itself: the arrow's own
+        // handling of the press — a box begun, a move begun — mustn't hide it.)
+        let dbl = resp.hovered() && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
+        if self.tool == Tool::Select && (self.drag.is_none() || dbl) && !self.doc.shapes.is_empty() {
             if let Some(h) = resp.hover_pos().map(|s| self.view.to_design(rect, s)).or(self.view_tools.capture_hover) {
                 let over_shape = crate::canvas::hit_test_where(&self.doc.shapes, h, 0.0, |i| !self.doc.shapes[i].params.hidden()).is_some();
                 let hole = if over_shape {
@@ -726,7 +729,10 @@ impl Studio {
                             painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, Color32::from_rgb(236, 72, 153))));
                         }
                     }
-                    if resp.double_clicked() {
+                    if dbl || resp.double_clicked() {
+                        // (A box or move the press began is let go of.)
+                        self.marquee = None;
+                        self.drag = None;
                         let mut made = None;
                         match self.structural(|d| {
                             made = Some(d.area_to_shape(i, &area, zigzag::params::Kind::Fill)?);
@@ -1146,7 +1152,7 @@ mod tests {
         }
         h.run_steps(3);
         let st = h.state();
-        assert_eq!(st.doc.shapes.len(), shapes + 1, "{}", st.status);
+        assert_eq!(st.doc.shapes.len(), shapes + 1, "{} (drag {}, marquee {:?}, selected {:?})", st.status, st.drag.is_some(), st.marquee, st.sel_indices());
         let j = st.sel_index().expect("the new shape is selected");
         assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Fill));
         // It is the hole: 16 mm across.
