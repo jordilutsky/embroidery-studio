@@ -5982,22 +5982,51 @@ impl Studio {
         };
         let count = subjects.len();
         let name = self.names.get(i).cloned().unwrap_or_default();
-        // The size of what's selected, always in sight (to change it: the
-        // Transform panel).
+        // The size of what's selected, always in sight; type a new width or
+        // height to resize it (about the Transform panel's reference point,
+        // the other side following when the lock is on).
         let b = self.selection_bounds();
         if !b.is_empty() {
-            let (w, h) = (b.width() / 10.0, b.height() / 10.0);
-            ui.label(
-                egui::RichText::new(tr!(
-                    "Size  {w} × {h} mm  ({wi} × {hi} in)",
-                    w = format!("{w:.1}"),
-                    h = format!("{h:.1}"),
-                    wi = format!("{:.2}", w / 25.4),
-                    hi = format!("{:.2}", h / 25.4)
-                ))
-                .strong(),
-            )
-            .on_hover_text(tr("Width × height of what's selected. Type a new size in the Transform panel (Window › Transform)."));
+            let id = ui.id().with("selection size");
+            let now = (b.width() / 10.0, b.height() / 10.0);
+            let (mut w, mut h) = ui.data(|d| d.get_temp::<(f64, f64)>(id)).unwrap_or(now);
+            let (w0, h0) = (w, h);
+            let mut editing = false;
+            let mut done = false;
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(tr("Size")).strong());
+                let rw = ui
+                    .add(crate::units::drag_mm(&mut w, 0.5..=3000.0, 0.1))
+                    .on_hover_text(tr("Width of what's selected: type or drag to resize"))
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection width")));
+                ui.label("×");
+                let rh = ui
+                    .add(crate::units::drag_mm(&mut h, 0.5..=3000.0, 0.1))
+                    .on_hover_text(tr("Height of what's selected: type or drag to resize"))
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection height")));
+                for r in [&rw, &rh] {
+                    editing |= r.has_focus() || r.dragged();
+                    done |= r.lost_focus() || r.drag_stopped() || (r.changed() && !r.has_focus() && !r.dragged());
+                }
+            });
+            if self.layout.lock_aspect && now.0 > 1e-6 && now.1 > 1e-6 {
+                if (w - w0).abs() > 1e-9 {
+                    h = w * now.1 / now.0;
+                } else if (h - h0).abs() > 1e-9 {
+                    w = h * now.0 / now.1;
+                }
+            }
+            if done {
+                ui.data_mut(|d| d.remove::<(f64, f64)>(id));
+                if (w - now.0).abs() > 1e-3 || (h - now.1).abs() > 1e-3 {
+                    let r = self.layout.reference;
+                    let at = crate::layout::reference_point(&b, r);
+                    let m = crate::layout::panel_transform(&b, r, at, w * 10.0, h * 10.0);
+                    self.transform_selected(m, "Resized");
+                }
+            } else if editing {
+                ui.data_mut(|d| d.insert_temp(id, (w, h)));
+            }
         }
         if count > 1 {
             caption(
@@ -8777,7 +8806,8 @@ mod tests {
         // The Stitch panel says the size of what's selected.
         click(&mut h, "aa", false, false);
         h.run_steps(2);
-        assert!(h.query_by_label("Size  10.0 × 10.0 mm  (0.39 × 0.39 in)").is_some());
+        assert!(h.query_by_label("Selection width").is_some());
+        assert!(h.query_by_label("Selection height").is_some());
     }
 
     #[test]
