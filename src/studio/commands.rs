@@ -77,6 +77,8 @@ pub enum Action {
     Uniform(u8),
     /// Object › Deboss: the shape on top pressed into the fill under it.
     Deboss,
+    /// Window › Align: shows the panel with the Align buttons (Transform).
+    AlignPanel,
     Duplicate,
     Delete,
     SelectAll,
@@ -583,6 +585,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                 Item(Action::ShowIssues, "Issues", None),
                 Item(Action::Panel(PanelId::Stitch), "Stitch", None),
                 Item(Action::Panel(PanelId::Transform), "Transform", None),
+                Item(Action::AlignPanel, "Align", None),
                 Item(Action::Panel(PanelId::Lettering), "Lettering", None),
                 Item(Action::Panel(PanelId::Threads), "Threads", None),
                 Item(Action::Panel(PanelId::Document), "Document", None),
@@ -900,6 +903,7 @@ impl Studio {
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
+            Action::AlignPanel => true,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -993,6 +997,7 @@ impl Studio {
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
+            Action::AlignPanel => true,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1179,6 +1184,12 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::AlignPanel => {
+                if !self.dock.visible(PanelId::Transform) {
+                    self.dock.toggle(PanelId::Transform);
+                }
+                self.status = tr("Align: the buttons are in the Transform panel (Align to Selection or Hoop).").into();
+            }
             Action::Deboss => {
                 // The two selected: the one sewn first is the fill, the one
                 // on top what's pressed into it.
