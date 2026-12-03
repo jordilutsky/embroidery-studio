@@ -90,6 +90,9 @@ pub struct Settings {
     /// cuts it too: in a DST, a long jump out and back after the usual
     /// small ones.
     pub force_trim: bool,
+    /// Sewn strictly in the order listed (Layers / Sequence): the app
+    /// doesn't reshuffle objects of one thread into a shorter route.
+    pub keep_order: bool,
     /// Satins narrower than this on average (mm) get a warning. How narrow
     /// a column still sews cleanly depends on the fabric and the thread.
     pub narrow_satin_mm: f64,
@@ -166,6 +169,7 @@ impl Default for Settings {
             min_stitch_mm: DEFAULT_MIN_STITCH_MM,
             lock: Lock::default(),
             force_trim: false,
+            keep_order: false,
             narrow_satin_mm: DEFAULT_NARROW_SATIN_MM,
             chats: None,
         }
@@ -203,6 +207,7 @@ impl Settings {
                 }
                 "lock" => s.lock = Lock::parse(v).unwrap_or_default(),
                 "forcetrim" => s.force_trim = v == "1",
+                "keeporder" => s.keep_order = v == "1",
                 "chats" if is_chats_id(v) => s.chats = Some(v.into()),
                 "narrowsatin" => {
                     if let Some(m) = v.parse::<f64>().ok().filter(|m| m.is_finite()) {
@@ -257,6 +262,9 @@ impl Settings {
         }
         if self.force_trim {
             s.push_str(" forcetrim=1");
+        }
+        if self.keep_order {
+            s.push_str(" keeporder=1");
         }
         if self.narrow_satin_mm != DEFAULT_NARROW_SATIN_MM {
             s.push_str(&format!(
@@ -1266,6 +1274,7 @@ impl Document {
             min_stitch: self.settings.min_stitch_mm * 10.0 - 1e-6,
             narrow_satin: self.settings.narrow_satin_mm,
             letters: self.letter_marks(),
+            short_travel: !self.settings.keep_order,
             ..Default::default()
         }
     }

@@ -4066,6 +4066,9 @@ impl Studio {
                 }
             });
         }
+        if self.dock_ui.in_sequence && self.planner.pending {
+            caption(ui, tr("Still planning… the list updates in a moment."));
+        }
         self.refresh_letters();
         let rows = self.object_rows();
         // A letter's row: what's said of the thread after it.
@@ -7186,6 +7189,10 @@ impl Studio {
             fm.row(tr("Order"), |ui, _| {
                 ui.checkbox(&mut self.doc.settings.hat_order, tr("Cap order"))
                     .on_hover_text(tr("Sew from the center out and the bottom up, grouping colors, so puckering is pushed away"));
+            });
+            fm.row("", |ui, _| {
+                ui.checkbox(&mut self.doc.settings.keep_order, tr("Sew in my order"))
+                    .on_hover_text(tr("Ticked: sewn exactly in the order of your Layers / Sequence list, nothing reshuffled. Unticked: pieces of one thread next to each other may be sewn in a shorter route."));
             });
             fm.row(tr("Travel"), |ui, _| {
                 let mut never = !self.doc.settings.over_sewn;
