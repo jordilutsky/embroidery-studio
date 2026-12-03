@@ -96,6 +96,9 @@ pub struct ViewTools {
     pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
     /// Return pressed with an area picked: made Satin (the default).
     pub wand_enter: bool,
+    /// For a script's screenshot (`ZIGZAG_CAPTURE_HOVER`): where the pointer
+    /// is taken to be when there's none.
+    pub capture_hover: Option<zigzag::geom::P>,
     /// A wall's end being dragged (from scratch): where it was, where it is.
     pub wall_drag: Option<(zigzag::geom::P, zigzag::geom::P)>,
     /// The straight stretch of wall being bent (its two ends), when the
@@ -235,6 +238,7 @@ impl Default for ViewTools {
             eyedrop_mode: 0,
             wand: None,
             wand_enter: false,
+            capture_hover: None,
             wall_drag: None,
             wall_bend: None,
             linked_points: false,
@@ -697,7 +701,7 @@ impl Studio {
         // lit pale pink with its outline; a double-click fills it in as a
         // shape of its own.
         if self.tool == Tool::Select && self.drag.is_none() && !self.doc.shapes.is_empty() {
-            if let Some(h) = resp.hover_pos().map(|s| self.view.to_design(rect, s)) {
+            if let Some(h) = resp.hover_pos().map(|s| self.view.to_design(rect, s)).or(self.view_tools.capture_hover) {
                 let over_shape = crate::canvas::hit_test_where(&self.doc.shapes, h, 0.0, |i| !self.doc.shapes[i].params.hidden()).is_some();
                 let hole = if over_shape {
                     None

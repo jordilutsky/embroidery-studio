@@ -490,6 +490,26 @@ impl Studio {
             if let Some(k) = std::env::var("ZIGZAG_CAPTURE_SELECT").ok().and_then(|v| v.parse::<usize>().ok()) {
                 s.select_index(Some(k));
             }
+            // A point (mm, the artwork's own coordinates) the pointer is
+            // taken to be at: ZIGZAG_CAPTURE_HOVER=x,y. And ZIGZAG_CAPTURE_WAND=x,y:
+            // N's click inside an area there, on the selected shape.
+            // ("c": the middle of what's selected.)
+            let mid = s.sel_index().map(|k| shape_bounds(&s.doc.shapes[k]).center());
+            let at = |name: &str| -> Option<P> {
+                let v = std::env::var(name).ok()?;
+                if v == "c" {
+                    return mid;
+                }
+                let (x, y) = v.split_once(',')?;
+                Some(P::new(x.trim().parse::<f64>().ok()? * 10.0, y.trim().parse::<f64>().ok()? * 10.0))
+            };
+            s.view_tools.capture_hover = at("ZIGZAG_CAPTURE_HOVER");
+            if let Some(q) = at("ZIGZAG_CAPTURE_WAND")
+                && let Some(k) = s.sel_index()
+                && let Some(area) = s.doc.area_at(k, &[], q)
+            {
+                s.view_tools.wand = Some((s.doc.shapes[k].uid, area));
+            }
             // (And the agent's panel out of the way: ZIGZAG_CAPTURE_NO_AGENT.)
             if std::env::var_os("ZIGZAG_CAPTURE_NO_AGENT").is_some() && s.dock.visible(crate::dock::PanelId::Agent) {
                 s.dock.toggle(crate::dock::PanelId::Agent);
