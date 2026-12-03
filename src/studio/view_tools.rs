@@ -94,6 +94,8 @@ pub struct ViewTools {
     /// N's Magic Wand: an area clicked inside (flooded to the outline and
     /// walls), lit pale pink, waiting for its stitch: (the shape's uid, it).
     pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
+    /// Return pressed with an area picked: made Satin (the default).
+    pub wand_enter: bool,
     /// A wall's end being dragged (from scratch): where it was, where it is.
     pub wall_drag: Option<(zigzag::geom::P, zigzag::geom::P)>,
     /// The straight stretch of wall being bent (its two ends), when the
@@ -232,6 +234,7 @@ impl Default for ViewTools {
             vector_view: false,
             eyedrop_mode: 0,
             wand: None,
+            wand_enter: false,
             wall_drag: None,
             wall_bend: None,
             linked_points: false,
@@ -1091,6 +1094,111 @@ mod tests {
         assert_eq!(h.state().doc.shapes.len(), 2);
         assert_eq!(h.state().doc.shapes[1].params.kind, Some(Kind::Run));
         assert_eq!(h.state().undo.len(), 2);
+    }
+
+    /// A studio window with `svg` in it, fitted to the canvas.
+    fn studio_svg(svg: &str) -> Harness<'static, Studio> {
+        let s = crate::pieces::tests::studio_with(svg);
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 1000.0))
+            .build_ui_state(|ui, s: &mut Studio| s.frame(ui), s);
+        h.run_steps(2);
+        h.state_mut().fit_view();
+        h.run_steps(4);
+        h
+    }
+
+    fn screen(h: &Harness<'_, Studio>, q: zigzag::geom::P) -> Pos2 {
+        let st = h.state();
+        st.view.to_screen(st.canvas_rect, q)
+    }
+
+    /// A square with a square hole in it (an "eye"), 40 mm, the hole 16 mm.
+    const RING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="face fill" fill="#123456" fill-rule="evenodd" d="M10 10 L50 10 L50 50 L10 50 Z M22 22 L38 22 L38 38 L22 38 Z"/>
+    </svg>"##;
+
+    #[test]
+    fn hovering_a_hole_with_the_arrow_lights_it_and_a_double_click_fills_it() {
+        let mut h = studio_svg(RING);
+        h.state_mut().tool = Tool::Select;
+        h.run_steps(1);
+        let shapes = h.state().doc.shapes.len();
+        // The hole's middle (design units: 0.1 mm, from the artwork's
+        // own coordinates).
+        let b = crate::app::shape_bounds(&h.state().doc.shapes[0]);
+        let c = screen(&h, b.center());
+        assert!(h.state().canvas_rect.contains(c));
+        h.hover_at(c);
+        h.run_steps(3);
+        assert!(h.state().status.contains("A hole"), "pointing at it says so: {}", h.state().status);
+        // Double-click (egui counts clicks by its clock: after a pause).
+        h.run_steps(30);
+        for _ in 0..2 {
+            h.drag_at(c);
+            h.run_steps(1);
+            h.drop_at(c);
+            h.run_steps(1);
+        }
+        h.run_steps(3);
+        let st = h.state();
+        assert_eq!(st.doc.shapes.len(), shapes + 1, "{}", st.status);
+        let j = st.sel_index().expect("the new shape is selected");
+        assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Fill));
+        // It is the hole: 16 mm across.
+        let nb = crate::app::shape_bounds(&st.doc.shapes[j]);
+        assert!((nb.width() - 160.0).abs() < 5.0 && (nb.height() - 160.0).abs() < 5.0, "{nb:?}");
+        assert!(st.design.per_shape[j] > 0 || st.planner.pending, "it sews");
+    }
+
+    #[test]
+    fn n_clicked_inside_an_area_lights_it_pink_and_return_makes_it_satin() {
+        let mut h = studio_svg(crate::pieces::tests::BAR);
+        // Started from scratch (outline only), selected, N.
+        h.state_mut()
+            .structural(|d| {
+                d.shapes[0].params.kind = Some(Kind::Skip);
+                Ok(())
+            })
+            .unwrap();
+        h.state_mut().select_index(Some(0));
+        h.state_mut().tool = Tool::Rails;
+        h.run_steps(3);
+        let b = crate::app::shape_bounds(&h.state().doc.shapes[0]);
+        let c = screen(&h, b.center());
+        click_at(&mut h, c);
+        assert!(h.state().view_tools.wand.is_some(), "the area is picked: {}", h.state().status);
+        // Return: Satin, the default.
+        h.key_press(Key::Enter);
+        h.run_steps(4);
+        let st = h.state();
+        assert!(st.view_tools.wand.is_none(), "{}", st.status);
+        let j = st.sel_index().expect("what it made is selected");
+        assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Satin), "{}", st.status);
+        assert_ne!(j, 0);
+
+        // Again, and Fill from the pop-up this time.
+        h.state_mut().select_index(Some(0));
+        h.run_steps(2);
+        click_at(&mut h, c);
+        assert!(h.state().view_tools.wand.is_some(), "{}", h.state().status);
+        let before = h.state().doc.shapes.len();
+        {
+            use egui_kittest::kittest::Queryable;
+            // The pop-up's Fill (on the canvas, lower left; the Stitch
+            // panel has a Fill tile too).
+            let canvas = h.state().canvas_rect;
+            let fill = h
+                .query_all_by_label("Fill")
+                .find(|n| canvas.contains(n.rect().center()))
+                .expect("Fill in the pop-up");
+            fill.click();
+        }
+        h.run_steps(4);
+        let st = h.state();
+        assert_eq!(st.doc.shapes.len(), before + 1, "{}", st.status);
+        let j = st.sel_index().unwrap();
+        assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Fill));
     }
 
     #[test]

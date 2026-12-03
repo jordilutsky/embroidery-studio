@@ -9944,7 +9944,7 @@ mod tests {
         let path =
             std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/badge.svg"));
         let mut h = Harness::builder()
-            .with_size(Vec2::new(1400.0, 1100.0))
+            .with_size(Vec2::new(1400.0, 1400.0))
             .with_step_dt(1.0 / 60.0)
             .build_ui_state(
                 |ui, s: &mut Studio| s.frame(ui),

@@ -450,7 +450,10 @@ impl Studio {
         if let Some(q) = snap {
             painter.circle_stroke(to_s(q), 5.0, Stroke::new(1.5, Color32::WHITE));
         }
-        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if ui.input(|i| i.key_pressed(egui::Key::Enter)) && self.view_tools.wand.is_some() {
+            // Return with an area picked: Satin, the default.
+            self.view_tools.wand_enter = true;
+        } else if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             self.view_tools.scratch_rungs.clear();
             self.view_tools.scratch_made = None;
             self.view_tools.scratch_label = None;
@@ -953,10 +956,14 @@ impl Studio {
                         }
                     });
                     if self.view_tools.wand.is_some() {
-                        ui.label(tr("Make the pink area:"));
+                        if std::mem::take(&mut self.view_tools.wand_enter) {
+                            act = Some(Do::Make(Kind::Satin));
+                        }
+                        ui.label(tr("Make the pink area (Return: Satin):"));
                         ui.horizontal_wrapped(|ui| {
                             for (k, l) in [(Kind::Satin, tr("Satin")), (Kind::Fill, tr("Fill")), (Kind::Contour, tr("Contour")), (Kind::Skip, tr("Shape only"))] {
-                                if ui.button(l).clicked() {
+                                // (Satin, the default, lit.)
+                                if ui.add(egui::Button::new(l).selected(k == Kind::Satin)).clicked() {
                                     act = Some(Do::Make(k));
                                 }
                             }
