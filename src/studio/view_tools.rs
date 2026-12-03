@@ -105,6 +105,11 @@ pub struct ViewTools {
     pub fit_swap: bool,
     pub fit_overlap_mm: f64,
     pub fit_preview: Option<crate::needle_fit::FitPreview>,
+    /// X's yellow circles (spots that may sew lumpy or gappy): for which
+    /// revision and overlap, and the spots; worked out on a thread of their
+    /// own (the receiver while it's going).
+    pub uneven: Option<(u64, f64, Vec<(zigzag::geom::P, f64, bool)>)>,
+    pub uneven_job: Option<(u64, f64, std::sync::mpsc::Receiver<Vec<(zigzag::geom::P, f64, bool)>>)>,
     pub scratch_dot_drag: Option<(usize, bool)>,
     /// A travel line's green end being dragged: (its object's uid, where).
     pub route_end_drag: Option<(usize, zigzag::geom::P)>,
@@ -233,6 +238,8 @@ impl Default for ViewTools {
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
+            uneven: None,
+            uneven_job: None,
             scratch_dot_drag: None,
             route_end_drag: None,
             route_start_drag: None,

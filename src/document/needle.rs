@@ -35,6 +35,68 @@ impl Document {
         Ok(boolean::offset(&rings, rule, pull_mm * 10.0))
     }
 
+    /// Spots where the sewing may come out lumpy or gappy, for the X tool's
+    /// yellow circles: where one shape lies in under another past the
+    /// overlap asked for, in a narrow band along their edges (a background
+    /// under a whole letter is meant, and isn't marked), and where two
+    /// shapes leave a small gap of fabric between them. Each: its middle,
+    /// its size (design units) and whether it's a gap.
+    pub fn uneven_spots(&self, overlap_mm: f64) -> Vec<(P, f64, bool)> {
+        const MIN_AREA: f64 = 100.0; // 1 mm²
+        let shapes: Vec<(usize, Vec<Polyline>, (P, P))> = self
+            .shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.params.kind != Some(Kind::Skip))
+            .filter_map(|(i, _)| {
+                let (rings, rule) = self.fill_area(i).ok()?;
+                let norm = boolean::normalize(&rings, rule);
+                let mut lo = P::new(f64::MAX, f64::MAX);
+                let mut hi = P::new(f64::MIN, f64::MIN);
+                for q in norm.iter().flatten() {
+                    (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(q.x), lo.y.min(q.y), hi.x.max(q.x), hi.y.max(q.y));
+                }
+                (!norm.is_empty()).then_some((i, norm, (lo, hi)))
+            })
+            .take(300)
+            .collect();
+        let ev = |a: Vec<Polyline>, b: Vec<Polyline>, op: PathOp| {
+            boolean::pathfinder(&[(a, FillRule::EvenOdd), (b, FillRule::EvenOdd)], op)
+        };
+        let mut out = Vec::new();
+        let mark = |rings: &[Polyline], gap: bool, out: &mut Vec<(P, f64, bool)>| {
+            for r in rings.iter().filter(|r| r.len() >= 3 && boolean::ring_area(r) > MIN_AREA) {
+                let n = r.len() as f64;
+                let c = P::new(r.iter().map(|q| q.x).sum::<f64>() / n, r.iter().map(|q| q.y).sum::<f64>() / n);
+                let size = r.iter().map(|q| q.dist(c)).fold(0.0, f64::max).clamp(15.0, 150.0);
+                out.push((c, size, gap));
+            }
+        };
+        for (a, (ia, ra, (alo, ahi))) in shapes.iter().enumerate() {
+            for (ib, rb, (blo, bhi)) in shapes.iter().skip(a + 1) {
+                let m = GAP_REACH;
+                if alo.x > bhi.x + m || blo.x > ahi.x + m || alo.y > bhi.y + m || blo.y > ahi.y + m {
+                    continue;
+                }
+                // (The one sewn first is the back.)
+                let (back, front) = if ia < ib { (ra, *ib) } else { (rb, *ia) };
+                if let Ok(edge) = self.needle_edge(front) {
+                    let under = boolean::offset(&edge, FillRule::EvenOdd, -overlap_mm.max(0.0) * 10.0);
+                    let deep = ev(back.clone(), under, PathOp::Intersect);
+                    // Only narrow bands along the edges.
+                    if !deep.is_empty() && boolean::offset(&deep, FillRule::EvenOdd, -m).is_empty() {
+                        mark(&deep, false, &mut out);
+                    }
+                }
+                let both = ev(ra.clone(), rb.clone(), PathOp::Unite);
+                let closed = |x: &[Polyline]| boolean::offset(&boolean::offset(x, FillRule::EvenOdd, m), FillRule::EvenOdd, -m);
+                let gap = ev(ev(closed(&both), closed(ra), PathOp::MinusFront), closed(rb), PathOp::MinusFront);
+                mark(&gap, true, &mut out);
+            }
+        }
+        out
+    }
+
     /// What [`Document::needle_fit`] would take away from `back` (`close`
     /// false) or add to it (`close`): the area, design units, for showing
     /// before it's done. Empty: nothing to do there.
@@ -462,6 +524,28 @@ mod tests {
         <rect id="back fill pc=0" x="0" y="5" width="20" height="20" fill="#c00000"/>
         <rect id="front fill pc=0" x="16" y="5" width="20" height="20" fill="#0000c0"/>
     </svg>"##;
+
+    #[test]
+    fn spots_where_two_shapes_overlap_or_gap_are_marked() {
+        // Overlapping 4 mm along an edge: marked, not a gap.
+        let d = Document::from_svg(PAIR, "t", None).unwrap();
+        let spots = d.uneven_spots(0.5);
+        assert!(spots.iter().any(|s| !s.2), "{spots:?}");
+        // Two squares 2 mm apart: a gap.
+        let gap = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <rect id="a fill pc=0" x="0" y="5" width="20" height="20" fill="#c00000"/>
+            <rect id="b fill pc=0" x="22" y="5" width="20" height="20" fill="#0000c0"/>
+        </svg>"##;
+        let d = Document::from_svg(gap, "t", None).unwrap();
+        assert!(d.uneven_spots(0.5).iter().any(|s| s.2), "{:?}", d.uneven_spots(0.5));
+        // A small square wholly on a big one: meant, nothing marked.
+        let on = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+            <rect id="big fill pc=0" x="0" y="0" width="90" height="90" fill="#c00000"/>
+            <rect id="small fill pc=0" x="30" y="30" width="20" height="20" fill="#0000c0"/>
+        </svg>"##;
+        let d = Document::from_svg(on, "t", None).unwrap();
+        assert!(d.uneven_spots(0.5).is_empty(), "{:?}", d.uneven_spots(0.5));
+    }
 
     fn find(d: &Document, name: &str) -> usize {
         d.shapes.iter().position(|s| s.id.starts_with(name) && matches!(s.geometry, Geometry::Fill { .. })).unwrap()

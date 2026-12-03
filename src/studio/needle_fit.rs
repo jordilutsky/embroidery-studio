@@ -71,6 +71,48 @@ impl Studio {
             self.view_tools.fit_swap = false;
             self.view_tools.fit_preview = None;
         }
+        // Yellow circles: spots that may sew lumpy (overlaps past the
+        // overlap asked for) or leave fabric showing (small gaps), to lasso.
+        let (rev, ov) = (self.doc.rev(), self.view_tools.fit_overlap_mm);
+        let fresh = |r: u64, o: f64| r == rev && (o - ov).abs() < 1e-9;
+        if let Some((r, o, rx)) = self.view_tools.uneven_job.take() {
+            match rx.try_recv() {
+                Ok(spots) => {
+                    if fresh(r, o) {
+                        self.view_tools.uneven = Some((r, o, spots));
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.view_tools.uneven_job = Some((r, o, rx));
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+                }
+                Err(_) => {}
+            }
+        }
+        let have = self.view_tools.uneven.as_ref().is_some_and(|(r, o, _)| fresh(*r, *o));
+        let going = self.view_tools.uneven_job.as_ref().is_some_and(|(r, o, _)| fresh(*r, *o));
+        if !have && !going {
+            let doc = self.doc.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(doc.uneven_spots(ov));
+            });
+            self.view_tools.uneven_job = Some((rev, ov, rx));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some((_, _, spots)) = &self.view_tools.uneven {
+            let yellow = Color32::from_rgb(255, 204, 0);
+            for &(c, size, gap) in spots {
+                let r = (size * px) as f32 + 6.0;
+                painter.circle_stroke(to_s(c), r, Stroke::new(2.5, yellow));
+                if gap {
+                    painter.circle_stroke(to_s(c), r - 4.0, Stroke::new(1.0, yellow));
+                }
+            }
+            if resp.hovered() && self.view_tools.fit_area.is_empty() && self.view_tools.fit_lasso.is_empty() && !spots.is_empty() {
+                self.status = tr!("{n} yellow spots may sew uneven (single ring: overlap, double ring: gap). Lasso one: Delete trims, Shift+X then Return closes a gap.", n = spots.len());
+            }
+        }
         let ring: &[P] = if self.view_tools.fit_lasso.is_empty() { &self.view_tools.fit_area } else { &self.view_tools.fit_lasso };
         if ring.len() > 1 {
             let mut pts: Vec<Pos2> = ring.iter().map(|&q| to_s(q)).collect();
