@@ -478,8 +478,37 @@ impl Studio {
             && let Some(&e) = closes.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>().iter().find(|&&e| to_s(e).distance(pos) <= REACH)
         {
             self.view_tools.wall_drag = Some((e, e));
+            self.view_tools.wall_bend = None;
+        } else if resp.drag_started()
+            && self.view_tools.wall_drag.is_none()
+            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(&(a, b)) = closes.iter().find(|&&(a, b)| {
+                let q = view.to_design(rect, pos);
+                project(a, b, q).1 <= tol && to_s(a).distance(pos) > REACH && to_s(b).distance(pos) > REACH
+            })
+        {
+            // Grabbed in the middle of a straight stretch: it bends.
+            let q = view.to_design(rect, pos);
+            self.view_tools.wall_drag = Some((q, q));
+            self.view_tools.wall_bend = Some((a, b));
         }
         if let Some((from, _)) = self.view_tools.wall_drag {
+            // While bending, show the arc it'll make.
+            if let (Some((a, b)), Some(h)) = (self.view_tools.wall_bend, hover) {
+                let mid = a.lerp(b, 0.5);
+                let c = P::new(2.0 * h.x - mid.x, 2.0 * h.y - mid.y);
+                let pts: Vec<Pos2> = (0..=16)
+                    .map(|j| {
+                        let t = j as f64 / 16.0;
+                        let u = 1.0 - t;
+                        to_s(P::new(
+                            u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
+                            u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
+                        ))
+                    })
+                    .collect();
+                painter.add(egui::Shape::line(pts, Stroke::new(2.5, Color32::from_rgb(0, 200, 80))));
+            }
             if let Some(h) = hover {
                 self.view_tools.wall_drag = Some((from, h));
                 painter.circle_filled(to_s(h), 5.0, Color32::from_rgb(0, 200, 80));
@@ -489,10 +518,14 @@ impl Studio {
                     && from.dist(to) > 0.5
                 {
                     let owners: Vec<usize> = srcs.to_vec();
+                    let bend = self.view_tools.wall_bend.take();
                     let done = self.structural(|d| {
                         let mut any = false;
                         for &k in &owners {
-                            any |= d.move_split_point(k, from, to).is_ok();
+                            any |= match bend {
+                                Some((a, b)) => d.bend_split(k, a, b, to).is_ok(),
+                                None => d.move_split_point(k, from, to).is_ok(),
+                            };
                         }
                         if !any {
                             anyhow::bail!("no wall ends there");
@@ -500,7 +533,7 @@ impl Studio {
                         Ok(())
                     });
                     self.status = match done {
-                        Ok(()) => tr("Wall moved.").into(),
+                        Ok(()) => if bend.is_some() { tr("Wall curved.").into() } else { tr("Wall moved.").into() },
                         Err(e) => format!("{e:#}"),
                     };
                     let srcs = self.scratch_shapes();
@@ -508,6 +541,7 @@ impl Studio {
                         self.scratch_rebuild(&srcs);
                     }
                 }
+                self.view_tools.wall_bend = None;
             }
             return;
         }

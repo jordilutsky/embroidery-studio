@@ -96,6 +96,9 @@ pub struct ViewTools {
     pub wand: Option<(usize, Vec<zigzag::geom::Polyline>)>,
     /// A wall's end being dragged (from scratch): where it was, where it is.
     pub wall_drag: Option<(zigzag::geom::P, zigzag::geom::P)>,
+    /// The straight stretch of wall being bent (its two ends), when the
+    /// drag began on the middle of it rather than on a point.
+    pub wall_bend: Option<(zigzag::geom::P, zigzag::geom::P)>,
     /// Direct Selection's Linked points: moving or deleting a point moves
     /// or deletes the matching point of the shapes stacked with it.
     pub linked_points: bool,
@@ -225,6 +228,7 @@ impl Default for ViewTools {
             eyedrop_mode: 0,
             wand: None,
             wall_drag: None,
+            wall_bend: None,
             linked_points: false,
             fit_swap: false,
             fit_overlap_mm: 0.3,

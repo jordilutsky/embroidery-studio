@@ -4110,27 +4110,6 @@ impl Studio {
             self.route_hover = None;
         }
         self.draw_isolation(&painter, rect);
-        // Big and plain while stitches are being worked out, so it's clear
-        // the app is busy, not stuck.
-        if self.planner.pending || self.satin_pending.borrow().is_some() {
-            let font = egui::FontId::proportional(18.0);
-            let text = tr("Working on stitches…");
-            let galley = painter.layout_no_wrap(text.to_string(), font, Color32::WHITE);
-            let size = galley.size() + Vec2::new(64.0, 22.0);
-            let pill = Rect::from_center_size(
-                Pos2::new(rect.center().x, rect.top() + 18.0 + size.y / 2.0),
-                size,
-            );
-            painter.rect_filled(pill, size.y / 2.0, Color32::from_rgba_unmultiplied(30, 30, 34, 225));
-            // A turning dot, like a spinner.
-            let t = ui.input(|i| i.time) as f32;
-            let c = Pos2::new(pill.left() + 24.0, pill.center().y);
-            painter.circle_stroke(c, 8.0, Stroke::new(2.5, Color32::from_white_alpha(60)));
-            let a = t * 6.0;
-            painter.circle_filled(c + Vec2::new(a.cos(), a.sin()) * 8.0, 3.0, Color32::WHITE);
-            painter.galley(Pos2::new(pill.left() + 42.0, pill.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-        }
         if self.view_tools.density {
             self.density_map().draw(&painter, rect, &self.view);
         }

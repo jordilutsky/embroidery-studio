@@ -1029,6 +1029,51 @@ impl Document {
         Ok(moved)
     }
 
+    /// Bend the straight stretch `a`–`b` of one of object `i`'s split lines
+    /// (walls) into a smooth arc through `through`, kept as short straight
+    /// steps (each step's ends can be dragged after, like any wall point).
+    pub fn bend_split(&mut self, i: usize, a: P, b: P, through: P) -> Result<()> {
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        let lines = s.params.splits.as_mut().ok_or_else(|| anyhow!("no walls"))?;
+        let near = |l: &[f64; 4]| {
+            let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+            if p.dist(a) < 1.5 && q.dist(b) < 1.5 {
+                Some(false)
+            } else if p.dist(b) < 1.5 && q.dist(a) < 1.5 {
+                Some(true)
+            } else {
+                None
+            }
+        };
+        let (k, flipped) = lines
+            .iter()
+            .enumerate()
+            .find_map(|(k, l)| near(l).map(|f| (k, f)))
+            .ok_or_else(|| anyhow!("no wall there"))?;
+        let (a, b) = if flipped { (b, a) } else { (a, b) };
+        // A curve through `through` halfway along: control point so the
+        // quadratic passes there at t = 0.5.
+        let mid = a.lerp(b, 0.5);
+        let c = P::new(2.0 * through.x - mid.x, 2.0 * through.y - mid.y);
+        const STEPS: usize = 8;
+        let at = |t: f64| {
+            let u = 1.0 - t;
+            P::new(
+                u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
+                u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
+            )
+        };
+        let pts: Vec<P> = (0..=STEPS).map(|j| at(j as f64 / STEPS as f64)).collect();
+        let r = |v: f64| (v / 10.0 * 1000.0).round() / 1000.0;
+        let new: Vec<[f64; 4]> = pts
+            .windows(2)
+            .map(|w| [r(w[0].x), r(w[0].y), r(w[1].x), r(w[1].y)])
+            .collect();
+        lines.splice(k..=k, new);
+        s.params.pieces = None;
+        self.sync()
+    }
+
     /// Take away filled satin `i`'s split lines that match `lines` (design
     /// units, either way round).
     pub fn remove_splits(&mut self, i: usize, lines: &[(P, P)]) -> Result<()> {
@@ -1594,6 +1639,26 @@ mod tests {
         let ends: Vec<P> = d.shapes[0].params.splits.clone().unwrap().iter().flat_map(|l| [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)]).collect();
         assert_eq!(ends.iter().filter(|e| e.dist(to) < 1.0).count(), 2);
         assert!(!ends.iter().any(|e| e.dist(b) < 1.0));
+    }
+
+    #[test]
+    fn a_wall_grabbed_in_the_middle_bends_into_an_arc() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <rect id="sq skip" x="10" y="10" width="40" height="40" fill="#123456"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let (a, b) = (P::new(-200.0, 0.0), P::new(200.0, 0.0));
+        d.add_closing_line(0, a, b).unwrap();
+        let through = P::new(0.0, 80.0);
+        d.bend_split(0, a, b, through).unwrap();
+        let lines = d.shapes[0].params.splits.clone().unwrap();
+        assert_eq!(lines.len(), 8, "an arc in short steps");
+        let pts: Vec<P> = lines.iter().flat_map(|l| [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)]).collect();
+        // Still from a to b, and through where it was dragged to.
+        assert!(pts.iter().any(|e| e.dist(a) < 1.0) && pts.iter().any(|e| e.dist(b) < 1.0));
+        assert!(pts.iter().any(|e| e.dist(through) < 1.0), "{pts:?}");
+        // Each point after is draggable like any wall point.
+        assert!(d.move_split_point(0, through, P::new(0.0, 100.0)).unwrap() >= 2);
     }
 
     #[test]

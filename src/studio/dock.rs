@@ -5997,13 +5997,13 @@ impl Studio {
                 ui.label(egui::RichText::new(tr("Size")).strong());
                 let rw = ui
                     .add(crate::units::drag_mm(&mut w, 0.5..=3000.0, 0.1))
-                    .on_hover_text(tr("Width of what's selected: type or drag to resize"))
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection width")));
+                    .on_hover_text(tr("Width of what's selected: type or drag to resize"));
+                rw.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection width")));
                 ui.label("×");
                 let rh = ui
                     .add(crate::units::drag_mm(&mut h, 0.5..=3000.0, 0.1))
-                    .on_hover_text(tr("Height of what's selected: type or drag to resize"))
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection height")));
+                    .on_hover_text(tr("Height of what's selected: type or drag to resize"));
+                rh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection height")));
                 for r in [&rw, &rh] {
                     editing |= r.has_focus() || r.dragged();
                     done |= r.lost_focus() || r.drag_stopped() || (r.changed() && !r.has_focus() && !r.dragged());
@@ -6250,7 +6250,7 @@ impl Studio {
                     );
                 }
                 // (A fill that fades sews none: no box to say it does.)
-                if pr.fill_fade() == 0.0 && fm.advanced(pr.underlay.is_some()) {
+                if pr.fill_fade() == 0.0 {
                     fm.row(tr("Underlay"), |ui, _| {
                         underlay_box(
                             ui,
