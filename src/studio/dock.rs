@@ -7256,7 +7256,7 @@ fn mark_button(ui: &mut egui::Ui, p: &theme::Pal, mark: Mark, label: &str, on: b
 
 /// A mark in a Sequence row's two command places.
 #[derive(Clone, Copy, PartialEq)]
-enum Mark {
+pub(crate) enum Mark {
     /// A cut: scissors.
     Trim,
     /// The machine stops: a square.
@@ -7274,7 +7274,7 @@ enum Mark {
 }
 
 /// Paint `mark` in the middle of `r`.
-fn paint_mark(painter: &egui::Painter, r: Rect, mark: Mark, c: Color32) {
+pub(crate) fn paint_mark(painter: &egui::Painter, r: Rect, mark: Mark, c: Color32) {
     let b = Rect::from_center_size(r.center(), Vec2::splat(12.0));
     let at = |x: f32, y: f32| Pos2::new(b.left() + x * b.width(), b.top() + y * b.height());
     let s = Stroke::new(1.2, c);

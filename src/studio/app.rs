@@ -4088,6 +4088,26 @@ impl Studio {
         if sewing.is_none() && self.plan_is_current() && self.drag.is_none() {
             self.draw_bridges(&painter, rect);
             self.route_handles(ui, &painter, rect);
+            // Scissors wherever the thread will be cut (unless the cut lines
+            // are hidden in Layers).
+            if !self.dock_ui.hide_cuts {
+                let red = Color32::from_rgb(255, 59, 48);
+                let mut last: Option<P> = None;
+                for (bi, block) in self.design.blocks.iter().enumerate() {
+                    for (ri, run) in block.runs.iter().enumerate() {
+                        let cut = (ri > 0 && run.trim_before) || (ri == 0 && bi > 0);
+                        if cut && let Some(at) = last {
+                            let c = self.view.to_screen(rect, at);
+                            if rect.contains(c) {
+                                let r = Rect::from_center_size(c + Vec2::new(9.0, -9.0), Vec2::splat(13.0));
+                                painter.rect_filled(r.expand(1.5), 3.0, Color32::from_white_alpha(220));
+                                crate::dock::paint_mark(&painter, r, crate::dock::Mark::Trim, red);
+                            }
+                        }
+                        last = run.pts.last().copied().or(last);
+                    }
+                }
+            }
             // D: each section's green and red dots, to drag.
             if self.view_tools.show_dots && !matches!(self.tool, Tool::JoinPieces | Tool::Walk) {
                 self.dot_handles(ui, &painter, rect);

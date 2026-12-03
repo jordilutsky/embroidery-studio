@@ -1188,7 +1188,7 @@ impl Studio {
                     sel.sort_unstable();
                     let (into, top) = (sel[0], sel[1]);
                     match self.structural(|d| d.deboss(into, top)) {
-                        Ok(()) => self.status = tr("Debossed: the top shape is pressed into the fill (it isn't sewn itself; change it and the press follows).").into(),
+                        Ok(()) => self.status = tr("Debossed: the top shape is pressed into the fill (the top shape is kept, not sewn).").into(),
                         Err(e) => self.status = format!("{e:#}"),
                     }
                 }
