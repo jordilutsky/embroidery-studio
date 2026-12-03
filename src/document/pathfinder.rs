@@ -1079,6 +1079,73 @@ mod tests {
         assert_eq!(again.shapes.len(), d.shapes.len());
     }
 
+    /// Stitch points of the planned design inside each of `bands` (y from,
+    /// y to), and the bands: the united shape's pieces, top to bottom.
+    fn per_piece(d: &Document) -> Vec<usize> {
+        let mut bands: Vec<(f64, f64)> = d
+            .shapes
+            .iter()
+            .enumerate()
+            .flat_map(|(i, _)| {
+                let (rings, rule) = d.area(i);
+                boolean::parts(&rings, rule)
+                    .into_iter()
+                    .map(|p| {
+                        let ys = p.iter().flatten().map(|q| q.y);
+                        (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        bands.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let plan = crate::design::plan("t", &d.shapes, &d.plan_options());
+        let pts: Vec<P> = plan.blocks.iter().flat_map(|b| &b.runs).flat_map(|r| r.pts.clone()).collect();
+        bands
+            .iter()
+            .map(|&(lo, hi)| pts.iter().filter(|q| q.y >= lo - 1.0 && q.y <= hi + 1.0).count())
+            .collect()
+    }
+
+    #[test]
+    fn letters_apart_united_fade_as_one_gradient_across_them_all() {
+        // Three squares that don't touch, one above the other: a word.
+        let word = sq("a", 20.0, 0.0, 15.0, "#cc0000")
+            + &sq("b", 20.0, 22.0, 15.0, "#cc0000")
+            + &sq("c", 20.0, 44.0, 15.0, "#cc0000");
+        let faded = |d: &mut Document| {
+            for s in &mut d.shapes {
+                s.params.fade = Some(80.0);
+                s.params.angle = Some(0.0);
+            }
+        };
+        // Each faded alone: every letter fades from whole to open on its own.
+        let mut apart = doc(&word);
+        faded(&mut apart);
+        let each = per_piece(&apart);
+        assert_eq!(each.len(), 3);
+        let (lo, hi) = (*each.iter().min().unwrap(), *each.iter().max().unwrap());
+        assert!(hi as f64 / (lo as f64) < 1.3, "each the same fade: {each:?}");
+
+        // United: one shape, though nothing touches.
+        let mut d = doc(&word);
+        let made = d
+            .run_pathfinder(&[vec![0], vec![1], vec![2]], Pathfinder::Unite)
+            .unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(d.shapes.len(), 1, "one shape of three pieces");
+        assert_eq!(boolean::parts(&d.area(0).0, d.area(0).1).len(), 3);
+        faded(&mut d);
+        let n = per_piece(&d);
+        assert_eq!(n.len(), 3);
+        // One fade across the word: thick in one end letter, thinner in
+        // the middle, thinnest in the other.
+        let (a, b, c) = (n[0] as f64, n[1] as f64, n[2] as f64);
+        let thinning = (a > b && b > c) || (c > b && b > a);
+        assert!(thinning, "one gradient across all three: {n:?}");
+        assert!(a.max(c) > 2.0 * a.min(c), "the ends differ well: {n:?}");
+        reopens(&d);
+    }
+
     #[test]
     fn divide_makes_a_shape_of_every_part() {
         let mut d = two();
