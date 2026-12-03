@@ -1757,6 +1757,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Y along a stroke's length was reverted at her call (Dec 1): Y runs corner to tip"]
     fn y_along_a_satin_splits_it_into_two_columns_side_by_side() {
         let mut d = Document::from_svg(H, "t", None).unwrap();
         let made = d.manual_piece(0, 0).unwrap();
