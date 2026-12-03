@@ -1111,6 +1111,8 @@ mod tests {
         let s = crate::pieces::tests::studio_with(svg);
         let mut h = Harness::builder()
             .with_size(Vec2::new(1400.0, 1000.0))
+            // (Frames 1/60 s apart, so two quick clicks make a double-click.)
+            .with_step_dt(1.0 / 60.0)
             .build_ui_state(|ui, s: &mut Studio| s.frame(ui), s);
         h.run_steps(2);
         h.state_mut().fit_view();
