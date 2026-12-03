@@ -420,6 +420,38 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Deboss (Object › Deboss): shape `top`'s outline pressed into fill
+    /// `into` — the fill's needles drop along it, so the word or shape
+    /// sinks in — and `top` itself not sewn (Don't Stitch), kept to change.
+    pub fn deboss(&mut self, into: usize, top: usize) -> Result<()> {
+        let lines: Vec<Vec<(f64, f64)>> = match &self.shapes.get(top).ok_or_else(|| anyhow!("no object {top}"))?.geometry {
+            Geometry::Fill { rings, .. } => rings
+                .iter()
+                .map(|r| {
+                    let mut l: Vec<(f64, f64)> = r.iter().map(|p| ((p.x / 10.0 * 100.0).round() / 100.0, (p.y / 10.0 * 100.0).round() / 100.0)).collect();
+                    if let Some(&f) = l.first() {
+                        l.push(f);
+                    }
+                    l
+                })
+                .collect(),
+            Geometry::Stroke { lines, .. } => lines
+                .iter()
+                .map(|(l, _)| l.iter().map(|p| ((p.x / 10.0 * 100.0).round() / 100.0, (p.y / 10.0 * 100.0).round() / 100.0)).collect())
+                .collect(),
+        };
+        if !matches!(self.shapes.get(into).map(|s| &s.geometry), Some(Geometry::Fill { .. })) {
+            bail!("pick the fill to press it into, and the shape or word on top of it");
+        }
+        let s = &mut self.shapes[into];
+        s.params.kind = Some(Kind::Fill);
+        s.params.stamp = Some(lines);
+        self.shapes[top].params.kind = Some(Kind::Skip);
+        self.sync()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,6 +512,26 @@ mod tests {
         assert_eq!(d.shapes.len(), n + 1);
         // Already one piece: left as it is.
         assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
+    }
+
+    #[test]
+    fn deboss_presses_a_shape_into_a_fill() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+            <rect id="base fill" x="0" y="0" width="50" height="50" fill="#c00000"/>
+            <rect id="word fill" x="15" y="15" width="20" height="20" fill="#ffffff"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let before = d.plan().per_shape[find(&d, "base")];
+        let (b, w) = (find(&d, "base"), find(&d, "word"));
+        d.deboss(b, w).unwrap();
+        let (b, w) = (find(&d, "base"), find(&d, "word"));
+        assert_eq!(d.shapes[w].params.kind, Some(Kind::Skip));
+        assert!(d.shapes[b].params.stamp.is_some());
+        let after = d.plan().per_shape[b];
+        assert!(after > before, "needles drop along the word: {after} vs {before}");
+        // Kept through saving.
+        let again = Document::from_svg(&d.to_svg().unwrap(), "t", None).unwrap();
+        assert!(again.shapes[find(&again, "base")].params.stamp.is_some());
     }
 
     #[test]

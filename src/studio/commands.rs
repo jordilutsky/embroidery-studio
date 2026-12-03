@@ -75,6 +75,8 @@ pub enum Action {
     AutoDigitize,
     /// Object › Uniform: a band redrawn clean (even, or tapering).
     Uniform(u8),
+    /// Object › Deboss: the shape on top pressed into the fill under it.
+    Deboss,
     Duplicate,
     Delete,
     SelectAll,
@@ -437,6 +439,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                 ),
                 Sep,
                 Item(Action::AutoDigitize, "Auto-Digitize", None),
+                Item(Action::Deboss, "Deboss (press the top shape into the fill)", None),
                 Sub(
                     "Uniform",
                     vec![
@@ -895,6 +898,7 @@ impl Studio {
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
+            Action::Deboss => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -987,6 +991,7 @@ impl Studio {
             Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
+            Action::Deboss => has_sel,
             Action::SelectAll
             | Action::GroupColors
             | Action::FitToHoop
@@ -1173,6 +1178,21 @@ impl Studio {
             Action::PasteInFront => self.paste_in_place(true),
             Action::PasteInBack => self.paste_in_place(false),
             Action::AlignObjects(op) => self.align_objects(op),
+            Action::Deboss => {
+                // The two selected: the one sewn first is the fill, the one
+                // on top what's pressed into it.
+                let mut sel = self.sel_indices();
+                if sel.len() != 2 {
+                    self.status = tr("Select two: the fill, and the shape or word on top of it.").into();
+                } else {
+                    sel.sort_unstable();
+                    let (into, top) = (sel[0], sel[1]);
+                    match self.structural(|d| d.deboss(into, top)) {
+                        Ok(()) => self.status = tr("Debossed: the top shape is pressed into the fill (it isn't sewn itself; change it and the press follows).").into(),
+                        Err(e) => self.status = format!("{e:#}"),
+                    }
+                }
+            }
             Action::Uniform(how) => {
                 let taper = match how {
                     1 => zigzag::document::Taper::Both,

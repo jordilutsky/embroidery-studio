@@ -367,6 +367,10 @@ pub struct Params {
     /// top), 2 pressed in (only the fill, its needles dropping along the
     /// ripple rows so they sink). `rul=1`.
     pub ripple_under: Option<u8>,
+    /// Deboss: lines pressed into a fill (mm, where they are in the
+    /// design): the fill's needles drop along them, so a word or shape
+    /// sinks into it. `stamp=X:Y+X:Y/…`, as `motif`.
+    pub stamp: Option<Vec<Vec<(f64, f64)>>>,
     /// Lines a filled satin is cut along before it's cut into columns
     /// (mm, from one point to another): Split (Y) at a sharp point, and at
     /// a crossing the front stroke's two edges, where the back stroke stops
@@ -727,6 +731,7 @@ impl Params {
             off: child.off.clone(),
             fwd: child.fwd.or(self.fwd),
             ripple_under: child.ripple_under.or(self.ripple_under),
+            stamp: child.stamp.clone().or_else(|| self.stamp.clone()),
             splits: child.splits.clone(),
             // (A walking path is a line: its stroke part keeps it one.)
             walk: child.walk.or(self.walk),
@@ -884,6 +889,7 @@ impl Params {
             // says it doesn't.)
             "fade" => self.fade = num.map(|v| v.clamp(-100.0, 100.0)),
             "motif" => self.motif = parse_motif(v),
+            "stamp" => self.stamp = parse_motif(v),
             "tile" => {
                 self.tile = v.split_once(':').and_then(|(w, h)| {
                     let n = |t: &str| t.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
@@ -1079,6 +1085,9 @@ impl Params {
         }
         if let Some(m) = &self.motif {
             t.push(format!("motif={}", format_motif(m)));
+        }
+        if let Some(m) = self.stamp.as_ref() {
+            t.push(format!("stamp={}", format_motif(m)));
         }
         if let Some((w, h)) = self.tile {
             t.push(format!("tile={}:{}", fmt_num(w), fmt_num(h)));

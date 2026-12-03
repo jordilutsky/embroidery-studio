@@ -2029,7 +2029,16 @@ fn fill_runs(
             groups.push(u);
         }
     }
-    let top_pattern = shape_motif(p);
+    // A deboss (stamp) presses its lines in where they are; else a motif.
+    let top_pattern = match p.stamp.as_ref() {
+        Some(lines) => Some(crate::stitch::motif::Motif {
+            lines: lines.iter().map(|l| l.iter().map(|&(x, y)| P::new(mm(x), mm(y)) - shape.origin).collect()).collect(),
+            w: 1.0e7,
+            h: 1.0e7,
+            layout: crate::stitch::motif::Layout::Grid,
+        }),
+        None => shape_motif(p),
+    };
     let top = FillParams {
         angle,
         spacing: mm(p.fill_spacing(f)),
