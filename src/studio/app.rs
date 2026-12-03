@@ -1274,6 +1274,20 @@ impl Studio {
             }
             return None;
         }
+        // Don't Stitch shapes: their shape in solid color under the stitches
+        // (the artwork, so it can be seen and built on).
+        if slot == 0 {
+            for sh in &self.doc.shapes {
+                if sh.params.kind == Some(zigzag::params::Kind::Skip)
+                    && !sh.params.hidden()
+                    && sh.params.rail_line != Some(true)
+                    && let zigzag::svg::Geometry::Fill { rings, .. } = &sh.geometry
+                {
+                    let c = Color32::from_rgba_unmultiplied(sh.color[0], sh.color[1], sh.color[2], 210);
+                    canvas::paint_solid(painter, rect, &self.view, rings, c);
+                }
+            }
+        }
         // Pieces hidden by their eye in Layers: left out of what's drawn.
         if slot == 0 && !self.dock_ui.hidden_pieces.is_empty() {
             let shown = self.design_without_hidden_pieces(d);
