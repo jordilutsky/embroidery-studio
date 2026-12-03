@@ -1191,7 +1191,8 @@ mod tests {
 
         // Again, and Fill from the pop-up this time.
         h.state_mut().select_index(Some(0));
-        h.run_steps(2);
+        // (A pause, as a person makes: two clicks this close are a double-click.)
+        h.run_steps(30);
         click_at(&mut h, c);
         assert!(h.state().view_tools.wand.is_some(), "{}", h.state().status);
         let before = h.state().doc.shapes.len();
