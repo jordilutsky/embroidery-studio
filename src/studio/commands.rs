@@ -1617,6 +1617,14 @@ impl Studio {
         if !ctx.egui_wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Y))
         {
+            // A green wall picked: Shift+Y makes it a cut (pink, separate
+            // objects), there and then.
+            if let Some((uid, line)) = self.view_tools.split_pick.take() {
+                self.set_tool(Tool::Split);
+                self.view_tools.split_trim = true;
+                self.wall_to_cut(uid, line);
+                return;
+            }
             self.set_tool(Tool::Split);
             self.view_tools.split_trim = true;
             self.status = tr("Shift+Y: draw a line across a shape (click one side, then the other): it is cut into separate objects along it.").into();

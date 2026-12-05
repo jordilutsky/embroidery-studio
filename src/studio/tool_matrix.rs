@@ -1,0 +1,256 @@
+//! Every line tool, with real clicks, on every kind of shape: two clicks
+//! and it lets go; Escape lets go, twice leaves; a line clicked then
+//! Delete goes. (Jordi's rules for her tools: the same on every shape.)
+
+#![cfg(test)]
+
+use crate::app::{Studio, Tool};
+use eframe::egui::{self, Key, Modifiers, Vec2};
+use egui_kittest::Harness;
+use zigzag::geom::P;
+
+fn svg(id: &str) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="{id}" fill="#123456" d="M20 20 L40 20 L40 70 L20 70 Z"/>
+    </svg>"##
+    )
+}
+
+/// The three kinds every tool must work on: a fill, a satin, Don't Stitch.
+const KINDS: [&str; 3] = ["bar_fill", "bar_satin", "bar_skip"];
+
+fn harness(src: &str) -> Harness<'static, Studio> {
+    let doc = zigzag::document::Document::from_svg(src, "t", None).unwrap();
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1200.0, 800.0))
+        .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(None, None));
+    h.state_mut().set_document(doc);
+    h.run_steps(3);
+    h
+}
+
+fn screen(h: &Harness<'_, Studio>, q: P) -> egui::Pos2 {
+    h.state().view.to_screen(h.state().canvas_rect, q)
+}
+
+fn click_px(h: &mut Harness<'_, Studio>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.run_steps(1);
+    h.drag_at(at);
+    h.run_steps(1);
+    h.drop_at(at);
+    h.run_steps(2);
+}
+
+fn click(h: &mut Harness<'_, Studio>, q: P) {
+    let at = screen(h, q);
+    click_px(h, at);
+}
+
+fn bounds(h: &Harness<'_, Studio>, i: usize) -> (P, P) {
+    crate::pieces::tests::bounds(h.state(), i)
+}
+
+fn esc(h: &mut Harness<'_, Studio>) {
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+}
+
+fn alt_click(h: &mut Harness<'_, Studio>, q: P) {
+    let at = screen(h, q);
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::ALT });
+    h.run_steps(2);
+}
+
+fn line_half_drawn(h: &Harness<'_, Studio>) -> bool {
+    let v = &h.state().view_tools;
+    v.split_from.is_some() || v.close_from.is_some() || !v.cut_pts.is_empty()
+}
+
+fn walls(h: &Harness<'_, Studio>) -> usize {
+    h.state().doc.shapes.iter().map(|s| s.params.splits.as_ref().map_or(0, Vec::len)).sum()
+}
+
+/// Shift+Y: two clicks across → split in two, and the line lets go (a
+/// third click starts a new line, not a chain). Escape lets go of it;
+/// Escape again leaves the tool. On a fill, a satin and Don't Stitch —
+/// selected or not.
+#[test]
+fn shift_y_two_clicks_split_and_let_go_on_every_kind() {
+    for kind in KINDS {
+        for selected in [false, true] {
+            let mut h = harness(&svg(kind));
+            if selected {
+                h.state_mut().set_selection(&[0]);
+                h.run_steps(1);
+            }
+            h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            h.run_steps(2);
+            assert_eq!(h.state().tool, Tool::Split, "{kind}");
+            assert!(h.state().view_tools.split_trim, "{kind}");
+            let (lo, hi) = bounds(&h, 0);
+            let y = (lo.y + hi.y) / 2.0;
+            click(&mut h, P::new(lo.x, y));
+            assert!(line_half_drawn(&h), "{kind} sel {selected}: first point down: {}", h.state().status);
+            click(&mut h, P::new(hi.x, y));
+            assert_eq!(h.state().doc.shapes.len(), 2, "{kind} sel {selected}: split in two: {}", h.state().status);
+            assert!(!line_half_drawn(&h), "{kind} sel {selected}: let go after two clicks");
+            assert_eq!(walls(&h), 0, "{kind} sel {selected}: no green line left over");
+            // A third click: a new line's first point, not the old line going on.
+            let y2 = lo.y + (hi.y - lo.y) * 0.2;
+            click(&mut h, P::new(lo.x, y2));
+            assert!(line_half_drawn(&h), "{kind} sel {selected}: a fresh line");
+            esc(&mut h);
+            assert!(!line_half_drawn(&h), "{kind} sel {selected}: Escape lets go");
+            assert_eq!(h.state().tool, Tool::Split, "{kind} sel {selected}: still Shift+Y after one Escape");
+            esc(&mut h);
+            assert_ne!(h.state().tool, Tool::Split, "{kind} sel {selected}: Escape twice leaves the tool");
+        }
+    }
+}
+
+/// Shift+Y: a line that doesn't go across cuts nothing, leaves no green
+/// line behind, and still lets go.
+#[test]
+fn shift_y_a_line_not_across_cuts_nothing_and_lets_go() {
+    for kind in KINDS {
+        let mut h = harness(&svg(kind));
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        h.run_steps(2);
+        let (lo, hi) = bounds(&h, 0);
+        let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+        let d = (hi.x - lo.x) * 0.1;
+        click(&mut h, P::new(c.x - d, c.y));
+        click(&mut h, P::new(c.x + d, c.y));
+        assert_eq!(h.state().doc.shapes.len(), 1, "{kind}");
+        assert_eq!(walls(&h), 0, "{kind}: no stray green line");
+        assert!(!line_half_drawn(&h), "{kind}: let go");
+    }
+}
+
+/// Jordi's own test: a square drawn inside a shape comes out as its own
+/// object. With Y walls (Option keeps the line going, a click on the first
+/// point closes it), then made a cut (Shift+Y, click a wall); and drawn
+/// straight away with Shift+Y. On a fill, a satin and Don't Stitch.
+#[test]
+fn a_square_drawn_inside_a_shape_is_cut_out_as_its_own_object() {
+    for kind in KINDS {
+        for way in ["Y walls then Shift+Y", "Shift+Y"] {
+            let mut h = harness(&svg(kind));
+            let (lo, hi) = bounds(&h, 0);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
+            if way == "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            click(&mut h, sq[0]);
+            alt_click(&mut h, sq[1]);
+            alt_click(&mut h, sq[2]);
+            alt_click(&mut h, sq[3]);
+            click(&mut h, sq[0]);
+            assert!(!line_half_drawn(&h), "{kind} / {way}: closed and let go: {}", h.state().status);
+            if way != "Shift+Y" {
+                assert_eq!(walls(&h), 4, "{kind} / {way}: four walls: {}", h.state().status);
+                assert_eq!(h.state().doc.shapes.len(), 1, "{kind} / {way}: walls only, not cut yet");
+                // Shift+Y, then click one of the walls: the whole square is a cut.
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                h.run_steps(2);
+                click(&mut h, sq[0].lerp(sq[1], 0.5));
+            }
+            let s = h.state();
+            assert_eq!(s.doc.shapes.len(), 2, "{kind} / {way}: the square is its own object: {}", s.status);
+            assert_eq!(walls(&h), 0, "{kind} / {way}: no green lines left");
+            // One of the two is the square (its box is the square's).
+            let boxes: Vec<(P, P)> = (0..2).map(|i| crate::pieces::tests::bounds(s, i)).collect();
+            assert!(
+                boxes.iter().any(|(a, b)| a.dist(sq[0]) < 2.0 && b.dist(sq[2]) < 2.0),
+                "{kind} / {way}: a piece the square's size: {boxes:?} vs {:?}",
+                (sq[0], sq[2])
+            );
+        }
+    }
+}
+
+/// Y: a green wall picked, then Shift+Y: it's a cut there and then.
+#[test]
+fn a_picked_wall_becomes_a_cut_with_shift_y() {
+    for kind in KINDS {
+        let mut h = harness(&svg(kind));
+        h.key_press(Key::Y);
+        h.run_steps(2);
+        let (lo, hi) = bounds(&h, 0);
+        let y = (lo.y + hi.y) / 2.0;
+        click(&mut h, P::new(lo.x, y));
+        click(&mut h, P::new(hi.x, y));
+        assert_eq!(walls(&h), 1, "{kind}: {}", h.state().status);
+        click(&mut h, P::new(lo.x + (hi.x - lo.x) * 0.4, y));
+        assert!(h.state().view_tools.split_pick.is_some(), "{kind}: picked: {}", h.state().status);
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        h.run_steps(2);
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: cut there: {}", h.state().status);
+    }
+}
+
+/// A wall lights up under the pointer, from a few pixels away.
+#[test]
+fn a_wall_lights_up_under_the_pointer_a_few_pixels_off() {
+    let mut h = harness(&svg("bar_satin"));
+    h.key_press(Key::Y);
+    h.run_steps(2);
+    let (lo, hi) = bounds(&h, 0);
+    let y = (lo.y + hi.y) / 2.0;
+    click(&mut h, P::new(lo.x, y));
+    click(&mut h, P::new(hi.x, y));
+    let at = screen(&h, P::new((lo.x + hi.x) / 2.0, y)) + Vec2::new(0.0, 7.0);
+    h.hover_at(at);
+    h.run_steps(2);
+    assert!(h.state().view_tools.split_hover.is_some(), "lit from 7 px away");
+}
+
+/// Y: two clicks → one wall, and it lets go (a third click starts a new
+/// wall). A wall clicked, then Delete: gone. Escape lets go; twice leaves.
+/// On a fill, a satin and Don't Stitch.
+#[test]
+fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
+    for kind in KINDS {
+        let mut h = harness(&svg(kind));
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(1);
+        h.key_press(Key::Y);
+        h.run_steps(2);
+        assert_eq!(h.state().tool, Tool::Split, "{kind}");
+        assert!(!h.state().view_tools.split_trim, "{kind}");
+        let (lo, hi) = bounds(&h, 0);
+        let y = (lo.y + hi.y) / 2.0;
+        click(&mut h, P::new(lo.x, y));
+        click(&mut h, P::new(hi.x, y));
+        assert_eq!(walls(&h), 1, "{kind}: one wall: {}", h.state().status);
+        let v = &h.state().view_tools;
+        assert!(v.split_from.is_none() && v.close_from.is_none(), "{kind}: let go after two clicks");
+        // Click the wall's middle, then Delete.
+        let x = lo.x + (hi.x - lo.x) * 0.4;
+        click(&mut h, P::new(x, y));
+        h.hover_at(screen(&h, P::new(lo.x + (hi.x - lo.x) * 0.5, lo.y + (hi.y - lo.y) * 0.1)));
+        h.run_steps(1);
+        h.key_press(Key::Delete);
+        h.run_steps(2);
+        assert_eq!(walls(&h), 0, "{kind}: Delete takes the picked wall away: {}", h.state().status);
+        assert_eq!(h.state().doc.shapes.len(), 1, "{kind}: the shape stays");
+        // One click, Escape: let go; Escape again: out of the tool.
+        click(&mut h, P::new(lo.x, lo.y + (hi.y - lo.y) * 0.3));
+        esc(&mut h);
+        let v = &h.state().view_tools;
+        assert!(v.split_from.is_none() && v.close_from.is_none(), "{kind}: Escape lets go");
+        assert_eq!(h.state().tool, Tool::Split, "{kind}: still Y after one Escape");
+        esc(&mut h);
+        assert_ne!(h.state().tool, Tool::Split, "{kind}: Escape twice leaves Y");
+    }
+}

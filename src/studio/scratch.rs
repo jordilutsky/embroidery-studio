@@ -810,7 +810,7 @@ impl Studio {
         // Shift+Y: a line across a satin made here cuts it in two (two
         // objects, each ending on the line). Plain Y draws a wall (as
         // Shift+N does).
-        if self.tool == Tool::Split && (self.view_tools.split_trim || ui.input(|i| i.modifiers.shift)) || self.view_tools.split_from.is_some() && self.tool == Tool::Split {
+        if self.tool == Tool::Split && !self.view_tools.split_trim && (ui.input(|i| i.modifiers.shift) || self.view_tools.split_from.is_some()) {
             let cut = Color32::from_rgb(255, 60, 170);
             if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
                 painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, cut));
@@ -844,7 +844,9 @@ impl Studio {
                 return;
             }
         }
-        let Some(q) = snap else {
+        // (Y and Shift+Y: a line starts, or goes on, anywhere — inside a
+        // shape too, to draw a shape to cut out.)
+        let Some(q) = snap.or(if close_only { hover } else { None }) else {
             // Inside, away from the outline: the Magic Wand — the area
             // floods up to the outline and the walls, lit pale pink.
             if let Some(h) = hover {
@@ -996,6 +998,29 @@ impl Studio {
                     dx.total_cmp(&dy)
                 })
                 .unwrap_or(srcs[0]);
+            // Shift+Y: drawn as Y draws a wall; when it lets go, a cut.
+            if self.tool == Tool::Split && self.view_tools.split_trim && !alt {
+                let mut made = Vec::new();
+                let done = self.structural(|d| {
+                    d.add_closing_line(owner, a, q)?;
+                    let l = *d.shapes[owner].params.splits.as_ref().and_then(|v| v.last()).ok_or_else(|| anyhow::anyhow!("no line"))?;
+                    made = d.cut_at_wall(owner, (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))?;
+                    Ok(())
+                });
+                self.view_tools.close_from = None;
+                match done {
+                    Ok(()) => {
+                        self.view_tools.cut_flash = Some(((a, q), std::time::Instant::now()));
+                        self.set_selection(&made);
+                        self.status = trn!("Cut into {n} object along your line.", "Cut into {n} objects along your line.", n = made.len());
+                    }
+                    Err(e) => {
+                        self.status = format!("{}: {e:#}", tr("Nothing cut"));
+                        self.scratch_reselect(&uids);
+                    }
+                }
+                return;
+            }
             match self.structural(|d| d.add_closing_line(owner, a, q)) {
                 Ok(()) => {
                     // Two clicks, one wall: let go, ready for the next —
@@ -1299,6 +1324,14 @@ impl Studio {
                         if ui.button(tr("Carry on this stroke")).on_hover_text(tr("New angle lines extend this satin: one section, not a second")).clicked() {
                             act = Some(Do::CarryOn(m));
                         }
+                    } else if self.tool == Tool::Split {
+                        // (Y and Shift+Y work on any shape straight away: no
+                        // question first.)
+                        ui.label(if self.view_tools.split_trim {
+                            tr("Shift+Y: click two points across a shape: it's cut into separate objects, then the line lets go. Option keeps the line going; click its first point to close a shape and cut it out. Click a green wall: it becomes a cut.")
+                        } else {
+                            tr("Y: click two points: a wall (green), then it lets go. Option keeps it going. Click a wall to pick it: Delete takes it away, Shift+Y makes it a cut (Shift-click does too).")
+                        });
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
                         ui.horizontal(|ui| {
