@@ -176,6 +176,10 @@ pub struct ViewTools {
     pub pink_hover: Option<(usize, Vec<Vec<zigzag::geom::P>>)>,
     /// Y / Shift+Y: "Keep the line going" switched on (as Option held).
     pub keep_going: bool,
+    /// Y: Shift is down (last frame), and nothing else has happened since
+    /// it went down — let go, that's a tap: green ↔ pink.
+    pub shift_was: bool,
+    pub shift_clean: bool,
     /// Where the line being drawn started (a line kept going that comes
     /// back here is a closed shape: done).
     pub line_start: Option<P>,
@@ -310,6 +314,8 @@ impl Default for ViewTools {
             sewn_under_memo: None,
             pink_hover: None,
             keep_going: false,
+            shift_was: false,
+            shift_clean: false,
             line_start: None,
             last_wall: None,
             auto_rung_pick: None,

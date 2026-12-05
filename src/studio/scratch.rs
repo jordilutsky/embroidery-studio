@@ -828,7 +828,7 @@ impl Studio {
         // Shift+Y: a line across a satin made here cuts it in two (two
         // objects, each ending on the line). Plain Y draws a wall (as
         // Shift+N does).
-        if self.tool == Tool::Split && !self.view_tools.split_trim && (ui.input(|i| i.modifiers.shift) || self.view_tools.split_from.is_some()) {
+        if self.tool == Tool::Split && !self.view_tools.split_trim && self.view_tools.split_from.is_some() {
             let cut = Color32::from_rgb(255, 60, 170);
             if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
                 painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, cut));
@@ -1375,9 +1375,9 @@ impl Studio {
                         // (Y and Shift+Y work on any shape straight away: no
                         // question first.)
                         ui.label(if self.view_tools.split_trim {
-                            tr("Two clicks across: cut. Click a green wall: cut there.")
+                            tr("Pink: two clicks across cut. Click a green wall: cut there. Tap Shift for green.")
                         } else {
-                            tr("Two clicks: a wall. Click a wall for Delete / Make it a cut.")
+                            tr("Green: two clicks, a wall. Click a wall for Delete / Make it a cut. Tap Shift for pink.")
                         });
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));

@@ -5451,7 +5451,7 @@ impl Studio {
             });
         // (Where the list is scrolled to, as drawn: the next jump starts
         // from here.)
-        self.dock_ui.layers_offset[usize::from(sequence)] = scrolled.state.offset.y;
+        self.dock_ui.layers_offset[usize::from(sequence)] = scrolled.state.clamped_offset().y;
         let list_drawn = ui.cursor().top() - list_top;
         if fixed {
             (drag_start, drop) = (None, None);

@@ -1624,10 +1624,43 @@ impl Studio {
             };
             return;
         }
+        // Y: Shift tapped once (pressed and let go, nothing else between)
+        // switches green walls ↔ pink cuts; the lines drawn after are that.
+        // (Checked before Shift+Y takes its key, so Shift+Y isn't a tap.)
+        if self.tool == Tool::Split && !ctx.egui_wants_keyboard_input() {
+            let (shift, other) = ctx.input(|i| {
+                (
+                    i.modifiers.shift,
+                    i.events.iter().any(|e| matches!(e, egui::Event::Key { .. } | egui::Event::PointerButton { .. } | egui::Event::Text(_))),
+                )
+            });
+            if shift && !self.view_tools.shift_was {
+                self.view_tools.shift_clean = true;
+            }
+            if shift && other {
+                self.view_tools.shift_clean = false;
+            }
+            if !shift && self.view_tools.shift_was && self.view_tools.shift_clean {
+                self.view_tools.shift_clean = false;
+                self.view_tools.split_trim = !self.view_tools.split_trim;
+                self.status = if self.view_tools.split_trim {
+                    tr("Pink Y: the lines you draw now cut (separate objects sharing the line). Tap Shift for green walls.").into()
+                } else {
+                    tr("Green Y: the lines you draw now are walls. Tap Shift for pink cuts.").into()
+                };
+            }
+            self.view_tools.shift_was = shift;
+        } else {
+            self.view_tools.shift_was = false;
+            self.view_tools.shift_clean = false;
+        }
         // Shift+Y: Split + Trim (before Y alone).
         if !ctx.egui_wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Y))
         {
+            // (The Shift of Shift+Y isn't a tap when it's let go.)
+            self.view_tools.shift_was = true;
+            self.view_tools.shift_clean = false;
             // A green wall picked: Shift+Y makes it a cut (pink, separate
             // objects), there and then.
             if let Some((uid, line)) = self.view_tools.split_pick.take() {

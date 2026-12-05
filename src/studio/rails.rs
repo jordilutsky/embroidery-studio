@@ -111,19 +111,7 @@ impl Studio {
         painter: &egui::Painter,
         rect: Rect,
     ) {
-        // Y with Shift held as she clicks: exactly Shift+Y — that click
-        // cuts (on every kind of shape), as she wants it.
-        let held = self.tool == Tool::Split
-            && !self.view_tools.split_trim
-            && resp.clicked()
-            && ui.input(|i| i.modifiers.shift);
-        if held {
-            self.view_tools.split_trim = true;
-        }
         self.rails_canvas_inner(ui, resp, painter, rect);
-        if held && self.tool == Tool::Split {
-            self.view_tools.split_trim = false;
-        }
     }
 
     fn rails_canvas_inner(
@@ -1232,9 +1220,11 @@ impl Studio {
             return;
         }
         let Some(at) = resp.interact_pointer_pos() else { return };
-        // Shift-click a wall (green): it turns into a cut (pink) — the shape
+        // A wall (green) clicked in pink Y: it turns into a cut — the shape
         // separated there into objects of their own.
-        if ui.input(|k| k.modifiers.shift) && self.view_tools.split_from.is_none() {
+        // (Pink Y — Shift tapped once — a green wall clicked: it's a cut now.
+        // No holding Shift: that's a mode, not a key held.)
+        if self.view_tools.split_trim && self.view_tools.split_from.is_none() {
             let lines: Vec<(P, P)> = self.doc.shapes[i]
                 .params
                 .splits
@@ -1353,7 +1343,7 @@ impl Studio {
                         // Two clicks, one wall: let go, ready for the next.
                         self.view_tools.split_from = None;
                         self.view_tools.split_on = None;
-                        self.status = tr("Wall drawn (green). Click for the next one; click a wall then Delete to take it away; Shift-click a wall to make it a cut (pink, separate objects).").into();
+                        self.status = tr("Wall drawn (green). Click for the next one; click a wall for Delete / Make it a cut. Tap Shift for pink cuts.").into();
                     }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
                 }
@@ -1732,11 +1722,11 @@ impl Studio {
             return false;
         }
         let Some((uid, line)) = resp.interact_pointer_pos().and_then(hit) else { return false };
-        if self.view_tools.split_trim || ui.input(|i| i.modifiers.shift) {
+        if self.view_tools.split_trim {
             self.wall_to_cut(uid, line);
         } else {
             self.view_tools.split_pick = Some((uid, line));
-            self.status = tr("Wall picked: Delete takes it away; Shift+Y makes it a cut. Escape lets go.").into();
+            self.status = tr("Wall picked: Delete or Make it a cut, beside it. Escape lets go.").into();
         }
         true
     }

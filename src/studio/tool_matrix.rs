@@ -1068,39 +1068,52 @@ fn option_held_keeps_the_line_going_and_only_then() {
     }
 }
 
-fn shift_click(h: &mut Harness<'_, Studio>, q: P) {
-    let at = screen(h, q);
-    h.hover_at(at);
-    h.run_steps(1);
+fn tap_shift(h: &mut Harness<'_, Studio>) {
     h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
-    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::SHIFT });
-    h.run_steps(1);
-    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::SHIFT });
-    h.run_steps(1);
+    h.run_steps(2);
     h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
     h.run_steps(2);
 }
 
-/// Y with Shift held while drawing: the line cuts, as Shift+Y does — on a
-/// fill, a satin and Don't Stitch. Without Shift, Y only draws a wall.
+/// In Y, Shift tapped once (pressed and let go) switches to pink: the
+/// lines drawn after cut (two clicks, let go). Tapped again: green walls.
+/// Shift+Y from another tool starts pink and stays pink when Shift is let
+/// go. On a fill, a satin and Don't Stitch.
 #[test]
-fn y_with_shift_held_while_drawing_cuts() {
+fn in_y_a_shift_tap_switches_green_and_pink() {
     for kind in KINDS {
         let mut h = harness(&svg(kind));
         h.key_press(Key::Y);
         h.run_steps(2);
-        let (lo, hi) = bounds(&h, 0);
-        let y = (lo.y + hi.y) / 2.0;
-        shift_click(&mut h, P::new(lo.x - 1.0, y));
-        shift_click(&mut h, P::new(hi.x + 1.0, y));
-        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: cut in two: {}", h.state().status);
+        assert!(!h.state().view_tools.split_trim, "{kind}: Y starts green");
+        tap_shift(&mut h);
         assert_eq!(h.state().tool, Tool::Split, "{kind}: still Y");
-        assert!(!h.state().view_tools.split_trim, "{kind}: still plain Y after");
-        // And without Shift: just a wall.
+        assert!(h.state().view_tools.split_trim, "{kind}: Shift tapped: pink");
         let (lo, hi) = bounds(&h, 0);
-        let y = lo.y + (hi.y - lo.y) * 0.5;
+        let y = lo.y + (hi.y - lo.y) * 0.3;
         click(&mut h, P::new(lo.x - 1.0, y));
         click(&mut h, P::new(hi.x + 1.0, y));
-        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: plain Y separates nothing: {}", h.state().status);
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: pink cuts: {}", h.state().status);
+        assert!(!line_half_drawn(&h), "{kind}: let go after two clicks");
+        assert!(h.state().view_tools.split_trim, "{kind}: still pink after a cut");
+        tap_shift(&mut h);
+        assert!(!h.state().view_tools.split_trim, "{kind}: tapped again: green");
+        let k = (0..2).max_by(|&a, &b| bounds(&h, a).1.y.total_cmp(&bounds(&h, b).1.y)).unwrap();
+        let (lo, hi) = bounds(&h, k);
+        let y = (lo.y + hi.y) / 2.0;
+        click(&mut h, P::new(lo.x - 1.0, y));
+        click(&mut h, P::new(hi.x + 1.0, y));
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: green separates nothing: {}", h.state().status);
+        assert_eq!(walls(&h), 1, "{kind}: a wall: {}", h.state().status);
+        // Shift+Y from the arrow: pink, and letting go of Shift keeps it pink.
+        esc(&mut h);
+        esc(&mut h);
+        h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+        h.run_steps(1);
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        h.run_steps(2);
+        h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(2);
+        assert!(h.state().tool == Tool::Split && h.state().view_tools.split_trim, "{kind}: Shift+Y stays pink");
     }
 }
