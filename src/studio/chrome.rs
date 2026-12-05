@@ -571,7 +571,7 @@ impl Studio {
                 ui,
                 "stitch-view",
                 &mut shown,
-                &[(0, tr("Thread")), (1, tr("Stitch Lines")), (2, tr("Vector")), (3, tr("Hollow"))],
+                &[(0, tr("Thread")), (1, tr("Stitch Lines")), (2, tr("Vector")), (3, tr("Outlines"))],
             );
             if shown != was {
                 self.view_tools.vector_view = shown == 2;

@@ -153,6 +153,8 @@ pub struct Prefs {
     /// Snap to other objects and the hoop while dragging (View › Smart
     /// Guides, ⌘U): kept the same way.
     pub smart_guides: bool,
+    /// Canvas (hoop) sizes she saved to use again, mm (width, height).
+    pub saved_hoops: Vec<(f64, f64)>,
     path: Option<PathBuf>,
 }
 
@@ -182,6 +184,7 @@ impl Default for Prefs {
             advanced: true,
             show_jumps: true,
             smart_guides: true,
+            saved_hoops: Vec::new(),
             path: None,
         }
     }
@@ -294,6 +297,12 @@ impl Prefs {
         if let Some(on) = v["linked_points"].as_bool() {
             p.linked_points = on;
         }
+        if let Some(list) = v["saved_hoops"].as_array() {
+            p.saved_hoops = list
+                .iter()
+                .filter_map(|x| Some((x.get(0)?.as_f64()?, x.get(1)?.as_f64()?)))
+                .collect();
+        }
         if let Some(on) = v["auto_update"].as_bool() {
             p.auto_update = on;
         }
@@ -343,6 +352,7 @@ impl Prefs {
             "advanced": self.advanced,
             "show_jumps": self.show_jumps,
             "smart_guides": self.smart_guides,
+            "saved_hoops": self.saved_hoops.iter().map(|&(w, h)| [w, h]).collect::<Vec<_>>(),
         });
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);

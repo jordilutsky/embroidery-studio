@@ -863,7 +863,8 @@ impl Studio {
             }
         }
         self.view_tools.split_pick = None;
-        self.scratch_click(srcs, q, shift);
+        let alt = ui.input(|i| i.modifiers.alt);
+        self.scratch_click_alt(srcs, q, shift, alt);
     }
 
     /// Y on a satin built by hand: cut along `a`–`b` into two objects, each
@@ -951,6 +952,12 @@ impl Studio {
     /// scratch on `srcs`: one end of an angle line, or (`shift`, and Y) of
     /// a wall.
     pub(crate) fn scratch_click(&mut self, srcs: &[usize], q: P, shift: bool) {
+        self.scratch_click_alt(srcs, q, shift, false);
+    }
+
+    /// [`Self::scratch_click`]; `alt`: Option held, a wall goes on from
+    /// this point instead of letting go.
+    pub(crate) fn scratch_click_alt(&mut self, srcs: &[usize], q: P, shift: bool, alt: bool) {
         let uids: Vec<usize> = srcs.iter().map(|&i| self.doc.shapes[i].uid).collect();
         if shift {
             let Some(a) = self.view_tools.close_from.take() else {
@@ -974,9 +981,10 @@ impl Studio {
                 .unwrap_or(srcs[0]);
             match self.structural(|d| d.add_closing_line(owner, a, q)) {
                 Ok(()) => {
-                    // Two clicks, one wall: let go, ready for the next.
-                    // (Grab a wall's middle and drag to curve it.)
-                    self.view_tools.close_from = None;
+                    // Two clicks, one wall: let go, ready for the next —
+                    // unless Option is held: then it goes on from here.
+                    // (With Y, grab a wall's middle and drag to curve it.)
+                    self.view_tools.close_from = alt.then_some(q);
                     self.status = tr("Wall drawn. Click for the next one; click a wall then Delete to take it away; drag its middle to curve it.").into();
                 }
                 Err(e) => self.status = format!("{e:#}"),

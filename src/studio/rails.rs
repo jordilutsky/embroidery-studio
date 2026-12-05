@@ -1071,8 +1071,17 @@ impl Studio {
                 return;
             }
         }
-        // Option-click a split line: it's taken away.
-        if ui.input(|k| k.modifiers.alt) {
+        // Option-click a split line (no wall being drawn): it's taken away.
+        if ui.input(|k| k.modifiers.alt) && self.view_tools.split_from.is_none() && {
+            let lines: Vec<(P, P)> = self.doc.shapes[i]
+                .params
+                .splits
+                .iter()
+                .flatten()
+                .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+                .collect();
+            lines.iter().any(|&(a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH)
+        } {
             let lines: Vec<(P, P)> = self.doc.shapes[i]
                 .params
                 .splits
@@ -1121,6 +1130,13 @@ impl Studio {
                 // shape is cut along it before it's made columns, each side
                 // ending on it.
                 match self.structural(|d| d.add_split(i, a, q)) {
+                    Ok(()) if ui.input(|k| k.modifiers.alt) => {
+                        // Option held: the wall goes on from here (a wall of
+                        // several stretches); let go of Option to finish.
+                        self.view_tools.split_from = Some(q);
+                        self.view_tools.split_on = Some(uid);
+                        self.status = tr("Wall goes on (Option held): click the next point. A click without Option ends it.").into();
+                    }
                     Ok(()) => {
                         // Two clicks, one wall: let go, ready for the next.
                         self.view_tools.split_from = None;

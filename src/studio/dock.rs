@@ -6470,6 +6470,20 @@ impl Studio {
                         }
                         caption(ui, tr("in / out"));
                     });
+                    // Width: the same, by an amount you set.
+                    fm.row(tr("Width"), |ui, _| {
+                        let id = egui::Id::new("grow-by");
+                        let mut step: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(0.5);
+                        if ui.small_button("−").on_hover_text(tr("Narrower by this much")).clicked() {
+                            grow_by = Some(-step);
+                        }
+                        ui.add(egui::DragValue::new(&mut step).range(0.05..=10.0).speed(0.05).fixed_decimals(2).suffix(" mm"))
+                            .on_hover_text(tr("How much wider or narrower each click makes it (half on each side)"));
+                        if ui.small_button("+").on_hover_text(tr("Wider by this much")).clicked() {
+                            grow_by = Some(step);
+                        }
+                        ui.data_mut(|d| d.insert_temp(id, step));
+                    });
                 }
                 value_row(
                     fm,
@@ -7225,6 +7239,16 @@ impl Studio {
                         .widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Hoop height"))
                         });
+                });
+                // Keep this size to pick again from the Hoop menu.
+                fm.row("", |ui, _| {
+                    let size = self.doc.settings.hoop;
+                    let have = self.prefs.saved_hoops.iter().any(|&s| zigzag::machine::profile::same_hoop(s, size));
+                    if !have && ui.button(tr("Save this canvas size")).on_hover_text(tr("It'll be in the Hoop menu from now on")).clicked() {
+                        self.prefs.saved_hoops.push(size);
+                        self.prefs.save();
+                        self.status = tr("Canvas size saved: it's in the Hoop menu now.").into();
+                    }
                 });
             }
             if fm.advanced(self.doc.settings.remove_overlaps != usual.remove_overlaps) {

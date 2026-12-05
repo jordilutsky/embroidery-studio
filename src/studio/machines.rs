@@ -804,6 +804,10 @@ impl Studio {
                 out.push(((h.2, h.3), h.1.to_string(), own > 0 && out.len() == own));
             }
         }
+        // Her saved canvas sizes, last.
+        for (k, &(w, h)) in self.prefs.saved_hoops.iter().enumerate() {
+            out.push(((w, h), format!("{} · {} × {} mm", tr("Saved"), w, h), k == 0));
+        }
         out
     }
 }
