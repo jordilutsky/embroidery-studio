@@ -862,6 +862,16 @@ impl Studio {
                 return;
             }
         }
+        // A click on an angle line, with no line being drawn: it's picked
+        // (lit), and Delete takes it away — no point dropped there
+        // (before the area under it is picked).
+        if !shift && self.view_tools.scratch_from.is_none() {
+            if let Some(r) = on_rung {
+                self.view_tools.rung_pick = Some(r);
+                self.status = tr("Angle line picked: Delete takes it away. Escape lets go.").into();
+                return;
+            }
+        }
         // (Y and Shift+Y: a line starts, or goes on, anywhere — inside a
         // shape too, to draw a shape to cut out.)
         let Some(q) = snap.or(if close_only { hover } else { None }) else {
@@ -880,15 +890,6 @@ impl Studio {
             }
             return;
         };
-        // A click on an angle line, with no line being drawn: it's picked
-        // (lit), and Delete takes it away — no point dropped there.
-        if !shift && self.view_tools.scratch_from.is_none() {
-            if let Some(r) = on_rung {
-                self.view_tools.rung_pick = Some(r);
-                self.status = tr("Angle line picked: Delete takes it away. Escape lets go.").into();
-                return;
-            }
-        }
         self.view_tools.rung_pick = None;
         // Y: a click on a wall, with no line being drawn: it's picked (lit),
         // and Delete takes it away. Every line clickable.
@@ -999,8 +1000,15 @@ impl Studio {
         if shift {
             let Some(a) = self.view_tools.close_from.take() else {
                 self.view_tools.close_from = Some(q);
+                self.view_tools.line_start = Some(q);
                 return;
             };
+            // Back on the point the line started from (kept going round):
+            // the shape is closed — done, it lets go (Shift+Y: cut out).
+            let reach = (8.0 / (self.view.scale as f64 / 10.0)).max(1.0);
+            let closing = self.view_tools.line_start.is_some_and(|s| s.dist(a) > 1.0 && s.dist(q) <= reach);
+            let q = if closing { self.view_tools.line_start.unwrap_or(q) } else { q };
+            let alt = alt && !closing;
             // The same point again: the line is done (as the pen tool).
             if a.dist(q) < 1.0 {
                 self.status = tr("Wall done. Click to start another.").into();

@@ -176,6 +176,9 @@ pub struct ViewTools {
     pub pink_hover: Option<(usize, Vec<Vec<zigzag::geom::P>>)>,
     /// Y / Shift+Y: "Keep the line going" switched on (as Option held).
     pub keep_going: bool,
+    /// Where the line being drawn started (a line kept going that comes
+    /// back here is a closed shape: done).
+    pub line_start: Option<P>,
     /// The last stretch of a line kept going (object uid, its ends): what
     /// "Finish line" makes a cut with Shift+Y.
     pub last_wall: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
@@ -307,6 +310,7 @@ impl Default for ViewTools {
             sewn_under_memo: None,
             pink_hover: None,
             keep_going: false,
+            line_start: None,
             last_wall: None,
             auto_rung_pick: None,
             rail_rung_pick: None,

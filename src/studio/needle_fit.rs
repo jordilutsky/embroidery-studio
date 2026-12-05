@@ -2,7 +2,7 @@
 //! (the back) is shown where it would change: Delete trims it back to
 //! where the front one's needle points land (plus the overlap set in the
 //! bar over the canvas); with Shift held while lassoing, it's a gap, and
-//! Return grows the back across it to the front. ⇄ swaps which is back.
+//! Return grows the back across it to the front. Swap switches which is back.
 
 use crate::app::{Studio, Tool};
 use crate::cursors::Glyph;
@@ -177,7 +177,7 @@ impl Studio {
                         )
                         .on_hover_text(tr("How far the back shape still reaches in under the front one's stitches. 0: they just meet."));
                         if ui
-                            .button("⇄")
+                            .button(tr("Swap"))
                             .on_hover_text(tr("Swap which shape is cut back (the one sewn first, normally)"))
                             .clicked()
                         {

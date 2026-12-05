@@ -37,6 +37,12 @@ fn shape_svg(id: &str, d: &str) -> String {
     )
 }
 
+/// A bar a satin can sew (6 mm wide): for satins taken over by hand and
+/// their angle lines.
+fn thin_svg(id: &str) -> String {
+    shape_svg(id, "M30 20 L36 20 L36 60 L30 60 Z")
+}
+
 /// The three kinds every tool must work on: a fill, a satin, Don't Stitch.
 const KINDS: [&str; 3] = ["bar_fill", "bar_satin", "bar_skip"];
 
@@ -389,11 +395,11 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
 fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
     const ON_BASE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="base_skip" fill="#654321" d="M10 10 L50 10 L50 80 L10 80 Z"/>
-      <path id="bar_satin" fill="#123456" d="M20 20 L40 20 L40 70 L20 70 Z"/>
+      <path id="bar_satin" fill="#123456" d="M30 20 L36 20 L36 60 L30 60 Z"/>
     </svg>"##;
     for shift in [false, true] {
         for setup in ["alone", "alone, selected", "on a base being built on"] {
-            let src = if setup.starts_with("alone") { svg("bar_satin") } else { ON_BASE.to_string() };
+            let src = if setup.starts_with("alone") { thin_svg("bar_satin") } else { ON_BASE.to_string() };
             let mut h = harness(&src);
             let bar = h.state().doc.shapes.len() - 1;
             let mut j = 0;
@@ -433,7 +439,7 @@ fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
 /// is) lights up in Layers too.
 #[test]
 fn the_satin_being_built_lights_up_in_layers() {
-    let mut h = harness(&svg("bar_satin"));
+    let mut h = harness(&thin_svg("bar_satin"));
     let mut j = 0;
     h.state_mut().structural(|d| {
         j = d.manual_piece(0, 0)?;
@@ -450,7 +456,7 @@ fn the_satin_being_built_lights_up_in_layers() {
 #[test]
 fn with_n_an_angle_lines_end_circle_drags() {
     for built in [false, true] {
-        let mut h = harness(&svg("bar_satin"));
+        let mut h = harness(&thin_svg("bar_satin"));
         let mut i = 0;
         if built {
             h.state_mut().structural(|d| {
@@ -555,6 +561,24 @@ fn n_from_scratch_two_clicks_a_line_let_go_satin_delete_drag_escape() {
         click(&mut h, b1);
         assert_eq!(h.state().view_tools.scratch_rungs.len(), 1, "{what}: an angle line: {}", h.state().status);
         assert!(h.state().view_tools.scratch_from.is_none(), "{what}: let go after two clicks");
+        // Her way (the Avalanche logo): one angle line placed, then its end
+        // dot dragged to angle it — before the next one's placed.
+        let first = h.state().view_tools.scratch_rungs[0];
+        let from = screen(&h, first.1);
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        for k in 1..=3 {
+            h.hover_at(from + Vec2::new(0.0, 4.0 * k as f32));
+            h.run_steps(1);
+        }
+        h.drop_at(from + Vec2::new(0.0, 12.0));
+        h.run_steps(2);
+        let moved = h.state().view_tools.scratch_rungs[0];
+        assert!(moved.1.dist(first.1) > 0.5, "{what}: one line placed, its end dragged: angled: {}", h.state().status);
+        assert!(moved.0.dist(first.0) < 0.5, "{what}: its other end stays");
+        let (a1, b1) = moved;
         click(&mut h, a2);
         click(&mut h, b2);
         assert_eq!(h.state().view_tools.scratch_rungs.len(), 2, "{what}: {}", h.state().status);
@@ -664,7 +688,7 @@ fn shift_y_across_a_shape_keeps_its_corners() {
 #[test]
 fn z_a_clicked_angle_line_has_a_delete_button() {
     for built in [false, true] {
-        let mut h = harness(&svg("bar_satin"));
+        let mut h = harness(&thin_svg("bar_satin"));
         let mut i = 0;
         if built {
             h.state_mut().structural(|d| {
@@ -737,6 +761,84 @@ fn keep_the_line_going_then_finish_line() {
             assert_eq!(h.state().doc.shapes.len(), 2, "trim {trim}: cut along it: {}", h.state().status);
         } else {
             assert_eq!(walls(&h), 2, "trim {trim}: two walls joined: {}", h.state().status);
+        }
+    }
+}
+
+/// Her test, as she does it — no Option key: the shape selected, lying on
+/// another layer; Keep the line going switched on; a square drawn inside
+/// it, back to its first point (that closes it and lets go). With Y: four
+/// green walls, then a wall clicked → Make it a cut. With Shift+Y: cut out
+/// there and then. Either way: just the selected layer is cut (the one
+/// under it untouched), the square is its own object with clean corners,
+/// the rest keeps its outline with the square a hole, nothing is redrawn,
+/// and both light up in Layers. On a fill, a satin and Don't Stitch.
+#[test]
+fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
+    for kind in KINDS {
+        for way in ["Y then Make it a cut", "Shift+Y"] {
+            let what = format!("{kind} / {way}");
+            let src = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+                  <path id="under_fill" fill="#888888" d="M5 5 L95 5 L95 95 L5 95 Z"/>
+                  <path id="{kind}" fill="#123456" d="M20 20 L40 20 L40 70 L20 70 Z"/>
+                </svg>"##
+            );
+            let mut h = harness(&src);
+            let under_before = h.state().doc.edit_path(0).unwrap();
+            h.state_mut().set_selection(&[1]);
+            h.run_steps(1);
+            if way == "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            h.get_by_label("Keep the line going").click();
+            h.run_steps(2);
+            let (lo, hi) = bounds(&h, 1);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
+            for &q in &sq {
+                click(&mut h, q);
+            }
+            click(&mut h, sq[0]);
+            assert!(!line_half_drawn(&h), "{what}: back to the first point closes it and lets go: {}", h.state().status);
+            if way != "Shift+Y" {
+                assert_eq!(walls(&h), 4, "{what}: four green walls: {}", h.state().status);
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: walls only, not cut yet");
+                assert!(h.state().doc.shapes[0].params.splits.is_none(), "{what}: no walls on the layer under it");
+                let mid = sq[0].lerp(sq[1], 0.5);
+                click(&mut h, mid);
+                assert!(h.state().view_tools.split_pick.is_some(), "{what}: the wall picked: {}", h.state().status);
+                let near = screen(&h, mid);
+                click_button_near(&mut h, "Make it a cut", near);
+            }
+            let s = h.state();
+            assert_eq!(s.doc.shapes.len(), 3, "{what}: the selected layer in two, plus the one under: {}", s.status);
+            assert_eq!(walls(&h), 0, "{what}: no green lines left");
+            // The layer under it: untouched.
+            let under = s.doc.shapes.iter().position(|x| x.id.starts_with("under")).unwrap();
+            assert_eq!(s.doc.edit_path(under).unwrap(), under_before, "{what}: the layer under it untouched");
+            // The square: its own object, 4 clean corners.
+            let pieces: Vec<usize> = (0..3).filter(|&k| k != under).collect();
+            let square = *pieces
+                .iter()
+                .find(|&&k| { let (a, b) = crate::pieces::tests::bounds(s, k); a.dist(sq[0]) < 2.0 && b.dist(sq[2]) < 2.0 })
+                .unwrap_or_else(|| panic!("{what}: a piece the square's size"));
+            let sp = s.doc.edit_path(square).unwrap();
+            assert_eq!(sp.iter().map(|x| x.anchors.len()).sum::<usize>(), 4, "{what}: the square is 4 points");
+            assert!(sp.iter().flat_map(|x| x.anchors.iter()).all(|a| !a.has_handles()), "{what}: square corners stay sharp");
+            // The rest: the bar's own 4 corners, exactly, and the square a hole.
+            let rest = *pieces.iter().find(|&&k| k != square).unwrap();
+            let rp = s.doc.edit_path(rest).unwrap();
+            assert_eq!(rp.len(), 2, "{what}: the outline and the square's hole");
+            assert!(rp.iter().flat_map(|x| x.anchors.iter()).all(|a| !a.has_handles()), "{what}: nothing went soft");
+            assert_eq!(rp.iter().map(|x| x.anchors.len()).sum::<usize>(), 8, "{what}: nothing redrawn (4 + 4)");
+            // Both light up in Layers.
+            let lit = s.layers_lit();
+            assert!(lit.contains(&square) && lit.contains(&rest), "{what}: both pieces lit in Layers: {lit:?}");
+            assert!(!lit.contains(&under), "{what}: the layer under it not lit");
         }
     }
 }

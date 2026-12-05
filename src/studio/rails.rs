@@ -1255,6 +1255,14 @@ impl Studio {
         self.view_tools.split_pick = None;
         // Near an inside corner: there; else just where it was clicked.
         let q = near(Some(at)).unwrap_or_else(|| self.view.to_design(rect, at));
+        // Back on the point the line started from (kept going round): the
+        // shape is closed — done, it lets go (with Shift+Y: cut out).
+        let reach = (8.0 / (self.view.scale as f64 / 10.0)).max(1.0);
+        let closing = self.view_tools.split_from.is_some()
+            && self.view_tools.split_from.is_some_and(|a| self.view_tools.line_start.is_some_and(|s| s.dist(a) > 1.0))
+            && self.view_tools.line_start.is_some_and(|s| s.dist(q) <= reach);
+        let q = if closing { self.view_tools.line_start.unwrap_or(q) } else { q };
+        let going = (ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going) && !closing;
         let uid = self.doc.shapes[i].uid;
         if self.view_tools.split_from.is_none() {
             self.view_tools.split_on = Some(uid);
@@ -1273,7 +1281,7 @@ impl Studio {
         if let Some(a) = self.view_tools.split_from
             && a.dist(q) > 1.0
             && self.tool == Tool::Split
-            && !(ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going)
+            && !going
             && self.split_built_satin(a, q, self.view_tools.split_trim)
         {
             return;
@@ -1284,7 +1292,7 @@ impl Studio {
                 // shape is cut along it before it's made columns, each side
                 // ending on it.
                 match self.structural(|d| d.add_split(i, a, q)) {
-                    Ok(()) if ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going => {
+                    Ok(()) if going => {
                         // Option held (or Keep the line going): the wall goes
                         // on from here (a wall of several stretches).
                         self.view_tools.split_from = Some(q);
@@ -1306,7 +1314,7 @@ impl Studio {
                 // going); when the line lets go it's a cut — the shape
                 // separated along it (and along the walls it carries on
                 // from: a closed shape drawn inside is cut out).
-                let alt = ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going;
+                let alt = going;
                 let mut made = Vec::new();
                 let done = self.structural(|d| {
                     d.add_split(i, a, q)?;
@@ -1391,6 +1399,7 @@ impl Studio {
             },
             _ => {
                 self.view_tools.split_from = Some(q);
+                self.view_tools.line_start = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
             }
         }

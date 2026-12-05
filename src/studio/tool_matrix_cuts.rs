@@ -887,11 +887,15 @@ fn rails_plus_widens_a_hand_built_satin() {
     let mut h = harness_sized(&bar("bar_satin"), Vec2::new(1400.0, 1500.0));
     let j = hand_built(&mut h, true);
     h.run_steps(4);
-    let rw = |h: &Harness<'_, Studio>, j: usize| h.state().doc.rail_width(j).unwrap();
+    // Its width across (design units, 0.1 mm each).
+    let rw = |h: &Harness<'_, Studio>, j: usize| {
+        let (lo, hi) = bounds(h, j);
+        hi.x - lo.x
+    };
     let w0 = rw(&h, j);
     let plus = row_button(&h, "Rails", "+");
     click_px(&mut h, plus);
     h.run_steps(2);
     let j = h.state().sel_index().unwrap_or(j);
-    assert!((rw(&h, j) - w0 - 0.2).abs() < 0.06, "0.2 mm wider: {} for {w0}: {}", rw(&h, j), h.state().status);
+    assert!((rw(&h, j) - w0 - 2.0).abs() < 0.6, "0.2 mm wider: {} for {w0}: {}", rw(&h, j), h.state().status);
 }

@@ -762,6 +762,12 @@ pub(crate) fn config_file(name: &str) -> Option<std::path::PathBuf> {
 fn config_dir() -> Option<std::path::PathBuf> {
     use std::sync::OnceLock;
     static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    // Tests: no settings folder — each starts as a fresh install and saves
+    // nothing, so tests run side by side can't change each other's
+    // session, panels or settings (nor the real ones).
+    if cfg!(test) {
+        return None;
+    }
     DIR.get_or_init(|| {
         let os = if cfg!(target_os = "macos") {
             Os::Mac

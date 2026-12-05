@@ -1701,13 +1701,16 @@ impl Studio {
         let group_off = !self.action_enabled(Action::Group);
         let ungroup_off = !self.action_enabled(Action::Ungroup);
         let mut all = all_actions();
+        // A tool part way through placing points takes Backspace / Delete
+        // itself (the last point back), not the selection.
+        let own_delete = self.tool == Tool::Walk && !self.view_tools.walk.is_empty();
         // ⇧ variants first: egui matches ⌘Z inside ⌘⇧Z otherwise.
         all.sort_by_key(|(_, _, s)| std::cmp::Reverse(s.is_some_and(|s| s.shift)));
         ctx.input_mut(|i| {
             for (a, _, sc) in &all {
                 let Some(sc) = sc else { continue };
                 // Space is handled by the canvas: hold to pan, tap to play.
-                if *a == Action::PlayPause {
+                if *a == Action::PlayPause || (*a == Action::Delete && own_delete) {
                     continue;
                 }
                 let off = (*a == Action::Group && group_off) || (*a == Action::Ungroup && ungroup_off);
@@ -1756,7 +1759,7 @@ impl Studio {
                         shape = Some(k);
                     }
                 }
-                if i.key_pressed(Key::Delete) && !i.modifiers.command {
+                if i.key_pressed(Key::Delete) && !i.modifiers.command && !own_delete {
                     todo.push(Action::Delete);
                 }
             }
