@@ -1275,3 +1275,35 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
     assert!(tried > 0 || many.is_empty(), "no piece rows could be clicked on her design");
     assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// Every satin border in her design (an outline with one hole: the
+/// number 1's border, the inside of the O): one satin all the way round,
+/// no breaks.
+#[test]
+fn every_satin_border_in_her_design_is_one_ring_no_breaks() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let doc = zigzag::document::Document::from_svg(&src, "t", None).unwrap();
+    let mut problems = Vec::new();
+    let mut rings = 0;
+    for s in &doc.shapes {
+        if s.params.kind != Some(Kind::Satin) || s.params.rails.is_some() || s.params.cut == Some(true) {
+            continue;
+        }
+        let zigzag::svg::Geometry::Fill { rings: r, .. } = &s.geometry else { continue };
+        if r.len() != 2 {
+            continue;
+        }
+        let cols: Vec<_> = zigzag::design::satin_rails(s).into_iter().filter_map(|c| c.ok()).collect();
+        rings += 1;
+        if cols.len() == 1 && cols[0].closed {
+            println!("{}: one ring", s.id);
+        } else {
+            problems.push(format!("{}: {} columns (closed: {:?})", s.id, cols.len(), cols.iter().map(|c| c.closed).collect::<Vec<_>>()));
+        }
+    }
+    println!("{rings} satin borders, {} broken up", problems.len());
+    assert!(problems.is_empty(), "{} borders broken up:\n{}", problems.len(), problems.join("\n"));
+}

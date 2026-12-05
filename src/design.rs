@@ -1691,6 +1691,9 @@ enum Strokes {
     /// corners squared, one stroke run on and the other ended against it
     /// (the `cut` setting).
     Cut,
+    /// `Cut`, asked for on the object itself (its `cut` setting set): a
+    /// border is cut into columns too, not sewn as one ring.
+    CutAsked,
     /// Its strokes as whole columns laid over each other where they meet
     /// (the `overlap` setting, no longer offered).
     Overlap,
@@ -1700,6 +1703,8 @@ impl Strokes {
     fn of(p: &Params) -> Strokes {
         if p.satin_overlap() {
             Strokes::Overlap
+        } else if p.cut == Some(true) {
+            Strokes::CutAsked
         } else if p.satin_cut() {
             Strokes::Cut
         } else if p.satin_mitred() {
@@ -1749,6 +1754,18 @@ fn part_columns(comp: &[Polyline], how: Strokes) -> Result<Vec<Rails>, String> {
         && let Some(strokes) = crate::stitch::columns::overlapping(comp)
     {
         return Ok(strokes);
+    }
+    // A border (an outline with one hole: a varsity letter's outline, the
+    // inside of an O): one satin all the way round, no breaks, as Wilcom
+    // and Hatch sew it — wherever its stitches stay on it. (Cut into
+    // columns only when that's asked for.)
+    if comp.len() == 2
+        && how != Strokes::CutAsked
+        && let Ok(ring) = satin::auto_rails(comp)
+        && ring.closed
+        && crate::stitch::columns::sound(comp, &ring)
+    {
+        return Ok(vec![ring]);
     }
     if matches!(how, Strokes::Auto | Strokes::Mitred)
         && let Some(columns) = crate::stitch::cat::columns(comp, how == Strokes::Auto)
@@ -10531,11 +10548,21 @@ mod tests {
             Kind::Satin,
             [0, 0, 0],
         );
+        // A border: one satin all the way round, no breaks (her rule;
+        // Wilcom's). Cut into columns only when asked.
         let rails: Vec<Rails> = satin_rails(&delta)
             .into_iter()
             .map(|r| r.expect("a column"))
             .collect();
-        assert_eq!(rails.len(), 3);
+        assert_eq!(rails.len(), 1, "one ring, no breaks");
+        assert!(rails[0].closed);
+        let mut cut = delta.clone();
+        cut.params.cut = Some(true);
+        let rails: Vec<Rails> = satin_rails(&cut)
+            .into_iter()
+            .map(|r| r.expect("a column"))
+            .collect();
+        assert_eq!(rails.len(), 3, "cut, as asked: a column a side");
         assert!(rails.iter().all(|r| !r.closed));
         assert!(satin::lean(&rails) < satin::RING_LEAN);
 
