@@ -564,7 +564,8 @@ impl Studio {
             }
             if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
                 if let Some((from, to)) = self.view_tools.wall_drag.take()
-                    && from.dist(to) > 0.5
+                    // (A real drag, not a click that wobbled: 6 px on screen.)
+                    && to_s(from).distance(to_s(to)) > 6.0
                 {
                     let owners: Vec<usize> = srcs.to_vec();
                     let bend = self.view_tools.wall_bend.take();
@@ -884,6 +885,27 @@ impl Studio {
     /// next one's. Returns the two rails, the lines turned to match them,
     /// and how long the rails are.
     fn scratch_rails(&self, srcs: &[usize], rungs: &[(P, P)]) -> Option<(Vec<P>, Vec<P>, Vec<(P, P)>, f64)> {
+        // One stroke, one shape: the one whose outline the first angle
+        // line was clicked on, however many are selected (a whole group
+        // selected: its other shapes, an old traced copy under it, never
+        // pull a rail onto their outline).
+        let one = rungs.first().and_then(|&(a, b)| {
+            srcs.iter().copied().min_by(|&x, &y| {
+                let d = |k: usize| {
+                    let r = self.scratch_rings(&[k]);
+                    nearest(&r, a).map_or(f64::INFINITY, |n| n.1) + nearest(&r, b).map_or(f64::INFINITY, |n| n.1)
+                };
+                d(x).total_cmp(&d(y))
+            })
+        });
+        let only;
+        let srcs = match one {
+            Some(k) => {
+                only = [k];
+                &only[..]
+            }
+            None => srcs,
+        };
         let rings = self.scratch_rings(srcs);
         let closes = self.scratch_closes(srcs);
         let mut extra: Vec<P> = Vec::new();

@@ -1020,7 +1020,8 @@ impl Studio {
             if resp.drag_stopped() || !ui.input(|k| k.pointer.primary_down()) {
                 let bend = self.view_tools.wall_bend.take();
                 if let Some((from, to)) = self.view_tools.wall_drag.take()
-                    && from.dist(to) > 0.5
+                    // (A real drag, not a click that wobbled: 6 px on screen.)
+                    && to_s(from).distance(to_s(to)) > 6.0
                 {
                     let done = self.structural(|d| match bend {
                         Some((a, b)) => d.bend_split(i, a, b, to),
