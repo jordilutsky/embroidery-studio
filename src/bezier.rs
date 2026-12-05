@@ -1411,6 +1411,10 @@ fn anchors_from_cubics(cubics: &[[P; 4]], closed: bool) -> SubPath {
     SubPath { anchors, closed }
 }
 
+/// An edge at least this long (design units, 1.5 mm) is a straight side
+/// of the shape, not a piece of a flattened curve.
+const LONG_EDGE: f64 = 15.0;
+
 /// Smooth curves through a traced outline (points, as booleans and offsets
 /// make them). Corners stay corners (a turn of at least half `corner_deg`
 /// that stands out from its neighbours', or any over 75°); between them, as
@@ -1462,7 +1466,15 @@ pub fn fit_outline(pts: &[P], closed: bool, tol: f64, corner_deg: f64) -> Option
                     if i + 1 < n { turn[i + 1] } else { 0.0 },
                 )
             };
+            // A turn between two long straight edges is a corner however
+            // its neighbours turn: a varsity letter's octagon corners (45°
+            // each, evenly) aren't a flattened circle — a curve flattened
+            // finely enough to keep its shape has short edges.
+            let long = |a: P, b: P| a.dist(b) >= LONG_EDGE;
+            let (pi, ni) = (i as isize - 1, i as isize + 1);
+            let edges_long = (closed || (i > 0 && i + 1 < n)) && long(at(pi), at(i as isize)) && long(at(i as isize), at(ni));
             turn[i] > 75.0
+                || (turn[i] > 12.0 && edges_long)
                 || (turn[i] > corner_deg.min(75.0) * 0.5 && turn[i] >= 1.5 * prev.max(next))
         })
         .collect();
@@ -1815,6 +1827,25 @@ pub fn curvature_spline(points: &[(P, bool)], closed: bool) -> SubPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_varsity_octagon_keeps_every_corner_sharp() {
+        // Her 0: tall octagon, 45° corners — even turns, but straight sides.
+        let pts = vec![
+            P::new(221.0, 152.0), P::new(497.0, 152.0), P::new(555.0, 248.0), P::new(572.0, 818.0),
+            P::new(490.0, 887.0), P::new(224.0, 887.0), P::new(140.0, 818.0), P::new(158.0, 248.0),
+        ];
+        let sp = fit_outline(&pts, true, 0.5, 40.0).expect("an outline");
+        assert_eq!(sp.anchors.len(), 8, "every point kept");
+        assert!(sp.anchors.iter().all(|a| !a.has_handles()), "no rounded points: {sp:?}");
+        // A circle flattened finely still comes out smooth.
+        let circle: Vec<P> = (0..64).map(|k| {
+            let t = k as f64 / 64.0 * std::f64::consts::TAU;
+            P::new(200.0 * t.cos(), 200.0 * t.sin())
+        }).collect();
+        let c = fit_outline(&circle, true, 0.5, 40.0).expect("a circle");
+        assert!(c.anchors.len() <= 12, "a circle stays a few smooth points: {}", c.anchors.len());
+    }
     use crate::geom::IDENTITY;
 
     /// A circle flattened the way imports flatten curves (0.3 units).
