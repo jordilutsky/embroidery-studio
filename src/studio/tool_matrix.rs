@@ -7,6 +7,7 @@
 use crate::app::{Studio, Tool};
 use eframe::egui::{self, Key, Modifiers, Vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use zigzag::geom::P;
 
 fn svg(id: &str) -> String {
