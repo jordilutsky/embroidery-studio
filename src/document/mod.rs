@@ -18,6 +18,7 @@ mod cleanup;
 mod columns;
 pub use columns::Junction;
 mod edit;
+mod exact_cut;
 mod glyphs;
 mod groups;
 mod lettering;

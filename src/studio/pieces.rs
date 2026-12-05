@@ -1048,6 +1048,9 @@ impl Studio {
         v.split_on = None;
         v.split_pick = None;
         v.rung_pick = None;
+        v.auto_rung_pick = None;
+        v.rail_rung_pick = None;
+        v.last_wall = None;
         v.crossing_pick = None;
         v.fit_area.clear();
         v.edge_first = None;

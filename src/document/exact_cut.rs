@@ -1,0 +1,239 @@
+//! Shift+Y as a Y line: the shape cut along a wall without redrawing a
+//! thing. Each piece is the outline exactly as it was — its own anchors
+//! and handles — split right where the wall meets the edge (as Add Anchor
+//! splits a curve: the curve doesn't move), and closed along the wall,
+//! the straight edge the two pieces share.
+
+use crate::bezier::{self, Anchor, BezPath, SubPath};
+use crate::geom::{FillRule, P, Polyline, point_inside};
+
+/// How far past its ends a wall reaches for the edge (design units): a
+/// wall drawn onto the edge, a hair short of it, still cuts there.
+const REACH: f64 = 3.0;
+/// Two crossings this close are one (a wall through a corner point).
+const ONE: f64 = 0.5;
+const STEPS: usize = 48;
+
+struct Hit {
+    s: usize,
+    a: usize,
+    t: f64,
+    p: P,
+    /// Where along the wall (segment index + fraction).
+    along: f64,
+}
+
+fn cross(p1: P, p2: P, q1: P, q2: P) -> Option<(f64, f64)> {
+    let r = p2 - p1;
+    let s = q2 - q1;
+    let d = r.x * s.y - r.y * s.x;
+    if d.abs() < 1e-12 {
+        return None;
+    }
+    let w = q1 - p1;
+    let t = (w.x * s.y - w.y * s.x) / d;
+    let u = (w.x * r.y - w.y * r.x) / d;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some((t, u))
+}
+
+fn hits(path: &BezPath, wall: &[P]) -> Vec<Hit> {
+    let mut out: Vec<Hit> = Vec::new();
+    for (s, sp) in path.iter().enumerate() {
+        if !sp.closed {
+            continue;
+        }
+        for (a, b) in sp.segments() {
+            let c = sp.cubic(a, b);
+            let straight = c[1] == c[0] && c[2] == c[3];
+            let n = if straight { 1 } else { STEPS };
+            for k in 0..n {
+                let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
+                let (p0, p1) = (bezier::cubic_at(&c, t0), bezier::cubic_at(&c, t1));
+                for w in 0..wall.len() - 1 {
+                    if let Some((f, u)) = cross(p0, p1, wall[w], wall[w + 1]) {
+                        let t = t0 + (t1 - t0) * f;
+                        let p = bezier::cubic_at(&c, t);
+                        if out.iter().all(|h| h.p.dist(p) > ONE) {
+                            out.push(Hit { s, a, t, p, along: w as f64 + u });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The wall with its ends reaching a little further.
+fn reached(wall: &[P]) -> Vec<P> {
+    let mut w = wall.to_vec();
+    let n = w.len();
+    let out = |from: P, to: P| {
+        let d = to - from;
+        let l = d.len().max(1e-9);
+        to + d * (REACH / l)
+    };
+    w[0] = out(wall[1], wall[0]);
+    w[n - 1] = out(wall[n - 2], wall[n - 1]);
+    w
+}
+
+fn flat(sp: &SubPath) -> Polyline {
+    let mut v = Vec::new();
+    for (a, b) in sp.segments() {
+        let pts = bezier::sample(&sp.cubic(a, b), 16);
+        v.extend_from_slice(&pts[..pts.len() - 1]);
+    }
+    v
+}
+
+fn area(r: &[P]) -> f64 {
+    let n = r.len();
+    (0..n).map(|k| { let (p, q) = (r[k], r[(k + 1) % n]); p.x * q.y - q.x * p.y }).sum::<f64>() / 2.0
+}
+
+fn corner_ring(pts: &[P]) -> SubPath {
+    SubPath { anchors: pts.iter().map(|&p| Anchor::corner(p)).collect(), closed: true }
+}
+
+/// The other subpaths (holes, islands) each go with the piece they're in.
+fn hand_out(pieces: &mut [BezPath], others: Vec<SubPath>, rule: FillRule) {
+    for o in others {
+        let at = o.anchors.first().map(|a| a.p).unwrap_or_default();
+        let k = (0..pieces.len())
+            .find(|&k| {
+                let rings: Vec<Polyline> = pieces[k].iter().map(flat).collect();
+                point_inside(&rings, rule, at)
+            })
+            .unwrap_or(0);
+        pieces[k].push(o);
+    }
+}
+
+/// Shape outline `path` cut along `wall` (a line of points; `closed`: it
+/// comes back round to its start, a shape drawn inside). The pieces, the
+/// first the one the object keeps; None if this wall isn't the plain
+/// case (crossing the edge just twice, or a loop clear of the edge), for
+/// the caller to cut it another way.
+pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> Option<Vec<BezPath>> {
+    if wall.len() < 2 {
+        return None;
+    }
+    if closed {
+        let ring: Vec<P> = wall.to_vec();
+        let mut loop_ring = ring.clone();
+        loop_ring.push(ring[0]);
+        if !hits(path, &loop_ring).is_empty() || ring.len() < 3 {
+            return None;
+        }
+        // Inside the shape at all?
+        let rings: Vec<Polyline> = path.iter().map(flat).collect();
+        if !point_inside(&rings, rule, ring[0]) {
+            return None;
+        }
+        // The outline keeps everything, with the loop as a hole (wound
+        // against the outline round it); the loop is a piece of its own.
+        let outer_sign = path.iter().map(|sp| area(&flat(sp))).max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(1.0).signum();
+        let mut hole: Vec<P> = ring.clone();
+        if area(&hole).signum() == outer_sign {
+            hole.reverse();
+        }
+        let mut inner_pts = ring.clone();
+        if area(&inner_pts).signum() != outer_sign {
+            inner_pts.reverse();
+        }
+        // Holes of the shape inside the loop go with the loop piece.
+        let (inside, outside): (Vec<SubPath>, Vec<SubPath>) = path.iter().cloned().partition(|sp| {
+            sp.anchors.iter().all(|a| point_inside(&[ring.clone()], FillRule::EvenOdd, a.p))
+        });
+        let mut outer = outside;
+        outer.push(corner_ring(&hole));
+        let mut inner = vec![corner_ring(&inner_pts)];
+        inner.extend(inside);
+        return Some(vec![outer, inner]);
+    }
+    let w = reached(wall);
+    let hs = hits(path, &w);
+    if hs.len() != 2 || hs[0].s != hs[1].s {
+        return None;
+    }
+    let s = hs[0].s;
+    let (first, last) = if hs[0].along <= hs[1].along { (&hs[0], &hs[1]) } else { (&hs[1], &hs[0]) };
+    // The wall's own points between the crossings, in order.
+    let between: Vec<P> = (0..wall.len())
+        .filter(|&k| (k as f64) > first.along && (k as f64) < last.along)
+        .map(|k| wall[k])
+        .collect();
+    // Points on the outline where it's crossed: split exactly there
+    // (later ones first, so earlier indices hold).
+    let mut sp = path[s].clone();
+    let mut order = [first, last];
+    order.sort_by(|x, y| (y.a, y.t).partial_cmp(&(x.a, x.t)).unwrap());
+    let mut on_seg_t: Option<f64> = None;
+    for h in order {
+        // (Right on a point already: that point it is.)
+        if h.t < 1e-4 || h.t > 1.0 - 1e-4 {
+            continue;
+        }
+        // Two on one segment: the second split is on what's left of it.
+        let t = match on_seg_t {
+            Some(t2) if order[0].a == h.a => h.t / t2,
+            _ => h.t,
+        };
+        let mut one = vec![sp];
+        bezier::split(&mut one, 0, h.a, t);
+        sp = one.pop()?;
+        on_seg_t = Some(h.t);
+    }
+    let find = |sp: &SubPath, h: &Hit| -> Option<usize> {
+        sp.anchors
+            .iter()
+            .enumerate()
+            .min_by(|x, y| x.1.p.dist(h.p).total_cmp(&y.1.p.dist(h.p)))
+            .filter(|(_, a)| a.p.dist(h.p) < ONE * 2.0)
+            .map(|(k, _)| k)
+    };
+    let i1 = find(&sp, first)?;
+    let i2 = find(&sp, last)?;
+    if i1 == i2 {
+        return None;
+    }
+    let n = sp.anchors.len();
+    let walk = |from: usize, to: usize| -> Vec<Anchor> {
+        let mut v = Vec::new();
+        let mut k = from;
+        loop {
+            v.push(sp.anchors[k]);
+            if k == to {
+                break;
+            }
+            k = (k + 1) % n;
+        }
+        // The wall leaves straight from both ends.
+        if let Some(a) = v.first_mut() {
+            a.h_in = a.p;
+        }
+        if let Some(a) = v.last_mut() {
+            a.h_out = a.p;
+        }
+        v
+    };
+    // A: round the outline from the last crossing to the first, then
+    // along the wall back to the last. B: the rest of the way round, then
+    // the wall the other way.
+    let mut a = walk(i2, i1);
+    a.extend(between.iter().map(|&p| Anchor::corner(p)));
+    let mut b = walk(i1, i2);
+    b.extend(between.iter().rev().map(|&p| Anchor::corner(p)));
+    if a.len() < 3 || b.len() < 3 {
+        return None;
+    }
+    let mut pieces = vec![vec![SubPath { anchors: a, closed: true }], vec![SubPath { anchors: b, closed: true }]];
+    // The bigger keeps the object.
+    if area(&flat(&pieces[1][0])).abs() > area(&flat(&pieces[0][0])).abs() {
+        pieces.swap(0, 1);
+    }
+    let others: Vec<SubPath> = path.iter().enumerate().filter(|(k, _)| *k != s).map(|(_, x)| x.clone()).collect();
+    hand_out(&mut pieces, others, rule);
+    Some(pieces)
+}

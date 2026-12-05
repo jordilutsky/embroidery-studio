@@ -2922,6 +2922,16 @@ impl Studio {
             self.scratch_remove_rung(rung);
             return;
         }
+        // An angle line picked with Z: Delete takes it away (as its button).
+        if (self.view_tools.auto_rung_pick.is_some() || self.view_tools.rail_rung_pick.is_some())
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Delete)
+                    || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
+            })
+        {
+            self.delete_picked_angle_line();
+            return;
+        }
         // A split line or wall picked or pointed at (Y, N): Delete takes it
         // away, back to how it was before it was drawn.
         if matches!(self.tool, Tool::Split | Tool::Rails) {

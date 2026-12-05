@@ -424,6 +424,20 @@ impl Studio {
             }
             return;
         }
+        // Z: a click on an angle line picks it (Delete beside it).
+        if !n_tool && !cutting {
+            self.view_tools.rail_rung_pick = None;
+            if let Some(s) = hot_rung
+                && let Some(sp) = r.path.get(s)
+                && sp.anchors.len() >= 2
+            {
+                let line = (sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p);
+                self.view_tools.rail_rung_pick = Some((self.doc.shapes[r.i].uid, line));
+                self.view_tools.rail_from = None;
+                self.status = tr("Angle line picked: Delete beside it takes it away.").into();
+                return;
+            }
+        }
         let on = |which: usize| r.on_rail(which, q, tol).map(|at| RailPoint { at, rail: which });
         // (Y: a point anywhere in the satin will do; along it, it splits it
         // lengthwise. Elsewhere, a rail.)
@@ -855,6 +869,17 @@ impl Studio {
                 self.rung_remove_by_hand(i, c, (a, b));
             }
             return;
+        }
+        // Z: a click on an angle line picks it (Delete beside it).
+        if !n_tool {
+            self.view_tools.auto_rung_pick = None;
+            let at = to_s(q);
+            if let Some(&(c, a, b)) = rungs.iter().find(|&&(_, a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH) {
+                self.view_tools.auto_rung_pick = Some((self.doc.shapes[i].uid, c, (a, b)));
+                self.view_tools.rail_from = None;
+                self.status = tr("Angle line picked: Delete beside it takes it away.").into();
+                return;
+            }
         }
         // N with Option: pick the rails yourself, each an edge of the
         // outline (between two of its corners); the second makes the satin.
@@ -1397,7 +1422,7 @@ impl Studio {
         let view = self.view;
         let to_s = |q: P| view.to_screen(rect, q);
         let mut act: Option<B> = None;
-        let mut beside = |id: &str, line: (P, P), act: &mut Option<B>, make: &dyn Fn(&mut egui::Ui) -> Option<B>| {
+        let beside = |id: &str, line: (P, P), act: &mut Option<B>, make: &dyn Fn(&mut egui::Ui) -> Option<B>| {
             let at = to_s((line.0 + line.1) * 0.5) + egui::vec2(14.0, 12.0);
             egui::Area::new(egui::Id::new(id)).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -1436,6 +1461,12 @@ impl Studio {
                 ui.button(tr("Delete")).on_hover_text(tr("Take this angle line away")).clicked().then_some(B::DelRail(uid, r))
             });
         }
+        // The picked angle line, lit up.
+        let lit = egui::Stroke::new(4.0, egui::Color32::from_rgb(255, 150, 30));
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tq-picked-line")));
+        for r in [self.view_tools.auto_rung_pick.map(|x| x.2), self.view_tools.rail_rung_pick.map(|x| x.1)].into_iter().flatten() {
+            painter.line_segment([to_s(r.0), to_s(r.1)], lit);
+        }
         let at = |s: &Self, uid: usize| s.doc.shapes.iter().position(|x| x.uid == uid);
         match act {
             Some(B::DelWall(uid, line)) => {
@@ -1453,14 +1484,21 @@ impl Studio {
                 self.view_tools.rung_pick = None;
                 self.scratch_remove_rung(r);
             }
-            Some(B::DelAuto(uid, c, r)) => {
-                self.view_tools.auto_rung_pick = None;
-                if let Some(i) = at(self, uid) {
-                    self.rung_remove_by_hand(i, c, r);
-                }
+            Some(B::DelAuto(..)) | Some(B::DelRail(..)) => self.delete_picked_angle_line(),
+            None => {}
+        }
+    }
+
+    /// The angle line picked with Z, taken away (automatic or built by hand).
+    pub(crate) fn delete_picked_angle_line(&mut self) {
+        let at = |s: &Self, uid: usize| s.doc.shapes.iter().position(|x| x.uid == uid);
+        if let Some((uid, c, r)) = self.view_tools.auto_rung_pick.take() {
+            if let Some(i) = at(self, uid) {
+                self.rung_remove_by_hand(i, c, r);
             }
-            Some(B::DelRail(uid, r)) => {
-                self.view_tools.rail_rung_pick = None;
+        }
+        if let Some((uid, r)) = self.view_tools.rail_rung_pick.take() {
+            {
                 if let Some(i) = at(self, uid)
                     && let Ok(mut path) = self.doc.edit_path(i)
                     && let Some(s) = (0..path.len()).find(|&s| {
@@ -1474,7 +1512,6 @@ impl Studio {
                     self.set_rails_path(i, path, tr("Angle line taken away."));
                 }
             }
-            None => {}
         }
     }
 

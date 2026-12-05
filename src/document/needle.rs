@@ -6,6 +6,7 @@
 
 use super::Document;
 use super::build::fit;
+use crate::bezier::BezPath;
 use crate::boolean::{self, PathOp};
 use crate::geom::{FillRule, P, Polyline};
 use crate::params::Kind;
@@ -214,6 +215,23 @@ impl Document {
     /// are separate. Returns them all.
     pub fn cut_shape_along(&mut self, i: usize, a: P, b: P) -> Result<Vec<usize>> {
         let (rings, rule) = self.fill_area(i)?;
+        // As a Y line: the outline split exactly where the line meets it,
+        // nothing redrawn.
+        if let Ok(path) = self.edit_path(i)
+            && let Some(pieces) = super::exact_cut::cut(&path, &[a, b], false, rule)
+        {
+            let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+            let uid = self.shapes[i].uid;
+            let mut made = vec![uid];
+            for piece in &pieces[1..] {
+                let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+                let j = self.path_to_shape(like, piece.clone(), kind)?;
+                made.push(self.shapes[j].uid);
+            }
+            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            self.set_paths(&[(i, pieces[0].clone())])?;
+            return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
+        }
         // (A little past each end, so a line drawn edge to edge cuts.)
         let d = b - a;
         let len = a.dist(b).max(1e-6);
@@ -234,7 +252,7 @@ impl Document {
             made.push(self.shapes[j].uid);
         }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        let path = fit(&parts[0], &[]);
+        let path = self.fit_kept(i, &parts[0]);
         self.set_paths(&[(i, path)])?;
         let mut out = vec![uid];
         out.extend(made);
@@ -269,6 +287,44 @@ impl Document {
         }
         let rest: Vec<[f64; 4]> = (0..all.len()).filter(|k| !chain.contains(k)).map(|k| all[k]).collect();
         let (rings, rule) = self.fill_area(i)?;
+        // As a Y line: nothing redrawn. The outline split exactly where the
+        // wall meets it, the wall the edge the pieces share.
+        let lines: Vec<(P, P)> = chain.iter().map(|&k| ends(&all[k])).collect();
+        if let Some((wall, closed)) = wall_line(&lines)
+            && let Ok(path) = self.edit_path(i)
+            && let Some(pieces) = super::exact_cut::cut(&path, &wall, closed, rule)
+        {
+            let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+            let uid = self.shapes[i].uid;
+            self.shapes[i].params.splits = None;
+            self.shapes[i].params.pieces = None;
+            let mut made = vec![uid];
+            for piece in &pieces[1..] {
+                let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+                let j = self.path_to_shape(like, piece.clone(), kind)?;
+                made.push(self.shapes[j].uid);
+            }
+            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            self.set_paths(&[(i, pieces[0].clone())])?;
+            // The other walls: back on whichever piece holds their middle.
+            for (n, piece) in pieces.iter().enumerate() {
+                let flat: Vec<Polyline> = piece
+                    .iter()
+                    .map(|sp| sp.segments().iter().flat_map(|&(a, b)| crate::bezier::sample(&sp.cubic(a, b), 16)).collect())
+                    .collect();
+                let keep: Vec<[f64; 4]> = rest
+                    .iter()
+                    .copied()
+                    .filter(|l| { let (a, b) = ends(l); crate::geom::point_inside(&flat, rule, (a + b) * 0.5) })
+                    .collect();
+                if let Some(j) = self.shapes.iter().position(|s| s.uid == made[n]) {
+                    self.shapes[j].params.splits = (!keep.is_empty()).then_some(keep);
+                    self.shapes[j].params.pieces = None;
+                }
+            }
+            self.sync()?;
+            return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
+        }
         let mut only = self.shapes[i].params.clone();
         only.splits = Some(chain.iter().map(|&k| all[k]).collect());
         let parts = crate::design::walled_parts(&only, &rings, rule)
@@ -285,7 +341,7 @@ impl Document {
             made.push(self.shapes[j].uid);
         }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
         // The other walls: back on whichever piece holds their middle.
         for (n, part) in parts.iter().enumerate() {
             let keep: Vec<[f64; 4]> = rest
@@ -320,7 +376,7 @@ impl Document {
             made.push(self.shapes[j].uid);
         }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
@@ -345,14 +401,59 @@ impl Document {
             made.push(self.shapes[j].uid);
         }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
+    /// A piece cut out of shape `i` (still as it was), as a path that keeps
+    /// what the shape had: every point of its outline stays where it was,
+    /// a corner still a corner, and every point the cut made (where the
+    /// line meets the edge, and along the line) is a corner too — so the
+    /// cut edge stays straight, and nothing else goes soft or bulges.
+    /// Only the stretches between those points are fitted.
+    pub fn fit_kept(&self, i: usize, area: &[Polyline]) -> BezPath {
+        let mut corners: Vec<P> = self
+            .edit_path(i)
+            .map(|p| p.iter().flat_map(|s| s.anchors.iter().map(|a| a.p)).collect())
+            .unwrap_or_default();
+        if let Ok((rings, _)) = self.fill_area(i) {
+            // The outline's own points, by where they are (a grid, so a
+            // big shape stays quick).
+            const CELL: f64 = 1.0;
+            const NEAR: f64 = 0.3;
+            let cell = |q: P| ((q.x / CELL).floor() as i64, (q.y / CELL).floor() as i64);
+            let mut grid: std::collections::HashMap<(i64, i64), Vec<P>> = std::collections::HashMap::new();
+            for &q in rings.iter().flatten() {
+                grid.entry(cell(q)).or_default().push(q);
+            }
+            let was = |q: P| {
+                let (cx, cy) = cell(q);
+                (-1..=1).any(|dx| (-1..=1).any(|dy| grid.get(&(cx + dx, cy + dy)).is_some_and(|v| v.iter().any(|o| o.dist(q) <= NEAR))))
+            };
+            corners.extend(area.iter().flatten().copied().filter(|&q| !was(q)));
+        }
+        fit(area, &corners)
+    }
+
+    /// `path` made an object of its own, exactly as given, sewn as `kind`,
+    /// with shape `like`'s thread, just after it in the sewing order.
+    pub fn path_to_shape(&mut self, like: usize, path: BezPath, kind: Kind) -> Result<usize> {
+        if path.is_empty() {
+            bail!("nothing there to make a shape of");
+        }
+        let made = self.duplicate(&[like], P::new(0.0, 0.0))?;
+        let j = *made.first().ok_or_else(|| anyhow!("couldn't make it"))?;
+        self.set_paths(&[(j, path)])?;
+        let s = &mut self.shapes[j];
+        s.params.kind = Some(kind);
+        (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
+        Ok(j)
     }
 
     /// `area` (design units) made an object of its own, sewn as `kind`,
     /// with shape `like`'s thread, just after it in the sewing order.
     pub fn area_to_shape(&mut self, like: usize, area: &[Polyline], kind: Kind) -> Result<usize> {
-        let path = fit(area, &[]);
+        let path = self.fit_kept(like, area);
         if path.is_empty() {
             bail!("that area is too small to make a shape of");
         }
@@ -644,6 +745,73 @@ mod tests {
         assert!(d.uneven_spots(0.5).is_empty(), "{:?}", d.uneven_spots(0.5));
     }
 
+    /// Shift+Y works as a Y line: nothing is redrawn. Cut across a shape
+    /// with corners and a curve — every point it had is still there with
+    /// its handles, and every edge of the pieces lies on the old outline
+    /// (or on the wall). Straight through, through the curve, and a square
+    /// drawn inside: on a fill, a satin and Don't Stitch.
+    #[test]
+    fn a_shift_y_cut_redraws_nothing_it_only_adds_the_wall() {
+        for kind in ["fill", "satin", "skip"] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="60mm" viewBox="0 0 100 60">
+                <path id="x_{kind}" d="M0 0 L40 0 C55 10 55 30 40 40 L0 40 Z" fill="#c00000"/></svg>"##
+            );
+            let on_outline = |d: &Document, before: &BezPath, q: P| {
+                before.iter().any(|sp| {
+                    sp.segments().iter().any(|&(a, b)| {
+                        let c = sp.cubic(a, b);
+                        (0..=400).any(|k| crate::bezier::cubic_at(&c, k as f64 / 400.0).dist(q) < 0.6)
+                    })
+                }) || { let _ = d; false }
+            };
+            for (what, wall, loop_) in [
+                ("straight through", vec![P::new(200.0, -20.0), P::new(200.0, 420.0)], false),
+                ("through the curve", vec![P::new(-20.0, 200.0), P::new(560.0, 200.0)], false),
+                ("a square inside", vec![P::new(100.0, 100.0), P::new(200.0, 100.0), P::new(200.0, 200.0), P::new(100.0, 200.0)], true),
+            ] {
+                let mut d = Document::from_svg(&svg, "t", None).unwrap();
+                let i = 0;
+                let before = d.edit_path(i).unwrap();
+                let n = wall.len();
+                let segs: Vec<(P, P)> = (0..if loop_ { n } else { n - 1 }).map(|k| (wall[k], wall[(k + 1) % n])).collect();
+                for &(a, b) in &segs {
+                    d.add_split(i, a, b).unwrap();
+                }
+                let made = d.cut_at_wall(i, segs[0]).unwrap_or_else(|e| panic!("{kind} {what}: {e}"));
+                assert_eq!(made.len(), 2, "{kind} {what}: two objects");
+                let after: Vec<BezPath> = made.iter().map(|&k| d.edit_path(k).unwrap()).collect();
+                // Every point it had: still there, handles and all (on a
+                // curve that's cut, its handles shorten — the curve's the same).
+                for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
+                    let kept = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| b.p.dist(a.p) < 1e-6);
+                    assert!(kept, "{kind} {what}: point {:?} kept", a.p);
+                    if what == "straight through" {
+                        let same = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| b == a || (b.p == a.p && (b.h_in == a.h_in || b.h_out == a.h_out)));
+                        assert!(same, "{kind} {what}: point {:?} keeps its handles", a.p);
+                    }
+                }
+                // Every edge of the pieces: on the old outline or the wall.
+                let on_wall = |q: P| {
+                    segs.iter().any(|&(a, b)| {
+                        let ab = b - a;
+                        let t = ((q - a).dot(ab) / ab.dot(ab)).clamp(-0.1, 1.1);
+                        (a + ab * t).dist(q) < 0.6
+                    })
+                };
+                for sp in after.iter().flatten() {
+                    for (a, b) in sp.segments() {
+                        let c = sp.cubic(a, b);
+                        for k in 0..=20 {
+                            let q = crate::bezier::cubic_at(&c, k as f64 / 20.0);
+                            assert!(on_outline(&d, &before, q) || on_wall(q), "{kind} {what}: {q:?} is off the old outline");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn find(d: &Document, name: &str) -> usize {
         d.shapes.iter().position(|s| s.id.starts_with(name) && matches!(s.geometry, Geometry::Fill { .. })).unwrap()
     }
@@ -887,4 +1055,32 @@ mod tests {
         let edge = xs(&d, b).1;
         assert!((edge - (front_left + unit * 0.5)).abs() < unit * 0.15, "reaches 0.5 mm under: {edge} vs {front_left} (unit {unit}); before: {before}; after: {}", all(&d));
     }
+}
+
+/// Walls joined end to end, as one line of points in order; whether it
+/// comes back round to its start (a shape drawn inside). None if they
+/// branch.
+fn wall_line(lines: &[(P, P)]) -> Option<(Vec<P>, bool)> {
+    const SAME_END: f64 = 1.0;
+    let first = *lines.first()?;
+    let mut left: Vec<(P, P)> = lines[1..].to_vec();
+    let mut pts = vec![first.0, first.1];
+    // Grow from the back, then from the front.
+    for front in [false, true] {
+        loop {
+            let end = if front { pts[0] } else { *pts.last()? };
+            let Some(k) = left.iter().position(|&(a, b)| a.dist(end) < SAME_END || b.dist(end) < SAME_END) else { break };
+            let (a, b) = left.remove(k);
+            let next = if a.dist(end) < SAME_END { b } else { a };
+            if front { pts.insert(0, next) } else { pts.push(next) }
+        }
+    }
+    if !left.is_empty() {
+        return None;
+    }
+    let closed = pts.len() >= 4 && pts[0].dist(*pts.last()?) < SAME_END;
+    if closed {
+        pts.pop();
+    }
+    Some((pts, closed))
 }
