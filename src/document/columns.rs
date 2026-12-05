@@ -338,8 +338,45 @@ impl Document {
         let (Some(rail_a), Some(rail_b)) = (path.get(ra).cloned(), path.get(rb).cloned()) else {
             bail!("its rails aren't there");
         };
+        // A ring (an O sewn all the way round): cut across, it opens there
+        // — one satin from the line all the way round back to it. (A
+        // second cut then makes two.)
+        if rail_a.closed && rail_b.closed && !side {
+            let open_at = |sp: &SubPath, x: P| -> Result<SubPath> {
+                let one: BezPath = vec![sp.clone()];
+                let (_, a, t) = bezier::hit_segment(&one, x, f64::INFINITY).ok_or_else(|| anyhow!("no rail"))?;
+                let mut one = one;
+                let (_, k) = bezier::split(&mut one, 0, a, t);
+                let an = &one[0].anchors;
+                let mut v: Vec<Anchor> = an[k..].iter().chain(an[..=k].iter()).copied().collect();
+                if let Some(f) = v.first_mut() {
+                    f.h_in = f.p;
+                }
+                if let Some(l) = v.last_mut() {
+                    l.h_out = l.p;
+                }
+                Ok(SubPath { anchors: v, closed: false })
+            };
+            let (pa, pb) = (open_at(&rail_a, p)?, open_at(&rail_b, q)?);
+            let (pa, pb) = if pa.anchors[0].p.dist(p) + pb.anchors[0].p.dist(q) <= open_at(&rail_a, q)?.anchors[0].p.dist(q) + open_at(&rail_b, p)?.anchors[0].p.dist(p) {
+                (pa, pb)
+            } else {
+                (open_at(&rail_a, q)?, open_at(&rail_b, p)?)
+            };
+            let line = SubPath { anchors: vec![Anchor::corner(pa.anchors[0].p), Anchor::corner(pb.anchors[0].p)], closed: false };
+            let mut out: BezPath = vec![pa, pb];
+            out.extend(path.iter().enumerate().filter(|(k, sp)| *k != ra && *k != rb && sp.anchors.len() >= 2).map(|(_, sp)| sp.clone()));
+            out.push(line);
+            let uid = self.shapes[i].uid;
+            self.shapes[i].params.rails = Some((1, 2));
+            self.sync()?;
+            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            self.set_path(i, &out)?;
+            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            return Ok((i, i));
+        }
         if rail_a.closed || rail_b.closed {
-            bail!("a satin whose rails are rings can't be cut across yet");
+            bail!("a satin whose rails are rings can't be split along yet");
         }
         // Which end of the line is on which rail: whichever way is nearer.
         let near = |sp: &SubPath, x: P| -> Option<(usize, f64, P)> {

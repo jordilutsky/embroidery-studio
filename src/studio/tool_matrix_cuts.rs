@@ -947,9 +947,16 @@ fn stitches_on_the_o(h: &Harness<'_, Studio>) -> Result<usize, String> {
     Ok(n)
 }
 
+/// A point of her O, in the SVG's own numbers (the O spans 20 to 80).
+fn o_at(h: &Harness<'_, Studio>, x: f64, y: f64) -> P {
+    let (lo, hi) = bounds(h, 0);
+    P::new(lo.x + (x - 20.0) / 60.0 * (hi.x - lo.x), lo.y + (y - 20.0) / 60.0 * (hi.y - lo.y))
+}
+
 fn o_rung(h: &mut Harness<'_, Studio>, a: (f64, f64), b: (f64, f64)) {
-    click(h, P::new(a.0 * 10.0, a.1 * 10.0));
-    click(h, P::new(b.0 * 10.0, b.1 * 10.0));
+    let (p, q) = (o_at(h, a.0, a.1), o_at(h, b.0, b.1));
+    click(h, p);
+    click(h, q);
 }
 
 /// N all the way round her O and back to the first angle line: closed,
@@ -977,6 +984,36 @@ fn n_all_the_way_round_an_o_closes_it_with_no_gap() {
     settle(&mut h);
     let n = stitches_on_the_o(&h).unwrap_or_else(|e| panic!("{e}"));
     assert!(n > 50, "sewn: {n}");
+    // Shift+Y across the ring (the satin selected): it opens there, one
+    // satin; Shift+Y across it again: two.
+    let uid = h.state().doc.shapes[m].uid;
+    let count = |h: &Harness<'_, Studio>| h.state().doc.shapes.iter().filter(|s| s.params.rails.is_some()).count();
+    for (k, (a, b)) in [((80.0, 45.0), (70.0, 45.0)), ((20.0, 55.0), (30.0, 55.0))].into_iter().enumerate() {
+        let m = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap_or(m);
+        h.state_mut().set_tool(Tool::Select);
+        h.run_steps(1);
+        h.state_mut().set_selection(&[m]);
+        h.run_steps(2);
+        shift_key(&mut h, Key::Y);
+        settle(&mut h);
+        let (p, q) = (o_at(&h, a.0 + (a.0 - b.0) * 0.3, a.1), o_at(&h, b.0 - (a.0 - b.0) * 0.3, b.1));
+        click(&mut h, p);
+        click(&mut h, q);
+        settle(&mut h);
+        if k == 0 {
+            let m = h.state().doc.shapes.iter().position(|s| s.uid == uid).expect("still there");
+            let path = h.state().doc.edit_path(m).unwrap();
+            assert!(!path[0].closed && !path[1].closed, "Shift+Y opened the ring: {}", h.state().status);
+            assert_eq!(count(&h), 1, "one satin, opened: {}", h.state().status);
+        } else {
+            assert_eq!(count(&h), 2, "Shift+Y again: two satins: {}", h.state().status);
+        }
+        for _ in 0..3 {
+            esc(&mut h);
+        }
+        settle(&mut h);
+        stitches_on_the_o(&h).unwrap_or_else(|e| panic!("after Shift+Y {k}: {e}"));
+    }
 }
 
 /// Her move: N most of the way round the O, Return, a second stroke over
@@ -1007,8 +1044,9 @@ fn j_joining_two_n_strokes_round_an_o_stays_within_the_rails() {
     stitches_on_the_o(&h).unwrap_or_else(|e| panic!("before J: {e}"));
     key(&mut h, Key::J);
     settle(&mut h);
-    click(&mut h, P::new(750.0, 500.0));
-    click(&mut h, P::new(260.0, 260.0));
+    let (p, q) = (o_at(&h, 75.0, 50.0), o_at(&h, 26.0, 26.0));
+    click(&mut h, p);
+    click(&mut h, q);
     assert_eq!(h.state().view_tools.join_pieces.len(), 2, "both picked: {}", h.state().status);
     pointer_away(&mut h);
     key(&mut h, Key::Enter);

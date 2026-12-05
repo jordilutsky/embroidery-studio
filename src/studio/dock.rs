@@ -5913,6 +5913,14 @@ impl Studio {
             }
         }
         menu_separator(ui);
+        if menu_row(ui, RowIcon::None, tr("Remove Stitching Under"), "", false, true)
+            .on_hover_text(tr("Whatever is sewn under the selection loses that part (Wilcom's Remove Overlap)"))
+            .clicked()
+        {
+            let sel = self.subjects();
+            self.remove_stitching_under(&sel);
+            ui.close();
+        }
         self.action_row(
             ui,
             A::Duplicate,

@@ -517,8 +517,31 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 } else {
                     println!("    {how}: cut exactly into {}", made.len());
                 }
+                // Pink back to green (her request 55): in Y, click the cut
+                // line, Make it a wall — one object again, a wall there.
+                if how == "Shift+Y" {
+                    let pieces = h.state().doc.shapes.len();
+                    if h.state().tool != Tool::Split {
+                        h.state_mut().set_tool(Tool::Split);
+                        h.run_steps(1);
+                    }
+                    if h.state().view_tools.split_trim {
+                        h.key_press(Key::Shift);
+                        h.run_steps(1);
+                        h.state_mut().view_tools.split_trim = false;
+                        h.run_steps(1);
+                    }
+                    click(&mut h, p.lerp(q, 0.4));
+                    let picked = h.state().view_tools.cut_pick.is_some();
+                    let joined = picked && press_button(&mut h, "Make it a wall");
+                    if !joined || h.state().doc.shapes.len() >= pieces {
+                        problems.push(format!("{what}: pink cut → green wall didn't join them (picked {picked}) — {}", h.state().status));
+                    } else {
+                        println!("    pink cut → Make it a wall: joined again");
+                    }
+                }
             }
-            for _ in 0..4 {
+            for _ in 0..6 {
                 if outlines(&h) == before && walls(&h) == walls_before {
                     break;
                 }
@@ -1306,4 +1329,235 @@ fn every_satin_border_in_her_design_is_one_ring_no_breaks() {
     }
     println!("{rings} satin borders, {} broken up", problems.len());
     assert!(problems.is_empty(), "{} borders broken up:\n{}", problems.len(), problems.join("\n"));
+}
+
+/// Where a horizontal (or vertical) line through `at` crosses `rings`,
+/// sorted along it.
+fn crossings_along(rings: &[Vec<P>], at: f64, vertical: bool) -> Vec<f64> {
+    let mut out = Vec::new();
+    for r in rings {
+        for j in 0..r.len() {
+            let (a, b) = (r[j], r[(j + 1) % r.len()]);
+            let (pa, pb, qa, qb) = if vertical { (a.x, b.x, a.y, b.y) } else { (a.y, b.y, a.x, b.x) };
+            if (pa <= at) != (pb <= at) {
+                out.push(qa + (at - pa) / (pb - pa) * (qb - qa));
+            }
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+/// Her test job (Dec 5, 5:30 pm), on a fresh copy of her 1000, in order:
+///  1. the white border of the last 0: Shift+Y straight across it — split
+///     in half, two objects, every point kept;
+///  2. a satin border on the inside of the white: N round it (an angle
+///     line across each side), O closes the loop — one ring, every stitch
+///     on the white;
+///  3. Width + on that border: thicker, still a ring, no rounded points
+///     added, still on the white.
+/// (Her pump-jack job is `her_pump_jack_job_…`.)
+#[test]
+fn her_job_last_0_split_border_inside_the_white_then_width() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    let mut problems: Vec<String> = Vec::new();
+    // The white border of the last 0: a light filled shape with one hole,
+    // the rightmost such in digit-4 (else anywhere).
+    let pick = |h: &Harness<'_, Studio>, only: &str| -> Option<usize> {
+        let st = h.state();
+        (0..st.doc.shapes.len())
+            .filter(|&i| only.is_empty() || st.names.get(i).is_some_and(|n| n.contains(only)) || st.doc.shapes[i].groups.iter().any(|g| g.contains(only)))
+            .filter(|&i| {
+                let s = &st.doc.shapes[i];
+                let light = s.color.iter().all(|&c| c > 200);
+                matches!(&s.geometry, zigzag::svg::Geometry::Fill { rings, .. } if rings.len() == 2) && light && s.params.rails.is_none()
+            })
+            .max_by(|&a, &b| shape_box(&st.doc.shapes[a]).1.x.total_cmp(&shape_box(&st.doc.shapes[b]).1.x))
+    };
+    let Some(w) = pick(&h, "digit-4").or_else(|| pick(&h, "")) else {
+        panic!("no white border with a hole in her design");
+    };
+    let w_uid = h.state().doc.shapes[w].uid;
+    let name = h.state().names.get(w).cloned().unwrap_or_default();
+    let zigzag::svg::Geometry::Fill { rings, rule } = h.state().doc.shapes[w].geometry.clone() else { unreachable!() };
+    let (lo, hi) = shape_box(&h.state().doc.shapes[w]);
+    println!("the white border of the last 0: {name} ({:.0}×{:.0} mm)", (hi.x - lo.x) / 10.0, (hi.y - lo.y) / 10.0);
+    {
+        let r = h.state().canvas_rect;
+        let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+        h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 * 1.3, (hi.y - lo.y) / 10.0 * 1.3);
+    }
+    h.run_steps(2);
+    let midy = (lo.y + hi.y) / 2.0;
+    let midx = (lo.x + hi.x) / 2.0;
+    let xs = crossings_along(&rings, midy, false);
+    let ys = crossings_along(&rings, midx, true);
+    println!("  across the middle: {} crossings sideways, {} up and down", xs.len(), ys.len());
+
+    // 1. Shift+Y straight across it: split in half.
+    let before_path = h.state().doc.edit_path(w).unwrap();
+    let n0 = h.state().doc.shapes.len();
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(1);
+    h.state_mut().set_selection(&[w]);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+    h.run_steps(2);
+    click(&mut h, P::new(lo.x - 20.0, midy));
+    click(&mut h, P::new(hi.x + 20.0, midy));
+    h.run_steps(3);
+    let n1 = h.state().doc.shapes.len();
+    if n1 < n0 + 1 {
+        problems.push(format!("1. Shift+Y across the last 0's white border didn't split it — {}", h.state().status));
+    } else {
+        let made = h.state().sel_indices();
+        let all: Vec<P> = made.iter().filter_map(|&k| h.state().doc.edit_path(k).ok()).flatten().flat_map(|sp| sp.anchors.into_iter().map(|a| a.p)).collect();
+        let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
+        if lost > 0 {
+            problems.push(format!("1. split, but {lost} of her points lost"));
+        } else {
+            println!("1. Shift+Y: the last 0's white border split in half: {} objects, every point kept", made.len());
+        }
+    }
+    for _ in 0..4 {
+        if h.state().doc.shapes.len() == n0 && h.state().doc.shapes.iter().any(|s| s.uid == w_uid) {
+            break;
+        }
+        undo(&mut h);
+    }
+    for _ in 0..3 {
+        h.key_press(Key::Escape);
+        h.run_steps(1);
+    }
+    if h.state().doc.shapes.len() != n0 {
+        h = harness(&src);
+    }
+
+    // 2. A satin border on the inside of the white: N, an angle line across
+    // each side, O closes the loop.
+    let w = h.state().doc.shapes.iter().position(|s| s.uid == w_uid).expect("the white border");
+    {
+        let r = h.state().canvas_rect;
+        let c = P::new(midx, midy);
+        h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 * 1.3, (hi.y - lo.y) / 10.0 * 1.3);
+    }
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(1);
+    h.state_mut().set_selection(&[w]);
+    h.run_steps(2);
+    h.key_press(Key::N);
+    h.run_steps(3);
+    if h.state().scratch_shapes().is_empty() {
+        press_button(&mut h, "Start from scratch");
+    }
+    if xs.len() < 4 || ys.len() < 4 {
+        problems.push(format!("2. couldn't find the white's sides to click ({} / {} crossings)", xs.len(), ys.len()));
+    } else {
+        let rungs = [
+            (P::new(midx, ys[0]), P::new(midx, ys[1])),
+            (P::new(xs[3], midy), P::new(xs[2], midy)),
+            (P::new(midx, ys[3]), P::new(midx, ys[2])),
+            (P::new(xs[0], midy), P::new(xs[1], midy)),
+        ];
+        for (a, b) in rungs {
+            click(&mut h, a);
+            click(&mut h, b);
+        }
+        let c = h.state().canvas_rect.center();
+        h.hover_at(c + egui::vec2(0.0, 2000.0));
+        h.run_steps(1);
+        h.key_press(Key::O);
+        h.run_steps(4);
+        let m = h.state().view_tools.scratch_made.and_then(|u| h.state().doc.shapes.iter().position(|s| s.uid == u));
+        match m {
+            None => problems.push(format!("2. N round the white made no satin — {}", h.state().status)),
+            Some(m) => {
+                let m_uid = h.state().doc.shapes[m].uid;
+                let path = h.state().doc.edit_path(m).unwrap();
+                let closed = path.len() >= 2 && path[0].closed && path[1].closed;
+                if !closed {
+                    problems.push(format!("2. O didn't close the border all the way round — {}", h.state().status));
+                }
+                let off = |h: &Harness<'_, Studio>| -> f64 {
+                    let Some(k) = h.state().doc.shapes.iter().position(|s| s.uid == m_uid) else { return f64::INFINITY };
+                    let p = h.state().doc.edit_path(k).unwrap();
+                    p.iter()
+                        .take(2)
+                        .flat_map(|sp| sp.segments().into_iter().flat_map(move |(a, b)| zigzag::bezier::sample(&sp.cubic(a, b), 8)))
+                        .filter(|&q| !zigzag::geom::point_inside(&rings, rule, q))
+                        .map(|q| {
+                            rings
+                                .iter()
+                                .flat_map(|r| (0..r.len()).map(move |j| (r[j], r[(j + 1) % r.len()])))
+                                .map(|(u, v)| {
+                                    let e = v - u;
+                                    let l2 = e.x * e.x + e.y * e.y;
+                                    let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                    u.lerp(v, t).dist(q)
+                                })
+                                .fold(f64::INFINITY, f64::min)
+                        })
+                        .fold(0.0, f64::max)
+                };
+                let worst = off(&h);
+                if worst > 1.5 {
+                    problems.push(format!("2. the border goes {:.2} mm off the white", worst / 10.0));
+                } else if closed {
+                    println!("2. satin border inside the white: all the way round, on the white (worst {:.2} mm)", worst / 10.0);
+                }
+                // 3. Width +: thicker, same shape.
+                for _ in 0..3 {
+                    h.key_press(Key::Escape);
+                    h.run_steps(1);
+                }
+                h.state_mut().set_tool(Tool::Select);
+                h.run_steps(1);
+                let m = h.state().doc.shapes.iter().position(|s| s.uid == m_uid).unwrap();
+                h.state_mut().set_selection(&[m]);
+                h.run_steps(3);
+                let w0 = h.state().doc.rail_width(m).unwrap_or(0.0);
+                let round0 = h.state().doc.edit_path(m).unwrap().iter().take(2).flat_map(|sp| sp.anchors.iter().filter(|a| a.has_handles()).cloned().collect::<Vec<_>>()).count();
+                let rows: Vec<egui::Rect> = h.query_all_by_label("Width").map(|n| n.rect()).collect();
+                let plus = h
+                    .query_all_by_label("+")
+                    .map(|n| n.rect())
+                    .filter(|r| rows.iter().any(|l| (r.center().y - l.center().y).abs() < 8.0 && r.left() > l.left()))
+                    .min_by(|a, b| a.left().total_cmp(&b.left()))
+                    .map(|r| r.center());
+                match plus {
+                    None => problems.push("3. no Width + for the border".into()),
+                    Some(at) => {
+                        for _ in 0..2 {
+                            h.hover_at(at);
+                            h.run_steps(1);
+                            h.drag_at(at);
+                            h.run_steps(1);
+                            h.drop_at(at);
+                            h.run_steps(3);
+                        }
+                        let m = h.state().doc.shapes.iter().position(|s| s.uid == m_uid).unwrap();
+                        let w1 = h.state().doc.rail_width(m).unwrap_or(0.0);
+                        let p = h.state().doc.edit_path(m).unwrap();
+                        let round1 = p.iter().take(2).flat_map(|sp| sp.anchors.iter().filter(|a| a.has_handles()).cloned().collect::<Vec<_>>()).count();
+                        let still_ring = p[0].closed && p[1].closed;
+                        let worst = off(&h);
+                        if w1 <= w0 + 0.05 || round1 > round0 || !still_ring || worst > 6.0 {
+                            problems.push(format!(
+                                "3. Width + on the border: {w0:.2} → {w1:.2} mm, rounded points {round0} → {round1}, ring {still_ring}, {:.2} mm off the white — {}",
+                                worst / 10.0,
+                                h.state().status
+                            ));
+                        } else {
+                            println!("3. Width +: border {w0:.2} → {w1:.2} mm, still a ring, no rounded points added, within {:.2} mm of the white", worst / 10.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }

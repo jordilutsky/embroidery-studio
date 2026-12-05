@@ -227,6 +227,23 @@ fn scratch_closed(rungs: &[(P, P)]) -> bool {
 }
 
 impl Studio {
+    /// Remove the stitching under `tops` (Wilcom's Remove Overlap): what's
+    /// sewn behind them loses the part they cover. One undo step; the
+    /// selection kept.
+    pub(crate) fn remove_stitching_under(&mut self, tops: &[usize]) {
+        let keep: Vec<usize> = self.sel_indices().iter().filter_map(|&i| self.doc.shapes.get(i).map(|s| s.uid)).collect();
+        let mut n = 0;
+        match self.structural(|d| {
+            n = d.remove_under(tops)?;
+            Ok(())
+        }) {
+            Ok(()) => self.status = trn!("Stitching under it removed from {n} object.", "Stitching under it removed from {n} objects.", n = n),
+            Err(e) => self.status = format!("{e:#}"),
+        }
+        let back: Vec<usize> = keep.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
+        self.set_selection(&back);
+    }
+
     /// Close the loop (N's button, or O in N): the stroke runs from its
     /// last angle line back to its first, all the way round (an O).
     pub(crate) fn close_loop(&mut self) {
@@ -1366,6 +1383,7 @@ impl Studio {
             CarryOn(usize),
             Hollow(Vec<usize>),
             CloseLoop,
+            RemoveUnder(usize),
         }
         let mut act: Option<Do> = None;
         // (Once a plan, not every frame: on a big file it's slow.)
@@ -1432,6 +1450,13 @@ impl Studio {
                             }
                             // A loop (an O): from the last angle line back
                             // to the first, all the way round.
+                            // Built over something sewn: take away just the
+                            // stitching under it (Wilcom's Remove Overlap).
+                            if let Some(m) = self.view_tools.scratch_made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+                                && ui.button(tr("Remove the stitching under it")).on_hover_text(tr("Whatever is sewn under this satin loses that part; the rest still sews")).clicked()
+                            {
+                                act = Some(Do::RemoveUnder(m));
+                            }
                             let rungs = &self.view_tools.scratch_rungs;
                             if rungs.len() >= 3 && !scratch_closed(rungs)
                                 && ui.button(tr("Close the loop (O)")).on_hover_text(tr("All the way round: the satin runs from your last angle line back to your first")).clicked()
@@ -1496,6 +1521,7 @@ impl Studio {
         match act {
             None => {}
             Some(Do::CloseLoop) => self.close_loop(),
+            Some(Do::RemoveUnder(m)) => self.remove_stitching_under(&[m]),
             Some(Do::Make(kind)) => {
                 if let Some((uid, area)) = self.view_tools.wand.take()
                     && let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)

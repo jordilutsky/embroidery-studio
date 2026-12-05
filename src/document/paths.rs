@@ -664,6 +664,87 @@ impl Document {
         }
     }
 
+    /// Wilcom's Remove Overlap: the stitching under `tops` taken away —
+    /// every sewn filled object behind one of them (earlier in the sewing
+    /// order) loses the part it covers; one covered entirely is Don't
+    /// Stitch. Its corners kept. Returns how many changed.
+    pub fn remove_under(&mut self, tops: &[usize]) -> Result<usize> {
+        let mut next = self.clone();
+        let n = next.remove_under_in(tops)?;
+        *self = next;
+        Ok(n)
+    }
+
+    fn remove_under_in(&mut self, tops: &[usize]) -> Result<usize> {
+        let top_uids: Vec<usize> = tops.iter().filter_map(|&i| self.shapes.get(i)).map(|s| s.uid).collect();
+        let mut changed = 0;
+        for tu in top_uids {
+            let Some(t) = self.shapes.iter().position(|s| s.uid == tu) else { continue };
+            // A satin built with rails covers what's between its rails.
+            let (cover, crule) = match (&self.shapes[t].geometry, self.shapes[t].params.rails) {
+                (Geometry::Stroke { lines, .. }, Some((ra, rb))) => {
+                    let (a, b) = (lines.get(ra as usize - 1), lines.get(rb as usize - 1));
+                    match (a, b) {
+                        (Some((a, _)), Some((b, _))) => {
+                            let mut ring = a.clone();
+                            ring.extend(b.iter().rev().copied());
+                            (vec![ring], FillRule::NonZero)
+                        }
+                        _ => continue,
+                    }
+                }
+                _ => self.area(t),
+            };
+            let bb = |r: &[Polyline]| {
+                let mut lo = P::new(f64::MAX, f64::MAX);
+                let mut hi = P::new(f64::MIN, f64::MIN);
+                for q in r.iter().flatten() {
+                    (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(q.x), lo.y.min(q.y), hi.x.max(q.x), hi.y.max(q.y));
+                }
+                (lo, hi)
+            };
+            let (clo, chi) = bb(&cover);
+            let mut edits: Vec<(usize, BezPath)> = Vec::new();
+            let mut skip: Vec<usize> = Vec::new();
+            for k in 0..t {
+                let s = &self.shapes[k];
+                if s.params.hidden() || s.params.kind == Some(Kind::Skip) || s.params.rails.is_some() {
+                    continue;
+                }
+                let Geometry::Fill { rings, rule } = &s.geometry else { continue };
+                let (lo, hi) = bb(rings);
+                if hi.x < clo.x || lo.x > chi.x || hi.y < clo.y || lo.y > chi.y {
+                    continue;
+                }
+                let left = boolean::pathfinder(&[(rings.clone(), *rule), (cover.clone(), crule)], PathOp::MinusFront);
+                let a0: f64 = rings.iter().map(|r| boolean::ring_area(r).abs()).sum();
+                let a1: f64 = left.iter().map(|r| boolean::ring_area(r).abs()).sum();
+                if (a0 - a1).abs() < 4.0 {
+                    continue;
+                }
+                if a1 < 4.0 {
+                    skip.push(k);
+                } else {
+                    let path = bezier::from_rings(&left, RESULT_TOL);
+                    if !path.is_empty() {
+                        edits.push((k, path));
+                    }
+                }
+            }
+            for &k in &skip {
+                self.shapes[k].params.kind = Some(Kind::Skip);
+            }
+            changed += skip.len() + edits.len();
+            if !edits.is_empty() {
+                self.set_paths(&edits)?;
+            }
+        }
+        if changed == 0 {
+            bail!("nothing is sewn under it");
+        }
+        Ok(changed)
+    }
+
     /// `indices`, and with each filled shape among them its outline (the
     /// stroke of the same element, sewn or not): what goes when the shape
     /// goes. An outline on its own stays one object.
