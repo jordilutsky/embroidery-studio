@@ -59,7 +59,7 @@ jobs:
         if: inputs.only != ''
         run: |
           set -o pipefail
-          cargo test --locked --features gui,ble --no-fail-fast -- "${{ inputs.only }}" 2>&1 | tee test-output.txt
+          cargo test --locked --features gui,ble --no-fail-fast -- "${{ inputs.only }}" --skip tool_matrix_real 2>&1 | tee test-output.txt
       - name: Run the tests
         if: inputs.only == ''
         run: |
@@ -89,7 +89,15 @@ jobs:
             --skip translation_files_are_current \
             --skip glossary_json_is_up_to_date \
             --skip new_interface_text_is_translatable \
+            --skip tool_matrix_real \
             2>&1 | tee test-output.txt
+      # Her design, on its own: each object printed as it's done (so a slow
+      # or stuck one shows), and stopped after 20 minutes whatever happens.
+      - name: Tools on her design
+        if: always() && env.DESIGN_1000 != ''
+        run: |
+          set -o pipefail
+          timeout 1200 cargo test --locked --features gui,ble --bin zigzag-studio tool_matrix_real -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
       - name: Summary of failures
         if: always()
         run: |

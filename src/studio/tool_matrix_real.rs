@@ -77,6 +77,8 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
         }
         let uid = s.uid;
         let y = (lo.y + hi.y) / 2.0;
+        let t0 = std::time::Instant::now();
+        println!("[{i}/{n}] {name} ({})", if filled { "filled" } else { "line" });
         let before = outlines(&h);
         for pink in [true, false] {
             if !filled && !pink {
@@ -132,6 +134,11 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             h.run_steps(1);
             h.key_press(Key::Escape);
             h.run_steps(1);
+        }
+        let took = t0.elapsed().as_secs_f32();
+        println!("    done in {took:.1} s");
+        if took > 20.0 {
+            problems.push(format!("{name}: slow — {took:.0} s for its cut and wall"));
         }
     }
     let _ = egui::Pos2::ZERO;
