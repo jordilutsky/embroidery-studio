@@ -399,3 +399,83 @@ fn closest_t(c: &[P; 4], q: P) -> f64 {
     }
     best
 }
+
+/// Two pieces cut apart along `wall` (Shift+Y, or a wall made a cut) put
+/// back together exactly: each one's outline kept as it is up to where it
+/// meets the wall, the two joined there — the inverse of [`cut`], nothing
+/// redrawn. None if they don't meet along it.
+pub(super) fn join(a: &BezPath, b: &BezPath, wall: &[(P, P)]) -> Option<BezPath> {
+    let on = |p: P| wall.iter().any(|&(x, y)| seg_dist_p(p, x, y) < ONE);
+    let all_on = |sp: &SubPath| sp.anchors.iter().all(|x| on(x.p));
+    // A shape cut out of the middle: the hole it left, filled again.
+    for (outer, inner) in [(a, b), (b, a)] {
+        if let Some(hole) = outer.iter().position(|sp| sp.closed && sp.anchors.len() >= 3 && all_on(sp))
+            && let Some(cut_out) = inner.iter().position(|sp| sp.closed && all_on(sp))
+        {
+            let mut out: BezPath = outer.iter().enumerate().filter(|(k, _)| *k != hole).map(|(_, s)| s.clone()).collect();
+            out.extend(inner.iter().enumerate().filter(|(k, _)| *k != cut_out).map(|(_, s)| s.clone()));
+            return Some(out);
+        }
+    }
+    // Cut across: each outline's way round, without the wall.
+    let arc = |path: &BezPath| -> Option<(usize, Vec<Anchor>)> {
+        for (s, sp) in path.iter().enumerate() {
+            let n = sp.anchors.len();
+            if !sp.closed || n < 3 {
+                continue;
+            }
+            let w: Vec<bool> = sp.anchors.iter().map(|x| on(x.p)).collect();
+            if w.iter().filter(|&&x| x).count() < 2 || w.iter().all(|&x| x) {
+                continue;
+            }
+            // The run of points on the wall (round the ring): its last, then
+            // round the outline back to its first.
+            let start = (0..n).find(|&k| w[k] && !w[(k + n - 1) % n])?;
+            let mut end = start;
+            while w[(end + 1) % n] && (end + 1) % n != start {
+                end = (end + 1) % n;
+            }
+            let mut v = Vec::new();
+            let mut k = end;
+            loop {
+                v.push(sp.anchors[k]);
+                if k == start {
+                    break;
+                }
+                k = (k + 1) % n;
+            }
+            return Some((s, v));
+        }
+        None
+    };
+    let (sa, mut va) = arc(a)?;
+    let (sb, mut vb) = arc(b)?;
+    let near = |x: P, y: P| x.dist(y) < ONE * 2.0;
+    // B's way round has to start where A's ends.
+    if !near(va.last()?.p, vb.first()?.p) {
+        vb.reverse();
+        for x in vb.iter_mut() {
+            std::mem::swap(&mut x.h_in, &mut x.h_out);
+        }
+    }
+    if !near(va.last()?.p, vb.first()?.p) || !near(vb.last()?.p, va.first()?.p) {
+        return None;
+    }
+    // Where they meet: A's handle coming in, B's going out (and round).
+    let last = va.len() - 1;
+    va[last].h_out = vb[0].h_out;
+    let b_end = *vb.last()?;
+    va[0].h_in = b_end.h_in;
+    va.extend(vb[1..vb.len() - 1].iter().copied());
+    let mut out: BezPath = vec![SubPath { anchors: va, closed: true }];
+    out.extend(a.iter().enumerate().filter(|(k, _)| *k != sa).map(|(_, s)| s.clone()));
+    out.extend(b.iter().enumerate().filter(|(k, _)| *k != sb).map(|(_, s)| s.clone()));
+    Some(out)
+}
+
+fn seg_dist_p(p: P, a: P, b: P) -> f64 {
+    let ab = b - a;
+    let l2 = ab.x * ab.x + ab.y * ab.y;
+    let t = if l2 > 0.0 { (((p - a).x * ab.x + (p - a).y * ab.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (a + ab * t).dist(p)
+}

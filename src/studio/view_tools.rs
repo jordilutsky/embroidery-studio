@@ -183,6 +183,10 @@ pub struct ViewTools {
     /// Y: Shift is down (last frame), and nothing else has happened since
     /// it went down — let go, that's a tap: green ↔ pink.
     pub shift_was: bool,
+    /// Y: a pink line (a cut) pointed at, and the one picked (Make it a
+    /// wall beside it). The object, the line.
+    pub cut_hover: Option<(usize, (P, P))>,
+    pub cut_pick: Option<(usize, (P, P))>,
     pub shift_clean: bool,
     /// Where the line being drawn started (a line kept going that comes
     /// back here is a closed shape: done).
@@ -320,6 +324,8 @@ impl Default for ViewTools {
             pink_hover: None,
             keep_going: false,
             shift_was: false,
+            cut_hover: None,
+            cut_pick: None,
             shift_clean: false,
             line_start: None,
             last_wall: None,

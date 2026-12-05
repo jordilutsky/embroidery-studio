@@ -1214,5 +1214,54 @@ fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
         h.run_steps(2);
         assert_eq!(walls(&h), 0, "{what}: Delete takes the whole curved wall: {}", h.state().status);
         assert!(!line_half_drawn(&h), "{what}: nothing half-drawn");
+
+/// After a cut, the cut stays as a pink line on both pieces. In Y (green
+/// or pink) a click on it picks it, with Make it a wall beside it: the two
+/// join back into one object exactly as it was (every point and handle),
+/// with a green wall where the cut was. Straight across, and a square cut
+/// out of the middle. On a fill, a satin and Don't Stitch.
+#[test]
+fn a_pink_cut_clicked_goes_back_to_a_green_wall() {
+    for kind in KINDS {
+        for way in ["across", "a square cut out"] {
+            let what = format!("{kind} / {way}");
+            let mut h = harness(&svg(kind));
+            let before = h.state().doc.edit_path(0).unwrap();
+            let (lo, hi) = bounds(&h, 0);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let probe = if way == "across" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                h.run_steps(2);
+                click(&mut h, P::new(lo.x - 1.0, (lo.y + hi.y) / 2.0));
+                click(&mut h, P::new(hi.x + 1.0, (lo.y + hi.y) / 2.0));
+                P::new(lo.x + (hi.x - lo.x) * 0.4, (lo.y + hi.y) / 2.0)
+            } else {
+                let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
+                draw_box(&mut h, &sq, true);
+                sq[0].lerp(sq[1], 0.5)
+            };
+            assert_eq!(h.state().doc.shapes.len(), 2, "{what}: cut: {}", h.state().status);
+            assert!(h.state().doc.shapes.iter().all(|s| s.params.cuts.as_ref().is_some_and(|c| !c.is_empty())), "{what}: both pieces keep the pink line");
+            // Green Y: a click on the pink line picks it.
+            if h.state().view_tools.split_trim {
+                tap_shift(&mut h);
+            }
+            click(&mut h, probe);
+            assert!(h.state().view_tools.cut_pick.is_some(), "{what}: the pink line picked: {}", h.state().status);
+            let near = screen(&h, probe);
+            click_button_near(&mut h, "Make it a wall", near);
+            let s = h.state();
+            assert_eq!(s.doc.shapes.len(), 1, "{what}: joined into one: {}", s.status);
+            assert!(walls(&h) >= 1, "{what}: a green wall where the cut was: {}", s.status);
+            let after = s.doc.edit_path(0).unwrap();
+            for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
+                assert!(
+                    after.iter().flat_map(|sp| sp.anchors.iter()).any(|b| same_point(a, b)),
+                    "{what}: the point at {:?} back as it was",
+                    a.p
+                );
+            }
+            assert_eq!(after.len(), before.len(), "{what}: no hole left behind");
+        }
     }
 }

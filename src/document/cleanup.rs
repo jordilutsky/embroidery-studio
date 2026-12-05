@@ -61,7 +61,7 @@ impl Document {
     }
 
     /// Remove every part of the elements behind objects `uids`, in one go.
-    fn delete_elements(&mut self, uids: &[usize]) -> Result<()> {
+    pub(super) fn delete_elements(&mut self, uids: &[usize]) -> Result<()> {
         let mut ids = HashSet::new();
         for &uid in uids {
             let s = self
