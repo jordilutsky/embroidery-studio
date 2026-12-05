@@ -74,6 +74,46 @@ fn hits(path: &BezPath, wall: &[P]) -> Vec<Hit> {
     out
 }
 
+/// [`hits`], and where the wall's own ends (before they reach on) sit on
+/// the outline — on a corner point or along an edge. (A wall through a
+/// point exactly: the two segments meeting there can each miss it by a
+/// hair, so it's found here.)
+fn hits_and_ends(path: &BezPath, wall: &[P], w: &[P]) -> Vec<Hit> {
+    let mut out = hits(path, w);
+    let n = wall.len();
+    if n < 2 {
+        return out;
+    }
+    let ends = [
+        (wall[0], REACH / w[0].dist(w[1]).max(1e-9)),
+        (wall[n - 1], (n - 2) as f64 + 1.0 - REACH / w[n - 2].dist(w[n - 1]).max(1e-9)),
+    ];
+    for (q, along) in ends {
+        // The nearest point of the outline.
+        let mut best: Option<(f64, usize, usize, f64, P)> = None;
+        for (s, sp) in path.iter().enumerate() {
+            if !sp.closed {
+                continue;
+            }
+            for (a, b) in sp.segments() {
+                let c = sp.cubic(a, b);
+                let t = closest_t(&c, q);
+                let p = bezier::cubic_at(&c, t);
+                let d = p.dist(q);
+                if best.is_none_or(|x| d < x.0) {
+                    best = Some((d, s, a, t, p));
+                }
+            }
+        }
+        let Some((d, s, a, t, p)) = best else { continue };
+        if d > ONE || out.iter().any(|h| h.s == s && h.p.dist(p) <= ONE) {
+            continue;
+        }
+        out.push(Hit { s, a, t, p, along });
+    }
+    out
+}
+
 /// The wall with its ends reaching a little further.
 fn reached(wall: &[P]) -> Vec<P> {
     let mut w = wall.to_vec();
@@ -163,7 +203,7 @@ pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> O
         return Some(vec![outer, inner]);
     }
     let w = reached(wall);
-    let hs = hits(path, &w);
+    let hs = hits_and_ends(path, wall, &w);
     if hs.len() != 2 || hs[0].s != hs[1].s {
         // (Across more than one edge — a shape of many parts, or with
         // holes: still exactly, every crossing at once.)
@@ -304,7 +344,7 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
         })
         .collect();
     let w = reached(wall);
-    let mut hs = hits(&path, &w);
+    let mut hs = hits_and_ends(&path, wall, &w);
     hs.sort_by(|x, y| x.along.total_cmp(&y.along));
     // The stretches of the wall through the shape, each from where it
     // goes in to where it comes out. (Where it only touches the edge in
@@ -741,6 +781,26 @@ mod tests {
         let pieces = cut(&path, &[P::new(-10.0, 60.0), P::new(250.0, 60.0)], false, FillRule::EvenOdd).expect("cut");
         assert_eq!(pieces.len(), 2);
         assert!(kept_all(&path, &pieces));
+    }
+
+    /// Her pump jack: a leg standing on a hill, the line from one inside
+    /// corner point to the other (where the leg's sides meet the hill), at
+    /// coordinates that aren't round — the leg cut off exactly.
+    #[test]
+    fn a_line_from_inside_corner_to_inside_corner_cuts_the_leg_off() {
+        for (dx, dy, k) in [(0.0, 0.0, 1.0), (0.3137, 0.7713, 1.0), (13.37, 4.21, 1.37), (0.1, 0.2, 0.913)] {
+            let p = |x: f64, y: f64| P::new(dx + x * k + y * 0.0137 * k, dy + y * k - x * 0.0213 * k);
+            // The hill (a wide base) with a leg standing up from it.
+            let shape = corner_ring(&[p(0.0, 100.0), p(0.0, 60.0), p(40.0, 60.0), p(45.0, 0.0), p(55.0, 0.0), p(60.0, 60.0), p(100.0, 60.0), p(100.0, 100.0)]);
+            for sp in [shape.clone(), reversed(&shape)] {
+                let path: BezPath = vec![sp];
+                let pieces = cut(&path, &[p(40.0, 60.0), p(60.0, 60.0)], false, FillRule::EvenOdd).unwrap_or_else(|| panic!("cut at {dx},{dy},{k}"));
+                assert_eq!(pieces.len(), 2, "{dx},{dy},{k}");
+                assert!(kept_all(&path, &pieces), "{dx},{dy},{k}");
+                let n: usize = pieces.iter().flatten().map(|sp| sp.anchors.len()).sum();
+                assert_eq!(n, 8 + 2, "{dx},{dy},{k}: nothing new but the line's two ends, once on each piece");
+            }
+        }
     }
 
     /// Her move: from an inside corner point straight across to the edge,
