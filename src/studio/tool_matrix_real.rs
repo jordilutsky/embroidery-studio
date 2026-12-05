@@ -595,6 +595,7 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
         h.run_steps(1);
         h.state_mut().set_selection(&[i]);
         h.run_steps(1);
+        let base = h.state().doc.shapes[i].geometry.clone();
         h.key_press(Key::N);
         h.run_steps(3);
         // (A shape that's sewn: N asks; she picks Start from scratch.)
@@ -619,6 +620,36 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
                 problems.push(format!("{what}: first point {first}, lines after 2 clicks {one}, let go {let_go}, after 4 clicks {two}, satin made {made} — {}", h.state().status));
             } else {
                 println!("    N: two lines, a satin between them");
+                // Never out of bounds: the satin's edges on her outline.
+                let m = h.state().view_tools.scratch_made.and_then(|u| h.state().doc.shapes.iter().find(|x| x.uid == u));
+                if let (Some(m), zigzag::svg::Geometry::Fill { rings, rule }) = (m, &base) {
+                    let worst = match &m.geometry {
+                        zigzag::svg::Geometry::Stroke { lines, .. } => lines
+                            .iter()
+                            .take(2)
+                            .flat_map(|(l, _)| l.iter().copied())
+                            .filter(|&q| !zigzag::geom::point_inside(rings, *rule, q))
+                            .map(|q| {
+                                rings
+                                    .iter()
+                                    .flat_map(|r| (0..r.len()).map(move |j| (r[j], r[(j + 1) % r.len()])))
+                                    .map(|(u, v)| {
+                                        let e = v - u;
+                                        let l2 = e.x * e.x + e.y * e.y;
+                                        let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                        u.lerp(v, t).dist(q)
+                                    })
+                                    .fold(f64::INFINITY, f64::min)
+                            })
+                            .fold(0.0, f64::max),
+                        _ => 0.0,
+                    };
+                    if worst > 1.5 {
+                        problems.push(format!("{what}: the N satin goes {:.2} mm out of the shape", worst / 10.0));
+                    } else {
+                        println!("    N satin inside the shape (worst {:.2} mm)", worst / 10.0);
+                    }
+                }
             }
         }
         restore(&mut h, &src, &snap);
