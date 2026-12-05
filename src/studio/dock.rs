@@ -9085,7 +9085,10 @@ mod tests {
         h.run_steps(2);
         assert_eq!(h.state().sel_indices(), [1]);
         assert!(h.state().run_open("set", 1), "opened to show the picked row");
-        assert!(h.query_all_by_label("b").next().is_some(), "its row is listed");
+        assert!(
+            h.state().object_rows().iter().any(|r| matches!(r, ObjRow::Item { i: 1, .. })),
+            "its own row is listed"
+        );
     }
 
     #[test]
