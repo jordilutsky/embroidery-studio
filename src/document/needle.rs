@@ -444,7 +444,7 @@ impl Document {
     /// copy of it (same thread, `kind`) is made for each other one — all at
     /// once, the design read back in once (one at a time it was twice per
     /// piece: very slow with many). Returns their uids, in order.
-    pub(super) fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
+    fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
         let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
         let mut made = vec![uid];
         let new = if paths.len() > 1 {
