@@ -19,9 +19,19 @@ use std::collections::HashMap;
 /// hold its stitches square to it, as the column it came from had them.
 const RUNG_EVERY: f64 = 80.0;
 
-/// How far past each rail a rung reaches (of the column's width there), so
-/// that it's seen to cross both.
-const RUNG_OVER: f64 = 0.15;
+/// How far past each rail a rung reaches (units: 0.2 mm), so it surely
+/// crosses both — its end dots still sit on the rails to the eye.
+const RUNG_OVER: f64 = 2.0;
+
+/// `a`–`b` reached `RUNG_OVER` past each end.
+fn rung_past(a: P, b: P) -> (P, P) {
+    let len = a.dist(b);
+    if len < 1e-9 {
+        return (a, b);
+    }
+    let over = (b - a) * (RUNG_OVER / len);
+    (a - over, b + over)
+}
 
 /// What one object comes to, broken into columns: its pieces as paths (in
 /// design units) with their settings, in sewing order.
@@ -668,8 +678,8 @@ impl Document {
         let i = next.shapes.iter().position(|s| s.uid == src).ok_or_else(|| anyhow!("the shape went away"))?;
         let mut path = vec![rail(rail_a), rail(rail_b)];
         for &(a, b) in rungs {
-            let over = (b - a) * RUNG_OVER;
-            path.push(open(&[a - over, b + over]));
+            let (x, y) = rung_past(a, b);
+            path.push(open(&[x, y]));
         }
         let n = next.add_path_after(i, &path, &[], label)?;
         let uid = next.shapes[n].uid;
@@ -1473,8 +1483,8 @@ fn rails_path(r: &Rails) -> BezPath {
     let mut path = vec![rail(&r.a), rail(&r.b)];
     let pairs = satin::pairs(r, RUNG_EVERY);
     for (a, b) in pairs.iter().skip(1).take(pairs.len().saturating_sub(2)) {
-        let over = (*b - *a) * RUNG_OVER;
-        path.push(open(&[*a - over, *b + over]));
+        let (x, y) = rung_past(*a, *b);
+        path.push(open(&[x, y]));
     }
     path
 }

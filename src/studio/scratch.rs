@@ -256,17 +256,35 @@ impl Studio {
         };
         let Ok(path) = self.doc.edit_path(m) else { return false };
         let (ra, rb) = (ra as usize - 1, rb as usize - 1);
-        // (Each was drawn a little past both rails: back to as clicked.)
-        let k = 0.15;
+        // (Each reaches a little past both rails: back onto them, each end
+        // where its line crosses the rail nearest it.)
+        let line_of = |sp: &zigzag::bezier::SubPath| -> Vec<P> {
+            let mut v: Vec<P> = Vec::new();
+            for (a, b) in sp.segments() {
+                let pts = zigzag::bezier::sample(&sp.cubic(a, b), 16);
+                let skip = usize::from(!v.is_empty());
+                v.extend(pts.into_iter().skip(skip));
+            }
+            v
+        };
+        let rails: Vec<Vec<P>> = [ra, rb].iter().filter_map(|&r| path.get(r)).map(line_of).collect();
+        let onto = |q: P| -> P {
+            let mut best = (f64::INFINITY, q);
+            for l in &rails {
+                for w in l.windows(2) {
+                    let (t, d) = project(w[0], w[1], q);
+                    if d < best.0 {
+                        best = (d, w[0] + (w[1] - w[0]) * t);
+                    }
+                }
+            }
+            best.1
+        };
         let rungs: Vec<(P, P)> = path
             .iter()
             .enumerate()
             .filter(|(i, sp)| *i != ra && *i != rb && sp.anchors.len() == 2)
-            .map(|(_, sp)| {
-                let (sa, sb) = (sp.anchors[0].p, sp.anchors[1].p);
-                let d = (sb - sa) * (1.0 / (1.0 + 2.0 * k));
-                (sa + d * k, sa + d * (1.0 + k))
-            })
+            .map(|(_, sp)| (onto(sp.anchors[0].p), onto(sp.anchors[1].p)))
             .collect();
         let mid = path.get(ra).and_then(|r| r.anchors.get(r.anchors.len() / 2)).map(|a| a.p);
         // The shape it was built on: Don't Stitch, under its rail.

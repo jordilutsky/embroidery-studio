@@ -397,10 +397,28 @@ impl Document {
         }
         // Text edited point by point becomes plain paths first.
         let idx: Vec<usize> = edits.iter().map(|(i, ..)| *i).collect();
+        // A satin built with rails: its angle lines are always straight
+        // lines, point to point — never curved, whatever was done to them.
+        let fixed: Vec<BezPath> = edits
+            .iter()
+            .map(|(i, p, _)| {
+                let mut p = p.clone();
+                if let Some((ra, rb)) = self.shapes.get(*i).and_then(|s| s.params.rails) {
+                    for (k, sp) in p.iter_mut().enumerate() {
+                        if k + 1 != ra as usize && k + 1 != rb as usize {
+                            for a in sp.anchors.iter_mut() {
+                                *a = crate::bezier::Anchor::corner(a.p);
+                            }
+                        }
+                    }
+                }
+                p
+            })
+            .collect();
         let idx = self.outlines_first(&idx)?;
         let mut wanted: Vec<(usize, &BezPath, Option<&LiveCorners>)> =
             Vec::with_capacity(edits.len());
-        for (index, (_, path, live)) in idx.into_iter().zip(edits) {
+        for ((index, (_, _, live)), path) in idx.into_iter().zip(edits).zip(&fixed) {
             if path.is_empty() {
                 bail!("a path needs at least two points");
             }

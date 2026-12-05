@@ -1511,7 +1511,7 @@ impl Studio {
                 pts.extend(s.into_iter().skip(skip).map(to));
             }
             if pts.len() >= 2 {
-                let stroke = if is_rung(k_sp) { Stroke::new(2.5, purple) } else { Stroke::new(1.0, BLUE) };
+                let stroke = if is_rung(k_sp) { Stroke::new(1.0, purple) } else { Stroke::new(1.0, BLUE) };
                 painter.add(egui::Shape::line(pts, stroke));
             }
         }
@@ -1533,12 +1533,11 @@ impl Studio {
                 let r = Rect::from_center_size(c, Vec2::splat(6.0));
                 let ink = if is_rung(s) { purple } else { BLUE };
                 if is_rung(s) {
-                    // (An angle line's ends: round purple dots, not squares.)
+                    // (An angle line's ends: small purple dots on the rails.)
                     if selected.contains(&(s, k)) {
-                        painter.circle_filled(c, 4.5, ink);
+                        painter.circle_filled(c, 3.0, ink);
                     } else {
-                        painter.circle_filled(c, 4.5, Color32::WHITE);
-                        painter.circle_stroke(c, 4.5, Stroke::new(1.5, ink));
+                        painter.circle_filled(c, 2.5, ink);
                     }
                 } else if selected.contains(&(s, k)) {
                     painter.rect_filled(r, 0.0, ink);

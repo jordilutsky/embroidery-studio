@@ -712,7 +712,7 @@ pub fn draw_outline(
     for (k, (pts, closed)) in lines.into_iter().enumerate() {
         if rails.is_some_and(|(a, b)| k + 1 != a as usize && k + 1 != b as usize) && matches!(shape.geometry, Geometry::Stroke { .. }) {
             if pts.len() >= 2 {
-                painter.add(egui::Shape::line(pts, Stroke::new(2.0, Color32::from_rgb(160, 90, 230))));
+                painter.add(egui::Shape::line(pts, Stroke::new(1.0, Color32::from_rgb(160, 90, 230))));
             }
             continue;
         }
