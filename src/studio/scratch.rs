@@ -389,12 +389,29 @@ impl Studio {
             self.view_tools.crossing_pick = None;
             return self.crossing_click(resp, over);
         };
-        let (del, keep) = resp.ctx.input_mut(|i| {
+        let (mut del, mut keep) = resp.ctx.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
             )
         });
+        // Picked: its two choices right beside it — make it walls, or
+        // take it away.
+        egui::Area::new(egui::Id::new("tq-crossing-choice"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(to_s(c) + egui::vec2(14.0, 10.0))
+            .show(&resp.ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(tr("Make walls")).on_hover_text(tr("The stroke underneath stops here (Return)")).clicked() {
+                            keep = true;
+                        }
+                        if ui.button(tr("Delete")).on_hover_text(tr("Not a crossing: take the suggestion away (Delete)")).clicked() {
+                            del = true;
+                        }
+                    });
+                });
+            });
         if del {
             self.view_tools.crossing_gone.push(c);
             self.view_tools.crossing_pick = None;
@@ -426,7 +443,7 @@ impl Studio {
         match over {
             Some(c) => {
                 self.view_tools.crossing_pick = Some(c);
-                self.status = tr("Crossing suggestion picked: Delete takes it away, Return keeps it as walls.").into();
+                self.status = tr("Crossing suggestion picked: Make walls, or Delete (buttons beside it).").into();
                 true
             }
             None => {

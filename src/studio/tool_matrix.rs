@@ -254,3 +254,36 @@ fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
         assert_ne!(h.state().tool, Tool::Split, "{kind}: Escape twice leaves Y");
     }
 }
+
+/// A red dashed crossing suggestion clicked: two buttons beside it — Make
+/// walls (the stroke underneath stops there) and Delete (taken away). In N
+/// and in Y.
+#[test]
+fn a_crossing_suggestion_clicked_offers_make_walls_and_delete() {
+    const PLUS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="plus_skip" fill="#123456" d="M28 10 L32 10 L32 28 L50 28 L50 32 L32 32 L32 50 L28 50 L28 32 L10 32 L10 28 L28 28 Z"/>
+    </svg>"##;
+    for key in [Key::N, Key::Y] {
+        for choice in ["Make walls", "Delete"] {
+            let mut h = harness(PLUS);
+            h.state_mut().set_selection(&[0]);
+            h.run_steps(1);
+            h.key_press(key);
+            h.run_steps(3);
+            let j = h.state().doc.junctions().into_iter().next().expect("the plus has a crossing");
+            let (a, b) = j.ways[j.suggested][0];
+            click(&mut h, a.lerp(b, 0.5));
+            assert!(h.state().view_tools.crossing_pick.is_some(), "{key:?}: picked: {}", h.state().status);
+            h.get_by_label(choice).click();
+            h.run_steps(3);
+            let s = h.state();
+            assert!(s.view_tools.crossing_pick.is_none(), "{key:?} {choice}: done");
+            if choice == "Make walls" {
+                assert_eq!(walls(&h), 2, "{key:?}: two walls: {}", h.state().status);
+            } else {
+                assert_eq!(walls(&h), 0, "{key:?}");
+                assert_eq!(s.view_tools.crossing_gone.len(), 1, "{key:?}: taken away");
+            }
+        }
+    }
+}
