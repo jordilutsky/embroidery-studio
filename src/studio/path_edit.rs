@@ -1797,6 +1797,9 @@ mod tests {
             path.iter().map(|sp| sp.anchors.len()).collect::<Vec<_>>()
         );
         let a = path[0].anchors[0].p;
+        // (This column alone: Linked points, on by default, would move the
+        // end it shares with the next column too.)
+        h.state_mut().view_tools.linked_points = false;
         let was = h.state().doc.shapes.clone();
         let undo = h.state().undo.len();
         let from = screen(&h, a);
