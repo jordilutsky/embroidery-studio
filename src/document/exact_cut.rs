@@ -169,6 +169,19 @@ pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> O
         // holes: still exactly, every crossing at once.)
         return cut_many(path, wall, rule);
     }
+    // (Across the shape between them — not two touches of its edge with
+    // the outside between — or it's the general case.)
+    let rings: Vec<Polyline> = path.iter().map(flat).collect();
+    let mid = (hs[0].along + hs[1].along) / 2.0;
+    let k = (mid.floor() as usize).min(w.len() - 2);
+    if !point_inside(&rings, rule, w[k].lerp(w[k + 1], mid - k as f64)) {
+        return cut_many(path, wall, rule);
+    }
+    cut_two(path, wall, rule, &hs).or_else(|| cut_many(path, wall, rule))
+}
+
+/// [`cut`]'s plain case: one ring, crossed twice.
+fn cut_two(path: &BezPath, wall: &[P], rule: FillRule, hs: &[Hit]) -> Option<Vec<BezPath>> {
     let s = hs[0].s;
     let (first, last) = if hs[0].along <= hs[1].along { (&hs[0], &hs[1]) } else { (&hs[1], &hs[0]) };
     // The wall's own points between the crossings, in order.
@@ -293,35 +306,42 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
     let w = reached(wall);
     let mut hs = hits(&path, &w);
     hs.sort_by(|x, y| x.along.total_cmp(&y.along));
-    // (Where the wall only touches a ring — at a corner, or along a
-    // curve's side — and doesn't go through it, it's no crossing.)
-    let near_along = |x: f64, d: f64| {
-        let k = (x.floor() as usize).min(w.len() - 2);
-        let len = w[k].dist(w[k + 1]).max(1e-9);
-        let f = (x - k as f64 + d / len).clamp(0.0, 1.0);
-        w[k].lerp(w[k + 1], f)
-    };
-    hs.retain(|h| {
-        let own = std::slice::from_ref(&rings[h.s]);
-        point_inside(own, FillRule::EvenOdd, near_along(h.along, -0.4)) != point_inside(own, FillRule::EvenOdd, near_along(h.along, 0.4))
-    });
-    if hs.len() < 2 || hs.len() % 2 != 0 {
-        if std::env::var_os("TQ_TIME").is_some() { eprintln!("        crossings: {}", hs.len()); }
-        { why("crossings: odd or fewer than two"); return None; }
-    }
-    // Clean across: its ends outside, each stretch between a crossing and
-    // the next inside then outside by turns.
+    // The stretches of the wall through the shape, each from where it
+    // goes in to where it comes out. (Where it only touches the edge in
+    // between — an inside corner, a curve's side — that's no crossing;
+    // nor where it touches from outside. A wall starting on a corner
+    // point, the shape on both sides of it there, cuts from that point.)
     let at_along = |x: f64| {
         let k = (x.floor() as usize).min(w.len() - 2);
         w[k].lerp(w[k + 1], x - k as f64)
     };
-    if inside(w[0]) || inside(w[w.len() - 1]) {
-        { why("an end of the wall is inside"); return None; }
-    }
-    for k in 0..hs.len() - 1 {
-        if inside(at_along((hs[k].along + hs[k + 1].along) / 2.0)) != (k % 2 == 0) {
-            { why("not inside/outside by turns"); return None; }
+    let n = hs.len();
+    let gap_in = |k: usize| inside(at_along((hs[k].along + hs[k + 1].along) / 2.0));
+    let mut keep = vec![false; n];
+    let mut k = 0;
+    while k + 1 < n {
+        if !gap_in(k) {
+            k += 1;
+            continue;
         }
+        let mut j = k + 1;
+        while j + 1 < n && gap_in(j) {
+            j += 1;
+        }
+        if hs[k].p.dist(hs[j].p) > ONE {
+            keep[k] = true;
+            keep[j] = true;
+        }
+        k = j + 1;
+    }
+    let mut i = 0;
+    hs.retain(|_| {
+        i += 1;
+        keep[i - 1]
+    });
+    if hs.len() < 2 {
+        if std::env::var_os("TQ_TIME").is_some() { eprintln!("        crossings: {n}"); }
+        { why("nowhere across the shape"); return None; }
     }
     // Each ring split where it's crossed (later points first, so earlier
     // indices hold; a second on one segment found on what's left of it).
@@ -716,7 +736,38 @@ mod tests {
         assert!(kept_all(&path, &pieces));
         let with_hole = pieces.iter().filter(|p| p.len() == 2).count();
         assert_eq!(with_hole, 1, "the hole went with its piece");
-        // A line that ends inside: not cut this way.
-        assert!(cut(&path, &[P::new(-10.0, 60.0), P::new(250.0, 60.0)], false, FillRule::EvenOdd).is_none());
+        // A line that ends inside the second: the first cut, the second
+        // left whole.
+        let pieces = cut(&path, &[P::new(-10.0, 60.0), P::new(250.0, 60.0)], false, FillRule::EvenOdd).expect("cut");
+        assert_eq!(pieces.len(), 3);
+        assert!(kept_all(&path, &pieces));
+    }
+
+    /// Her move: from an inside corner point straight across to the edge,
+    /// every way into the shape (along an edge, the shape behind the
+    /// point, or the notch behind it): two pieces, exactly — every point
+    /// kept, nothing new but where the line meets the edge.
+    #[test]
+    fn a_line_from_an_inside_corner_point_to_the_edge_cuts_it_exactly() {
+        let l = corner_ring(&[P::new(0.0, 0.0), P::new(100.0, 0.0), P::new(100.0, 50.0), P::new(50.0, 50.0), P::new(50.0, 100.0), P::new(0.0, 100.0)]);
+        for (l, name) in [(l.clone(), "one way round"), (reversed(&l), "the other way round")] {
+            let path: BezPath = vec![l];
+            let c = P::new(50.0, 50.0);
+            for (to, edge) in [
+                (P::new(50.0, -20.0), P::new(50.0, 0.0)),
+                (P::new(-20.0, 50.0), P::new(0.0, 50.0)),
+                (P::new(150.0, 0.0), P::new(100.0, 25.0)),
+                (P::new(-30.0, -30.0), P::new(0.0, 0.0)),
+                (P::new(-20.0, 85.0), P::new(0.0, 75.0)),
+            ] {
+                let pieces = cut(&path, &[c, to], false, FillRule::EvenOdd).unwrap_or_else(|| panic!("{name}: cut towards {to:?}"));
+                assert_eq!(pieces.len(), 2, "{name} towards {to:?}");
+                assert!(kept_all(&path, &pieces), "{name} towards {to:?}");
+                let all: Vec<P> = pieces.iter().flatten().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect();
+                assert!(all.iter().all(|q| path[0].anchors.iter().any(|a| a.p.dist(*q) < 1e-6) || q.dist(edge) < 1e-6), "{name} towards {to:?}: {all:?}");
+                let total: f64 = pieces.iter().map(|p| area(&flat(&p[0])).abs()).sum();
+                assert!((total - 7500.0).abs() < 1.0, "{name} towards {to:?}: {total}");
+            }
+        }
     }
 }
