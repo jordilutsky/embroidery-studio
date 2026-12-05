@@ -354,6 +354,7 @@ mod tests {
         let mut d = doc(one);
         let all: Vec<usize> = (0..d.shapes.len()).collect();
         let made = d.stack_on_base(&all).unwrap();
+        let report: Vec<String> = d.shapes.iter().enumerate().map(|(i, s)| format!("{} {:.0} {:?}", s.id, mm2(&d, i), d.area(i).0.iter().map(|r| (r.len(), boolean::ring_area(r) / 100.0)).collect::<Vec<_>>())).collect();
         assert!(made >= 2, "{made}");
         // The yellow is the whole inside of its border now: 30 × 80.
         let y = at(&d, "yellow");
@@ -362,7 +363,7 @@ mod tests {
         assert!(at(&d, "navy") > y, "smaller on top");
         // The 0's navy fills under its white ring, but its middle stays empty.
         let z = at(&d, "zero");
-        assert!((mm2(&d, z) - (2400.0 - 500.0)).abs() < 2.0, "{}", mm2(&d, z));
+        assert!((mm2(&d, z) - (2400.0 - 500.0)).abs() < 2.0, "{} {report:#?}", mm2(&d, z));
         assert!(at(&d, "ring") > z);
         // It saves and opens again the same.
         let again = Document::from_svg(&d.to_svg().unwrap(), "t", None).unwrap();
