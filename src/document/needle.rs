@@ -203,7 +203,7 @@ impl Document {
         // (A little past each end, so a line drawn edge to edge cuts.)
         let d = b - a;
         let len = a.dist(b).max(1e-6);
-        let over = d * (20.0 / len);
+        let over = d * (30.0 / len);
         let parts: Vec<Vec<Polyline>> = boolean::slice(&rings, rule, &[vec![a - over, b + over]])
             .into_iter()
             .filter(|p| p.iter().map(|r| boolean::ring_area(r).abs()).sum::<f64>() > 4.0)

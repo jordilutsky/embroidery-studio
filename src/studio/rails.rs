@@ -134,8 +134,12 @@ impl Studio {
         if n_tool && (resp.double_clicked() || resp.clicked()) && self.carry_on_click(rect, resp) {
             return;
         }
-        // (Y here draws walls snapped onto the outline, as before; Shift+Y
-        // cuts.)
+        // Shift+Y: one simple cut, whatever's under the line.
+        if self.tool == Tool::Split && self.view_tools.split_trim {
+            self.shift_y_canvas(resp, painter, rect);
+            return;
+        }
+        // (Y here draws walls snapped onto the outline, as before.)
         if n_tool || self.tool == Tool::Split {
             let srcs = self.scratch_shapes();
             if !srcs.is_empty() {
@@ -1199,6 +1203,68 @@ impl Studio {
                 self.view_tools.split_from = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
             }
+        }
+    }
+
+    /// Shift+Y: click one side, click the other; whatever the line
+    /// crosses is cut in two there — a satin built by hand, a fill, a
+    /// traced satin, Don't Stitch, any of them (the topmost it crosses).
+    /// The line stays in sight (pink) a moment; if nothing could be cut,
+    /// it says why.
+    fn shift_y_canvas(&mut self, resp: &egui::Response, painter: &egui::Painter, rect: Rect) {
+        self.want_cursor(Glyph::Cross(Some(Icon::Split)));
+        let to_s = |q: P| self.view.to_screen(rect, q);
+        let hover = resp.hover_pos();
+        if let Some(a) = self.view_tools.split_from {
+            painter.circle_filled(to_s(a), 4.5, CUT);
+            if let Some(h) = hover {
+                painter.line_segment([to_s(a), h], Stroke::new(2.5, CUT));
+            }
+        }
+        if !resp.clicked() {
+            return;
+        }
+        let Some(q) = resp.interact_pointer_pos().map(|p| self.view.to_design(rect, p)) else { return };
+        let Some(a) = self.view_tools.split_from.take() else {
+            self.view_tools.split_from = Some(q);
+            self.status = tr("Shift+Y: now click on the other side. Escape lets go of the point.").into();
+            return;
+        };
+        if a.dist(q) < 1.0 {
+            self.view_tools.split_from = Some(a);
+            return;
+        }
+        self.view_tools.cut_flash = Some(((a, q), std::time::Instant::now()));
+        // Topmost first: what's sewn last is on top.
+        let order: Vec<usize> = (0..self.doc.shapes.len()).rev().filter(|&k| !self.doc.shapes[k].params.hidden()).collect();
+        let mut made: Vec<usize> = Vec::new();
+        let done = self.structural(|d| {
+            for &k in &order {
+                let s = &d.shapes[k];
+                if s.params.rails.is_some() {
+                    if let Ok((x, y)) = d.cut_satin(k, a, q) {
+                        made = vec![x, y];
+                        return Ok(());
+                    }
+                } else if matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+                    && s.params.rail_line != Some(true)
+                    && let Ok(m) = d.cut_shape_along(k, a, q)
+                {
+                    made = m;
+                    return Ok(());
+                }
+            }
+            anyhow::bail!("{}", tr("the line has to cross a shape from one side to the other"))
+        });
+        match done {
+            Ok(()) => {
+                self.view_tools.scratch_rungs.clear();
+                self.view_tools.scratch_made = None;
+                self.view_tools.scratch_label = None;
+                self.set_selection(&made);
+                self.status = trn!("Cut into {n} object along your line.", "Cut into {n} objects along your line.", n = made.len());
+            }
+            Err(e) => self.status = format!("{}: {e:#}", tr("Nothing cut")),
         }
     }
 
