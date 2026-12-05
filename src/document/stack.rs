@@ -118,9 +118,16 @@ pub(crate) fn varsity_subpath(sp: &mut SubPath, short: f64) -> bool {
     changed
 }
 
-/// The area of `rings` (even-odd or normalized: holes count against it).
+/// The area of `rings` (even-odd: holes count against it).
 fn area_of(rings: &[Polyline]) -> f64 {
-    rings.iter().map(|r| boolean::ring_area(r)).sum::<f64>().abs()
+    boolean::parts(rings, FillRule::EvenOdd)
+        .iter()
+        .map(|p| {
+            let mut it = p.iter().map(|r| boolean::ring_area(r).abs());
+            let outer = it.next().unwrap_or(0.0);
+            (outer - it.sum::<f64>()).max(0.0)
+        })
+        .sum()
 }
 
 fn bounds(r: &[P]) -> (P, P) {
