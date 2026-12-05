@@ -969,3 +969,50 @@ fn her_box_test_on_a_curved_shape_with_every_new_tool() {
         }
     }
 }
+
+/// Y and Shift+Y on lines too (every tool works on everything): two clicks
+/// across a line → cut exactly there into separate objects, nothing
+/// redrawn (its curve the same, its points kept), and it lets go. A
+/// closed outline crossed → in two. Shift+Y: the thread trimmed there.
+#[test]
+fn y_and_shift_y_cut_lines_and_outlines_too() {
+    for (name, d, cross_x) in [
+        ("an open line with a curve", "M20 50 L45 50 C55 50 60 40 80 40", 0.3),
+        ("a closed outline", "M20 30 L80 30 L80 70 L20 70 Z", 0.5),
+    ] {
+        for trim in [false, true] {
+            let what = format!("{name}, trim {trim}");
+            let src = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+                  <path id="line_run" fill="none" stroke="#123456" stroke-width="0.5" d="{d}"/>
+                </svg>"##
+            );
+            let mut h = harness(&src);
+            assert!(matches!(h.state().doc.shapes[0].geometry, zigzag::svg::Geometry::Stroke { .. }), "{what}: a line");
+            let before = h.state().doc.edit_path(0).unwrap();
+            if trim {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            let (lo, hi) = bounds(&h, 0);
+            let x = lo.x + (hi.x - lo.x) * cross_x;
+            click(&mut h, P::new(x, lo.y - 30.0));
+            click(&mut h, P::new(x, hi.y + 30.0));
+            let s = h.state();
+            assert!(s.doc.shapes.len() >= 2, "{what}: cut: {}", s.status);
+            assert!(!line_half_drawn(&h), "{what}: let go");
+            // Every point it had: still there, exactly.
+            let after: Vec<zigzag::bezier::Anchor> = (0..s.doc.shapes.len())
+                .flat_map(|k| s.doc.edit_path(k).unwrap().into_iter().flat_map(|sp| sp.anchors))
+                .collect();
+            for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
+                assert!(after.iter().any(|b| b.p.dist(a.p) < 1e-6), "{what}: the point at {:?} kept", a.p);
+            }
+            if trim {
+                assert!(s.doc.shapes.iter().any(|x| x.params.trim_before == Some(true)), "{what}: trimmed there");
+            }
+        }
+    }
+}

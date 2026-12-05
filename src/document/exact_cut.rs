@@ -237,3 +237,126 @@ pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> O
     hand_out(&mut pieces, others, rule);
     Some(pieces)
 }
+
+/// Lines (running stitch, outlines) cut where the line from `a` to `b`
+/// crosses them — exactly there, nothing redrawn: each piece is the line
+/// as it was between two crossings. The pieces, the first with every
+/// subpath the line didn't cross; None if it crosses nothing.
+pub(super) fn cut_lines(path: &BezPath, a: P, b: P) -> Option<Vec<BezPath>> {
+    let wall = reached(&[a, b]);
+    let mut first: BezPath = Vec::new();
+    let mut rest: Vec<BezPath> = Vec::new();
+    let mut any = false;
+    for sp0 in path {
+        // Crossings on this subpath, split exactly there.
+        let mut hs: Vec<(usize, f64, P)> = Vec::new();
+        for (x, y) in sp0.segments() {
+            let c = sp0.cubic(x, y);
+            let straight = c[1] == c[0] && c[2] == c[3];
+            let n = if straight { 1 } else { STEPS };
+            for k in 0..n {
+                let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
+                let (p0, p1) = (bezier::cubic_at(&c, t0), bezier::cubic_at(&c, t1));
+                if let Some((f, _)) = cross(p0, p1, wall[0], wall[1]) {
+                    let t = t0 + (t1 - t0) * f;
+                    let p = bezier::cubic_at(&c, t);
+                    if hs.iter().all(|h| h.2.dist(p) > ONE) {
+                        hs.push((x, t, p));
+                    }
+                }
+            }
+        }
+        if hs.is_empty() {
+            first.push(sp0.clone());
+            continue;
+        }
+        any = true;
+        hs.sort_by(|p, q| (q.0, q.1).partial_cmp(&(p.0, p.1)).unwrap());
+        let mut sp = sp0.clone();
+        let mut last: Option<(usize, f64)> = None;
+        for &(x, t, _) in &hs {
+            if t < 1e-4 || t > 1.0 - 1e-4 {
+                continue;
+            }
+            // (A second crossing on one segment: on what's left of it.)
+            let local = match last {
+                Some((lx, lt)) if lx == x => t / lt,
+                _ => t,
+            };
+            let mut one = vec![sp];
+            bezier::split(&mut one, 0, x, local);
+            sp = one.pop()?;
+            last = Some((x, t));
+        }
+        let mut at: Vec<usize> = hs
+            .iter()
+            .filter_map(|h| {
+                sp.anchors
+                    .iter()
+                    .enumerate()
+                    .min_by(|p, q| p.1.p.dist(h.2).total_cmp(&q.1.p.dist(h.2)))
+                    .filter(|(_, x)| x.p.dist(h.2) < ONE * 2.0)
+                    .map(|(k, _)| k)
+            })
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        let n = sp.anchors.len();
+        let piece = |from: usize, to: usize| -> SubPath {
+            let mut v = Vec::new();
+            let mut k = from;
+            loop {
+                v.push(sp.anchors[k]);
+                if k == to {
+                    break;
+                }
+                k = (k + 1) % n;
+            }
+            // (Its ends are ends now: no handle out past them.)
+            if let Some(e) = v.first_mut() {
+                e.h_in = e.p;
+            }
+            if let Some(e) = v.last_mut() {
+                e.h_out = e.p;
+            }
+            SubPath { anchors: v, closed: false }
+        };
+        let mut pieces: Vec<SubPath> = Vec::new();
+        if sp.closed {
+            // Round from each crossing to the next (once crossed: opened
+            // there, one piece all the way round).
+            for (j, &from) in at.iter().enumerate() {
+                let to = at[(j + 1) % at.len()];
+                if at.len() == 1 {
+                    let mut p = piece(from, (from + n - 1) % n);
+                    p.anchors.push(sp.anchors[from]);
+                    if let Some(e) = p.anchors.last_mut() {
+                        e.h_out = e.p;
+                    }
+                    pieces.push(p);
+                } else {
+                    pieces.push(piece(from, to));
+                }
+            }
+        } else {
+            let mut cuts = vec![0];
+            cuts.extend(at.iter().copied().filter(|&k| k > 0 && k < n - 1));
+            cuts.push(n - 1);
+            for w in cuts.windows(2) {
+                pieces.push(piece(w[0], w[1]));
+            }
+        }
+        for p in pieces.into_iter().filter(|p| p.anchors.len() >= 2) {
+            rest.push(vec![p]);
+        }
+    }
+    if !any || rest.is_empty() {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut lead = rest.remove(0);
+    lead.extend(first);
+    out.push(lead);
+    out.extend(rest);
+    Some(out)
+}

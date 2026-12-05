@@ -203,6 +203,7 @@ impl Studio {
             .view_tools
             .split_on
             .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+            .filter(|&k| self.doc.shapes.get(k).is_some_and(filled_satin))
             .or(self.sel_index().filter(|&i| self.doc.shapes.get(i).is_some_and(filled_satin)))
             // (Whatever's selected: the satin under the pointer, so its
             // split lines light up and Delete takes them away.)
@@ -229,6 +230,10 @@ impl Studio {
             && let Some(i) = cut_on
         {
             self.split_canvas(ui, resp, painter, rect, i);
+            return;
+        }
+        // Y, Shift+Y across a line (running stitch, an outline): cut there.
+        if self.tool == Tool::Split && self.railed().is_none() && self.line_cut_canvas(ui, resp, painter, rect, pointer) {
             return;
         }
         // Shift+N with no satin selected: draw rail lines (outside edges)
@@ -1409,6 +1414,74 @@ impl Studio {
                 self.status = tr("Now click the point the line goes to.").into();
             }
         }
+    }
+
+    /// Y and Shift+Y on lines (running stitch, outlines), as on shapes:
+    /// two clicks across a line → it's cut exactly there into pieces of
+    /// their own (Shift+Y: the thread trimmed there too), then it lets go.
+    /// Whether this handled it (a line under the pointer, or one being cut).
+    fn line_cut_canvas(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, pointer: Option<Pos2>) -> bool {
+        let view = self.view;
+        let to_s = |q: P| view.to_screen(rect, q);
+        let px = self.view.scale as f64 / 10.0;
+        let reach = REACH as f64 / px;
+        let is_line = |s: &zigzag::svg::Shape| matches!(s.geometry, zigzag::svg::Geometry::Stroke { .. }) && !s.params.hidden();
+        let near_line = |at: P| -> Option<usize> {
+            (0..self.doc.shapes.len()).rev().find(|&k| {
+                let s = &self.doc.shapes[k];
+                is_line(s)
+                    && match &s.geometry {
+                        zigzag::svg::Geometry::Stroke { lines, .. } => lines.iter().any(|(l, _)| near_rings(std::slice::from_ref(l), at, reach)),
+                        _ => false,
+                    }
+            })
+        };
+        let on = self
+            .view_tools
+            .split_on
+            .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+            .filter(|&k| is_line(&self.doc.shapes[k]));
+        let at = pointer.map(|p| self.view.to_design(rect, p));
+        if on.is_none() && at.and_then(near_line).is_none() {
+            return false;
+        }
+        let ink = if self.view_tools.split_trim { CUT } else { SPLIT };
+        if let (Some(a), Some(h)) = (self.view_tools.split_from, pointer) {
+            painter.line_segment([to_s(a), h], Stroke::new(2.0, ink));
+            painter.circle_filled(to_s(a), 4.0, ink);
+        }
+        if !resp.clicked() {
+            return true;
+        }
+        let Some(q) = resp.interact_pointer_pos().map(|p| self.view.to_design(rect, p)) else { return true };
+        match (self.view_tools.split_from, on) {
+            (Some(a), Some(i)) if a.dist(q) > 1.0 => {
+                self.view_tools.split_from = None;
+                self.view_tools.split_on = None;
+                let trim = self.view_tools.split_trim;
+                let mut made = Vec::new();
+                match self.structural(|d| {
+                    made = d.cut_lines_along(i, a, q, trim)?;
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        self.view_tools.cut_flash = Some(((a, q), std::time::Instant::now()));
+                        self.set_selection(&made);
+                        self.status = trn!("Line cut into {n} piece.", "Line cut into {n} pieces.", n = made.len());
+                    }
+                    Err(e) => self.status = format!("{}: {e:#}", tr("Nothing cut")),
+                }
+            }
+            _ => {
+                let Some(k) = near_line(q).or(on) else { return true };
+                self.view_tools.split_from = Some(q);
+                self.view_tools.split_on = Some(self.doc.shapes[k].uid);
+                self.view_tools.line_start = Some(q);
+                self.status = tr("Now click on the other side of the line: it's cut there.").into();
+            }
+        }
+        let _ = ui;
+        true
     }
 
     /// "Finish line": the line kept going ends here — with Shift+Y, the

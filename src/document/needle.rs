@@ -435,6 +435,35 @@ impl Document {
         fit(area, &corners)
     }
 
+    /// A line (running stitch, an outline) cut where the line from `a` to
+    /// `b` crosses it, as Y does a shape: exactly there, nothing redrawn,
+    /// each piece an object of its own (`trim`: the thread cut there too —
+    /// Shift+Y). Returns the pieces.
+    pub fn cut_lines_along(&mut self, i: usize, a: P, b: P, trim: bool) -> Result<Vec<usize>> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Stroke { .. }) {
+            bail!("that's not a line");
+        }
+        let path = self.edit_path(i)?;
+        let pieces = super::exact_cut::cut_lines(&path, a, b).ok_or_else(|| anyhow!("draw across the line to cut it"))?;
+        let uid = self.shapes[i].uid;
+        let mut made = vec![uid];
+        for piece in &pieces[1..] {
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let j = *self.duplicate(&[like], P::new(0.0, 0.0))?.first().ok_or_else(|| anyhow!("couldn't make it"))?;
+            self.set_paths(&[(j, piece.clone())])?;
+            let p = &mut self.shapes[j].params;
+            (p.splits, p.pieces) = (None, None);
+            if trim {
+                p.trim_before = Some(true);
+            }
+            made.push(self.shapes[j].uid);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        self.set_paths(&[(i, pieces[0].clone())])?;
+        Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
     /// `path` made an object of its own, exactly as given, sewn as `kind`,
     /// with shape `like`'s thread, just after it in the sewing order.
     pub fn path_to_shape(&mut self, like: usize, path: BezPath, kind: Kind) -> Result<usize> {
