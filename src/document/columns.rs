@@ -1708,7 +1708,7 @@ fn stays_on(sp: &SubPath, pts: &[P], tol: f64) -> bool {
             u.lerp(v, t).dist(q) <= tol
         })
     };
-    sp.segments().all(|(a, b)| bezier::sample(&sp.cubic(a, b), 16).into_iter().all(near))
+    sp.segments().into_iter().all(|(a, b)| bezier::sample(&sp.cubic(a, b), 16).into_iter().all(near))
 }
 
 /// Two rails, as subpaths; a ring when both come back round to where
