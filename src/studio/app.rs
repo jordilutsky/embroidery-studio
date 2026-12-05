@@ -1854,12 +1854,42 @@ impl Studio {
         // An edit of its own (undo step, unsaved, re-planned) wherever it's
         // called from: a key or the menu bar runs outside the frame's own
         // tracking of edits made in the panels.
-        let _ = self.structural(|d| {
-            for i in idx {
-                d.shapes[i].params.kind = Some(kind);
+        // A satin built with N given a fill type becomes a filled shape
+        // with the satin's outline (Wilcom: change object type).
+        let stroke_kind = matches!(kind, Kind::Satin | Kind::Run | Kind::Blanket | Kind::Manual | Kind::Skip);
+        let to_fill: Vec<usize> = idx
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let s = &self.doc.shapes[i];
+                !stroke_kind && s.params.rails.is_some() && s.id.contains("scratch")
+            })
+            .map(|i| self.doc.shapes[i].uid)
+            .collect();
+        let mut made = Vec::new();
+        let done = self.structural(|d| {
+            for &i in &idx {
+                if !to_fill.contains(&d.shapes[i].uid) {
+                    d.shapes[i].params.kind = Some(kind);
+                }
+            }
+            for uid in &to_fill {
+                let Some(i) = d.shapes.iter().position(|s| s.uid == *uid) else { continue };
+                made.push(d.satin_to_fill(i, kind)?);
             }
             Ok(())
         });
+        match done {
+            Ok(()) if !made.is_empty() => {
+                let ix: Vec<usize> = made
+                    .iter()
+                    .filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u))
+                    .collect();
+                self.set_selection(&ix);
+            }
+            Ok(()) => {}
+            Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't change the stitch")),
+        }
     }
 
     /// Edit › Paste Stitch Settings: the copied object's stitch type and

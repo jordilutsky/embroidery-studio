@@ -804,7 +804,7 @@ impl Document {
     }
 
     /// After `insert_shape`: re-read, then give the new shape `from`'s look.
-    fn finish_new(
+    pub(super) fn finish_new(
         &mut self,
         id: &str,
         color: [u8; 3],

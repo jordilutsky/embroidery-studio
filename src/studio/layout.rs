@@ -1871,10 +1871,20 @@ impl Studio {
         // no satin left on it, it's sewn as it was before.
         let mid_of = |d: &zigzag::document::Document, k: usize| -> Option<P> {
             let s = d.shapes.get(k)?;
-            let (ra, _) = s.params.rails?;
             if !s.id.contains("scratch") {
                 return None;
             }
+            // (One changed to a fill: a point inside its outline, across
+            // from rail to rail.)
+            if s.params.rails.is_none() {
+                let zigzag::svg::Geometry::Fill { rings, rule } = &s.geometry else { return None };
+                let r = rings.first()?;
+                let n = r.len();
+                return (1..n / 2)
+                    .map(|j| (r[j] + r[n - 1 - j]) * 0.5)
+                    .find(|&q| zigzag::geom::point_inside(rings, *rule, q));
+            }
+            let (ra, _) = s.params.rails?;
             let path = d.edit_path(k).ok()?;
             let r = path.get(ra as usize - 1)?;
             r.anchors.get(r.anchors.len() / 2).map(|a| a.p)

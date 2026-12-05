@@ -11,6 +11,25 @@ use eframe::egui::{self, Key, Modifiers, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use zigzag::geom::P;
+use zigzag::params::Kind;
+use crate::commands::Action;
+
+/// A shape's box (min, max), design units.
+fn shape_box(s: &zigzag::svg::Shape) -> (P, P) {
+    let pts: Vec<P> = match &s.geometry {
+        zigzag::svg::Geometry::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+        zigzag::svg::Geometry::Stroke { lines, width } => lines
+            .iter()
+            .flat_map(|(l, _)| l.iter().flat_map(move |&p| [p - P { x: width / 2.0, y: width / 2.0 }, p + P { x: width / 2.0, y: width / 2.0 }]))
+            .collect(),
+    };
+    let mut lo = P { x: f64::MAX, y: f64::MAX };
+    let mut hi = P { x: f64::MIN, y: f64::MIN };
+    for p in pts {
+        (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
+    }
+    (lo, hi)
+}
 
 fn design() -> Option<String> {
     let path = std::env::var("DESIGN_1000").ok()?;
@@ -117,7 +136,7 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             let walls_before: usize = h.state().doc.shapes.iter().map(|s| s.params.splits.as_ref().map_or(0, Vec::len)).sum();
             // (Where the pointer is, said when something goes wrong.)
             let mut said = Vec::new();
-            for q in [P::new(lo.x - 1.0, y), P::new(hi.x + 1.0, y)] {
+            for q in [P { x: lo.x - 1.0, y: y }, P { x: hi.x + 1.0, y: y }] {
                 let at = h.state().view.to_screen(h.state().canvas_rect, q);
                 let on = h.state().canvas_rect.contains(at);
                 let t = std::time::Instant::now();
@@ -255,11 +274,11 @@ fn corner_cuts(knife: bool) {
     for (ci, &c) in corners.iter().enumerate() {
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7071, -0.7071), (0.7071, 0.7071), (-0.7071, -0.7071), (-0.7071, 0.7071)] {
             // Only ways that go into the arena from the corner.
-            if !zigzag::geom::point_inside(&rings, rule, P::new(c.x + dx * 3.0, c.y + dy * 3.0)) {
+            if !zigzag::geom::point_inside(&rings, rule, P { x: c.x + dx * 3.0, y: c.y + dy * 3.0 }) {
                 continue;
             }
             tried += 1;
-            let to = P::new(c.x + dx * far, c.y + dy * far);
+            let to = P { x: c.x + dx * far, y: c.y + dy * far };
             restore(&mut h, &src, &snap);
             {
                 let r = h.state().canvas_rect;
@@ -541,7 +560,7 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
                 }
             }
             ys.sort_by(f64::total_cmp);
-            (ys.len() >= 2 && ys[1] - ys[0] > 5.0).then(|| (P::new(x, ys[0]), P::new(x, ys[1])))
+            (ys.len() >= 2 && ys[1] - ys[0] > 5.0).then(|| (P { x: x, y: ys[0] }, P { x: x, y: ys[1] }))
         };
         let (Some((a1, b1)), Some((a2, b2))) = (across(0.35), across(0.65)) else { continue };
         tried += 1;
@@ -808,7 +827,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                     }
                 }
                 xs.sort_by(f64::total_cmp);
-                (xs.len() >= 2 && xs[1] - xs[0] > 3.0).then(|| if tall { (P::new(xs[0], v), P::new(xs[1], v)) } else { (P::new(v, xs[0]), P::new(v, xs[1])) })
+                (xs.len() >= 2 && xs[1] - xs[0] > 3.0).then(|| if tall { (P { x: xs[0], y: v }, P { x: xs[1], y: v }) } else { (P { x: v, y: xs[0] }, P { x: v, y: xs[1] }) })
             };
             let (Some((a1, b1)), Some((a2, b2))) = (across(0.3), across(0.7)) else {
                 println!("    leg {li}: too small to cross, skipped");
@@ -926,6 +945,81 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         for _ in 0..2 {
                             h.key_press(Key::Escape);
                             h.run_steps(1);
+                        }
+                    }
+                    // Any stitch on the satin she built (her "the end tool
+                    // is so I can pick whatever fill I want"): every fill
+                    // type clickable; Fill pressed in the Stitch panel
+                    // turns it into a filled shape with the same outline;
+                    // deleting that gives the leg back; undo brings all
+                    // of it back.
+                    if let Some(m) = h.state().doc.shapes.iter().position(|x| x.uid == m_uid) {
+                        h.state_mut().set_tool(Tool::Select);
+                        h.run_steps(1);
+                        h.state_mut().set_selection(&[m]);
+                        h.run_steps(2);
+                        let satin_box = shape_box(&h.state().doc.shapes[m]);
+                        for k in [Kind::Fill, Kind::Contour, Kind::Meander, Kind::Motif, Kind::Tartan, Kind::Applique] {
+                            if !h.state().action_enabled(Action::Kind(k)) {
+                                problems.push(format!("{name}: leg {li}: {k:?} is greyed out on her N satin"));
+                            }
+                        }
+                        let pressed = h
+                            .query_all_by_label("Fill")
+                            .map(|n| n.rect().center())
+                            .find(|c| c.x > h.state().canvas_rect.right() || c.y > h.state().canvas_rect.bottom() || c.x < h.state().canvas_rect.left());
+                        if let Some(at) = pressed {
+                            h.hover_at(at);
+                            h.run_steps(1);
+                            h.drag_at(at);
+                            h.run_steps(1);
+                            h.drop_at(at);
+                            h.run_steps(3);
+                        } else {
+                            h.state_mut().set_kind_selected(Kind::Fill);
+                            h.run_steps(3);
+                        }
+                        let sel = h.state().sel_indices();
+                        let new_fill = sel.first().map(|&i| &h.state().doc.shapes[i]).filter(|x| {
+                            x.params.kind == Some(Kind::Fill) && matches!(x.geometry, zigzag::svg::Geometry::Fill { .. })
+                        });
+                        match new_fill {
+                            None => problems.push(format!(
+                                "{name}: leg {li}: Fill on her N satin didn't make it a fill (pressed in panel: {}) — {}",
+                                pressed.is_some(),
+                                h.state().status
+                            )),
+                            Some(x) => {
+                                let b = shape_box(x);
+                                let off = (b.0.x - satin_box.0.x).abs().max((b.0.y - satin_box.0.y).abs()).max((b.1.x - satin_box.1.x).abs()).max((b.1.y - satin_box.1.y).abs());
+                                if off > 15.0 {
+                                    problems.push(format!("{name}: leg {li}: the fill isn't the satin's outline (off by {:.1} mm)", off / 10.0));
+                                } else {
+                                    println!("    leg {li}: N satin → Fill, same outline (within {:.2} mm); panel pressed: {}", off / 10.0, pressed.is_some());
+                                }
+                                let f_uid = x.uid;
+                                // And to Contour from there, by the key's action.
+                                h.state_mut().set_kind_selected(Kind::Contour);
+                                h.run_steps(2);
+                                if h.state().doc.shapes.iter().find(|x| x.uid == f_uid).and_then(|x| x.params.kind) != Some(Kind::Contour) {
+                                    problems.push(format!("{name}: leg {li}: the filled satin didn't take Contour"));
+                                }
+                                h.state_mut().delete_selection();
+                                h.run_steps(2);
+                                match h.state().doc.shapes.iter().find(|x| x.uid == *leg) {
+                                    None => problems.push(format!("{name}: leg {li}: deleting the filled N satin deleted the leg")),
+                                    Some(x) if x.params.kind == Some(Kind::Skip) => {
+                                        problems.push(format!("{name}: leg {li}: filled N satin deleted, the leg is left as Don't Stitch"))
+                                    }
+                                    Some(x) => println!("    leg {li}: filled N satin deleted, leg back as {:?}", x.params.kind),
+                                }
+                                for _ in 0..3 {
+                                    undo(&mut h);
+                                }
+                            }
+                        }
+                        if !h.state().doc.shapes.iter().any(|x| x.uid == m_uid) {
+                            problems.push(format!("{name}: leg {li}: undo didn't bring her N satin back"));
                         }
                     }
                     // Deleting the satin: the leg under it stays, sewn as

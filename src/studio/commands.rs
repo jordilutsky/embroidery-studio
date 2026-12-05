@@ -851,6 +851,10 @@ impl Studio {
                 zigzag::svg::Geometry::Fill { .. } => has_sel_fill = true,
                 zigzag::svg::Geometry::Stroke { .. } => has_sel_stroke = true,
             }
+            // (A satin built with N takes any stitch type, fills too.)
+            if s.params.rails.is_some() && s.id.contains("scratch") {
+                has_sel_fill = true;
+            }
         }
         let subjects = if has_sel { self.subjects() } else { Vec::new() };
         let has_removable_outline = subjects

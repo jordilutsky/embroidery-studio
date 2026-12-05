@@ -687,6 +687,48 @@ impl Document {
         Ok(uid)
     }
 
+    /// A satin built by hand (N) given a fill type (Fill, Contour, Motif…),
+    /// as Wilcom changes an object's type: the same outline (rail A, then
+    /// rail B back, closed) becomes a filled shape sewn as `kind`, in the
+    /// satin's place in the order, with its thread. Keeps its "scratch"
+    /// name, so deleting it still gives back the shape it was built on.
+    pub fn satin_to_fill(&mut self, i: usize, kind: Kind) -> Result<usize> {
+        let (path, ra, rb) = self.rails_of(i)?;
+        let mut ring = path[ra].clone();
+        let back = bezier::reversed(&path[rb]);
+        // (Each rail's ends meet the other's: one line across at each end.)
+        ring.anchors.extend(back.anchors);
+        ring.closed = true;
+        if ring.anchors.len() < 3 {
+            bail!("the satin is too small to fill");
+        }
+        let s = &self.shapes[i];
+        let uid = s.uid;
+        let color = s.color;
+        let tag = s
+            .id
+            .split(|c: char| c == '_' || c == ' ')
+            .find(|w| w.starts_with("scratch"))
+            .unwrap_or("scratch")
+            .to_string();
+        let mut params = s.params.clone();
+        params.kind = Some(kind);
+        (params.rails, params.fwd, params.width) = (None, None, None);
+        let mut name = self.name_of(i);
+        if !name.contains("scratch") {
+            name = format!("{name}_{tag}");
+        }
+        let mut next = self.clone();
+        next.sync()?;
+        let id = next.insert_shape(&vec![ring], Some(i), &name)?;
+        let k = next.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("the satin went away"))?;
+        next.delete(k)?;
+        let n = next.finish_new(&id, color, params)?;
+        let made = next.shapes[n].uid;
+        *self = next;
+        Ok(made)
+    }
+
     /// A hand-built satin's width (its `rails`): the mean distance, mm,
     /// from each rail's points to the other rail.
     pub fn rail_width(&self, i: usize) -> Result<f64> {

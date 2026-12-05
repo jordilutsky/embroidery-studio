@@ -104,6 +104,10 @@ pub fn kind_unavailable(k: Kind) -> String {
 }
 
 pub fn allowed_kinds(s: &Shape) -> Vec<Kind> {
+    // A satin built with N: any stitch type (a fill keeps its outline).
+    if s.params.rails.is_some() && s.id.contains("scratch") {
+        return ALL_KINDS.to_vec();
+    }
     match s.geometry {
         Geometry::Fill { .. } => ALL_KINDS.to_vec(),
         Geometry::Stroke { .. } => vec![
