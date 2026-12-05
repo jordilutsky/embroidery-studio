@@ -562,6 +562,9 @@ impl Studio {
     /// (⌘-click). `add` (Shift) adds to or removes from the selection.
     /// Clicking outside the entered group leaves it.
     pub fn click_select(&mut self, i: usize, add: bool, direct: bool) {
+        // (Clicked again, even the same object: Layers shows it again —
+        // its group reopened, scrolled to.)
+        self.dock_ui.layers_seen.clear();
         if !self.in_scope(i) {
             self.exit_isolation();
         }

@@ -1386,7 +1386,9 @@ impl Studio {
             // down (back to the arrow), as Esc does.
             Action::Tool(t)
                 if self.tool == t
-                    && matches!(t, Tool::Rails | Tool::Split | Tool::AngleLines | Tool::JoinPieces | Tool::Manual | Tool::NeedleFit) =>
+                    && matches!(t, Tool::Rails | Tool::Split | Tool::AngleLines | Tool::JoinPieces | Tool::Manual | Tool::NeedleFit)
+                    // (J again with pieces picked joins them: not put down.)
+                    && !(t == Tool::JoinPieces && (!self.view_tools.join_pieces.is_empty() || !self.view_tools.join_pick.1.is_empty())) =>
             {
                 self.drop_half_done();
                 self.set_tool(Tool::Select);

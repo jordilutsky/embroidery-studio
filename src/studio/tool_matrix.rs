@@ -500,3 +500,91 @@ fn with_n_an_angle_lines_end_circle_drags() {
         assert!(h.state().undo.len() > before, "built {built}: the angle line moved: {}", h.state().status);
     }
 }
+
+/// N from scratch, with real clicks, on a Don't Stitch shape selected:
+/// two clicks across → an angle line, and it lets go; a second line → a
+/// satin between them; a line clicked → picked, Delete takes it away; a
+/// purple end dot dragged → it moves; Escape lets go, twice leaves N.
+#[test]
+fn n_from_scratch_two_clicks_a_line_let_go_satin_delete_drag_escape() {
+    for (name, d, _, _, _) in [SHAPES[0], SHAPES[2]] {
+        let what = name;
+        let mut h = harness(&shape_svg("x_skip", d));
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(1);
+        h.key_press(Key::N);
+        h.run_steps(3);
+        assert_eq!(h.state().scratch_shapes(), vec![0], "{what}: N is building on it");
+        let (lo, hi) = bounds(&h, 0);
+        // Two lines across the shape near its ends: points on its outline.
+        let edge = |h: &Harness<'_, Studio>, fx: f64, top: bool| -> P {
+            // Walk in from above/below to the outline at x.
+            let x = lo.x + (hi.x - lo.x) * fx;
+            let rings = match &h.state().doc.shapes[0].geometry {
+                zigzag::svg::Geometry::Fill { rings, .. } => rings.clone(),
+                _ => unreachable!(),
+            };
+            let mut ys: Vec<f64> = Vec::new();
+            for r in &rings {
+                let n = r.len();
+                for k in 0..n {
+                    let (a, b) = (r[k], r[(k + 1) % n]);
+                    if (a.x <= x) != (b.x <= x) {
+                        ys.push(a.y + (x - a.x) / (b.x - a.x) * (b.y - a.y));
+                    }
+                }
+            }
+            ys.sort_by(f64::total_cmp);
+            P::new(x, if top { ys[0] } else { ys[1] })
+        };
+        let (fx1, fx2) = if name == "bar" { (0.5, 0.5) } else { (0.3, 0.7) };
+        let (a1, b1) = if name == "bar" {
+            let y = lo.y + (hi.y - lo.y) * 0.2;
+            (P::new(lo.x, y), P::new(hi.x, y))
+        } else {
+            (edge(&h, fx1, true), edge(&h, fx1, false))
+        };
+        let (a2, b2) = if name == "bar" {
+            let y = lo.y + (hi.y - lo.y) * 0.8;
+            (P::new(lo.x, y), P::new(hi.x, y))
+        } else {
+            (edge(&h, fx2, true), edge(&h, fx2, false))
+        };
+        click(&mut h, a1);
+        assert!(h.state().view_tools.scratch_from.is_some(), "{what}: first point: {}", h.state().status);
+        click(&mut h, b1);
+        assert_eq!(h.state().view_tools.scratch_rungs.len(), 1, "{what}: an angle line: {}", h.state().status);
+        assert!(h.state().view_tools.scratch_from.is_none(), "{what}: let go after two clicks");
+        click(&mut h, a2);
+        click(&mut h, b2);
+        assert_eq!(h.state().view_tools.scratch_rungs.len(), 2, "{what}: {}", h.state().status);
+        assert!(h.state().view_tools.scratch_made.is_some(), "{what}: a satin between them: {}", h.state().status);
+        // A purple end dot dragged: it moves (the satin's made again).
+        let before = h.state().view_tools.scratch_rungs[1];
+        let from = screen(&h, before.0);
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        for k in 1..=3 {
+            h.hover_at(from + Vec2::new(4.0 * k as f32, 0.0));
+            h.run_steps(1);
+        }
+        h.drop_at(from + Vec2::new(12.0, 0.0));
+        h.run_steps(2);
+        assert!(h.state().view_tools.scratch_rungs[1].0.dist(before.0) > 0.5, "{what}: the dot moved: {}", h.state().status);
+        // Click the first line's middle: picked; Delete: gone.
+        click(&mut h, a1.lerp(b1, 0.5));
+        assert!(h.state().view_tools.rung_pick.is_some(), "{what}: picked: {}", h.state().status);
+        h.key_press(Key::Delete);
+        h.run_steps(2);
+        assert_eq!(h.state().view_tools.scratch_rungs.len(), 1, "{what}: Delete took it away: {}", h.state().status);
+        // One click, Escape: let go; again: out of N.
+        click(&mut h, a1);
+        esc(&mut h);
+        assert!(h.state().view_tools.scratch_from.is_none(), "{what}: Escape lets go");
+        assert_eq!(h.state().tool, Tool::Rails, "{what}: still N after one Escape");
+        esc(&mut h);
+        assert_ne!(h.state().tool, Tool::Rails, "{what}: Escape twice leaves N");
+    }
+}

@@ -1427,7 +1427,34 @@ impl Studio {
         // (Each piece once: its start dot, with its other end.)
         let pieces: Vec<Dot> = self.piece_dots(rect).into_iter().filter(|d| d.start).collect();
         if pieces.is_empty() {
-            self.status = tr("Manual: no satin here is sewn in pieces. Select one that is, or plan the design first.").into();
+            // A satin sewn in one piece: a click on it takes it over by
+            // hand, whole.
+            if resp.clicked()
+                && let Some(at) = resp.interact_pointer_pos().map(|q| self.view.to_design(rect, q))
+                && let Some(k) = (0..self.doc.shapes.len()).rev().find(|&k| {
+                    let s = &self.doc.shapes[k];
+                    s.params.kind == Some(zigzag::params::Kind::Satin)
+                        && s.params.rails.is_none()
+                        && !s.params.hidden()
+                        && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+                })
+            {
+                let mut made = None;
+                match self.structural(|d| {
+                    made = Some(d.manual_piece(k, 0)?);
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        if let Some(j) = made {
+                            self.select_index(Some(j));
+                        }
+                        self.status = tr("Taken over by hand: its rails and angle lines are yours to change (N, Z).").into();
+                    }
+                    Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't take it over")),
+                }
+                return;
+            }
+            self.status = tr("Manual: click a satin to take it over by hand.").into();
             return;
         }
         let near = |pos: Option<Pos2>| -> Option<Dot> {

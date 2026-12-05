@@ -62,6 +62,8 @@ mod crossings;
 mod scratch;
 mod pink;
 mod tool_matrix;
+mod tool_matrix_cuts;
+mod tool_matrix_select;
 mod pen;
 mod perf_bench;
 mod plan_keep;

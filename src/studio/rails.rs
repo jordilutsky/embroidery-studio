@@ -243,12 +243,37 @@ impl Studio {
                 return None;
             }
             let at = resp.hover_pos().map(|q| self.view.to_design(rect, q))?;
-            (0..self.doc.shapes.len()).rev().find(|&k| {
-                traced(&self.doc.shapes[k])
-                    && zigzag::checks::satin_area(&self.doc.shapes[k])
-                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
-            })
+            (0..self.doc.shapes.len())
+                .rev()
+                .find(|&k| {
+                    traced(&self.doc.shapes[k])
+                        && zigzag::checks::satin_area(&self.doc.shapes[k])
+                            .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+                })
+                // (Or on its edge, just outside: its rail is clicked there.)
+                .or_else(|| {
+                    (0..self.doc.shapes.len()).rev().find(|&k| {
+                        traced(&self.doc.shapes[k])
+                            && zigzag::checks::satin_area(&self.doc.shapes[k]).is_some_and(|(rings, _)| near_rings(&rings, at, reach))
+                    })
+                })
         });
+        // Z over a satin built by hand, nothing selected: that satin taken
+        // up, and this click goes on to it.
+        if self.tool == Tool::AngleLines
+            && target.is_none()
+            && self.railed().is_none()
+            && resp.clicked()
+            && let Some(at) = resp.interact_pointer_pos().map(|q| self.view.to_design(rect, q))
+            && let Some(k) = (0..self.doc.shapes.len()).rev().find(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some()
+                    && !s.params.hidden()
+                    && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at) || near_rings(&rings, at, reach))
+            })
+        {
+            self.select_index(Some(k));
+        }
         if self.tool == Tool::Rails && !on_satin && (cutting || target.is_none()) {
             self.free_rails_canvas(ui, resp, painter, rect, cutting);
             return;
@@ -821,6 +846,15 @@ impl Studio {
         let Some(q) = resp.interact_pointer_pos().map(to_d) else { return };
         let px = self.view.scale as f64 / 10.0;
         let tol = REACH as f64 / px;
+        // Z with Option: an angle line clicked is taken away (that column
+        // taken over by hand, without it).
+        if !n_tool && ui.input(|k| k.modifiers.alt) {
+            let at = to_s(q);
+            if let Some(&(c, a, b)) = rungs.iter().find(|&&(_, a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH) {
+                self.rung_remove_by_hand(i, c, (a, b));
+            }
+            return;
+        }
         // N with Option: pick the rails yourself, each an edge of the
         // outline (between two of its corners); the second makes the satin.
         if n_tool && ui.input(|k| k.modifiers.alt) {
@@ -937,6 +971,40 @@ impl Studio {
     /// Traced satin `i`'s column `c` taken over by hand (O), its angle lines
     /// as they were, then `old` (the line nearest it) put where `new` is, or
     /// (no `old`) `new` added. One undo step.
+    /// Automatic satin `i`'s column `c` taken over by hand without its
+    /// angle line `old`.
+    pub(crate) fn rung_remove_by_hand(&mut self, i: usize, c: usize, old: (P, P)) {
+        let mut made = None;
+        let done = self.structural(|d| {
+            let j = d.manual_piece(i, c)?;
+            let mut path = d.edit_path(j)?;
+            let (ra, rb) = d.shapes[j].params.rails.ok_or_else(|| anyhow::anyhow!("no rails"))?;
+            let mid = (old.0 + old.1) * 0.5;
+            let s = (0..path.len())
+                .filter(|&s| s != ra as usize - 1 && s != rb as usize - 1 && path[s].anchors.len() >= 2)
+                .min_by(|&x, &y| {
+                    let m = |s: usize| {
+                        let sp = &path[s];
+                        (sp.anchors[0].p + sp.anchors[sp.anchors.len() - 1].p) * 0.5
+                    };
+                    m(x).dist(mid).total_cmp(&m(y).dist(mid))
+                })
+                .ok_or_else(|| anyhow::anyhow!("no angle line there"))?;
+            path.remove(s);
+            d.set_path(j, &path)?;
+            made = Some(j);
+            Ok(())
+        });
+        match (done, made) {
+            (Ok(()), Some(j)) => {
+                self.select_index(Some(j));
+                self.status = tr("Angle line taken away. That column is by hand now; the rest stays automatic.").into();
+            }
+            (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't take it away")),
+            _ => {}
+        }
+    }
+
     pub(crate) fn rung_by_hand(&mut self, i: usize, c: usize, old: Option<(P, P)>, new: (P, P)) {
         let mut made = None;
         let done = self.structural(|d| {
@@ -1514,6 +1582,20 @@ impl Studio {
             Err(e) => self.status = format!("{}: {e}", tr("Couldn't change it")),
         }
     }
+}
+
+/// Whether `q` is within `reach` of one of `rings`' edges.
+fn near_rings(rings: &[Vec<P>], q: P, reach: f64) -> bool {
+    rings.iter().any(|r| {
+        let n = r.len();
+        (0..n).any(|j| {
+            let (a, b) = (r[j], r[(j + 1) % n]);
+            let ab = b - a;
+            let l2 = ab.x * ab.x + ab.y * ab.y;
+            let t = if l2 > 0.0 { (((q - a).x * ab.x + (q - a).y * ab.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            (a + ab * t).dist(q) <= reach
+        })
+    })
 }
 
 fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {

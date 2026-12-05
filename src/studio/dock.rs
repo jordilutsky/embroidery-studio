@@ -423,7 +423,8 @@ pub struct DockUi {
     /// The selection (uids) the Layers list last showed, and whether the
     /// newly selected row still has to be scrolled into view.
     pub(crate) layers_seen: Vec<usize>,
-    pub(crate) layers_reveal: bool,
+    /// Layers [0] and Sequence [1]: a newly lit row to scroll to.
+    pub(crate) layers_reveal: [bool; 2],
     /// Window › Reset Panels was chosen: the docks go back to the widths
     /// they start at when next drawn.
     pub reset_widths: bool,
@@ -4065,7 +4066,19 @@ impl Studio {
             return;
         }
         self.dock_ui.layers_seen = uids;
-        self.dock_ui.layers_reveal = !sel.is_empty();
+        self.dock_ui.layers_reveal = [!sel.is_empty(); 2];
+        // Sequence: a closed color block holding one of them opens.
+        let lit_set: std::collections::HashSet<usize> = sel.iter().copied().collect();
+        let open: Vec<String> = self
+            .dock_ui
+            .seq_runs
+            .iter()
+            .filter(|run| run.members.iter().any(|m| lit_set.contains(m)) && !run.members.iter().all(|m| lit_set.contains(m)))
+            .filter_map(|run| run.members.first().and_then(|&m| self.doc.shapes.get(m)).map(|s| s.uid.to_string()))
+            .collect();
+        for id in open {
+            self.dock_ui.closed_blocks.remove(&id);
+        }
         let chosen: std::collections::HashSet<usize> = sel.iter().copied().collect();
         for &i in &sel {
             let groups = self.doc.shapes.get(i).map(|s| s.groups.clone()).unwrap_or_default();
@@ -4276,7 +4289,7 @@ impl Studio {
         // A newly selected object's row (or its whole group's), scrolled
         // into view when it's above or below what the list shows.
         let mut jump_to: Option<f32> = None;
-        if std::mem::take(&mut self.dock_ui.layers_reveal) {
+        if std::mem::take(&mut self.dock_ui.layers_reveal[usize::from(sequence)]) {
             let at = rows.iter().position(|r| match r {
                 ObjRow::Item { i, .. } => lit.contains(i),
                 ObjRow::Group { part, open: false, .. } => {

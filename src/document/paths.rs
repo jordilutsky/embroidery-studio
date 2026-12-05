@@ -836,7 +836,7 @@ impl Document {
         let mut p = self.shapes[i].params.clone();
         if !matches!(
             p.kind,
-            Some(Kind::Fill | Kind::Contour | Kind::Applique | Kind::Satin)
+            Some(Kind::Fill | Kind::Contour | Kind::Applique | Kind::Satin | Kind::Skip)
         ) {
             p.kind = Some(Kind::Fill);
         }
