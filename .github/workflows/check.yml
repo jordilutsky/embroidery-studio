@@ -97,7 +97,7 @@ jobs:
         if: always() && env.DESIGN_1000 != ''
         run: |
           set -o pipefail
-          timeout 1200 cargo test --locked --features gui,ble --bin zigzag-studio tool_matrix_real -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
+          perl -e 'alarm shift; exec @ARGV' 1200 cargo test --locked --features gui,ble --bin zigzag-studio tool_matrix_real -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
       - name: Summary of failures
         if: always()
         run: |
