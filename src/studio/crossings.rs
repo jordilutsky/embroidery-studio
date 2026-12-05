@@ -26,7 +26,7 @@ enum Answer {
 
 impl Studio {
     /// The crossings, worked out once a plan.
-    fn junctions_now(&mut self) -> Vec<Junction> {
+    pub(crate) fn junctions_now(&mut self) -> Vec<Junction> {
         if let Some((at, found)) = &self.view_tools.crossings
             && *at == self.replans
         {

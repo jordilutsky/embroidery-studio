@@ -169,6 +169,10 @@ pub struct ViewTools {
     pub rail_draw_from: Option<zigzag::geom::P>,
     /// Crossings: those found, and the plan they're of.
     pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
+    /// Crossing suggestions (red, N) deleted: their centres.
+    pub crossing_gone: Vec<zigzag::geom::P>,
+    /// The crossing suggestion clicked: its centre (Delete / Return).
+    pub crossing_pick: Option<zigzag::geom::P>,
     pub points: bool,
     /// Settings › General › Draw stitches on the GPU (off: egui's painter
     /// draws them).
@@ -280,6 +284,8 @@ impl Default for ViewTools {
             walk_drag: None,
             split_trim: false,
             rail_draw_from: None,
+            crossing_gone: Vec::new(),
+            crossing_pick: None,
             crossings: None,
             points: false,
             gpu_stitches: true,
@@ -1209,29 +1215,15 @@ mod tests {
         assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Satin), "{}", st.status);
         assert_ne!(j, 0);
 
-        // Again, and Fill from the pop-up this time.
-        h.state_mut().select_index(Some(0));
-        // (A pause, as a person makes: two clicks this close are a double-click.)
-        h.run_steps(30);
-        click_at(&mut h, c);
-        assert!(h.state().view_tools.wand.is_some(), "{}", h.state().status);
-        let before = h.state().doc.shapes.len();
+        // No stitch asked for on the canvas: the pop-up has no stitch buttons.
+        let canvas = h.state().canvas_rect;
         {
             use egui_kittest::kittest::Queryable;
-            // The pop-up's Fill (on the canvas, lower left; the Stitch
-            // panel has a Fill tile too).
-            let canvas = h.state().canvas_rect;
-            let fill = h
-                .query_all_by_label("Fill")
-                .find(|n| canvas.contains(n.rect().center()))
-                .expect("Fill in the pop-up");
-            fill.click();
+            assert!(
+                h.query_all_by_label("Fill").all(|n| !canvas.contains(n.rect().center())),
+                "no Fill button on the canvas"
+            );
         }
-        h.run_steps(4);
-        let st = h.state();
-        assert_eq!(st.doc.shapes.len(), before + 1, "{}", st.status);
-        let j = st.sel_index().unwrap();
-        assert_eq!(st.doc.shapes[j].params.kind, Some(Kind::Fill));
     }
 
     #[test]

@@ -1011,6 +1011,8 @@ impl Studio {
             || !v.walk.is_empty()
             || !v.fit_area.is_empty()
             || v.rung_pick.is_some()
+            || v.crossing_pick.is_some()
+            || v.wand.is_some()
             || !v.scratch_rungs.is_empty()
     }
 
@@ -1046,10 +1048,12 @@ impl Studio {
         v.split_on = None;
         v.split_pick = None;
         v.rung_pick = None;
+        v.crossing_pick = None;
         v.fit_area.clear();
         v.edge_first = None;
         v.walk.clear();
         v.walk_drag = None;
+        v.wand = None;
         self.dock_ui.cut_picked = None;
     }
 

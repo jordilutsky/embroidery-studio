@@ -333,6 +333,91 @@ impl Studio {
         self.carry_on_stroke(m)
     }
 
+    /// N's crossing suggestions on `srcs`: where one stroke crosses another,
+    /// red lines along the front stroke's edges (where the back one should
+    /// stop). No pop-ups. A click picks one (lit); Delete takes it away,
+    /// Return keeps it (two green walls). Whether the click was taken.
+    fn crossing_hints(&mut self, resp: &egui::Response, painter: &egui::Painter, rect: Rect, srcs: &[usize]) -> bool {
+        let found: Vec<zigzag::document::Junction> = self
+            .junctions_now()
+            .into_iter()
+            .filter(|j| srcs.contains(&j.shape) && j.set.is_none())
+            .filter(|j| !self.view_tools.crossing_gone.iter().any(|c| c.dist(j.center) < 2.0))
+            .collect();
+        let view = self.view;
+        let to_s = |q: P| view.to_screen(rect, q);
+        let red = Color32::from_rgb(230, 40, 40);
+        let pick = self.view_tools.crossing_pick;
+        let hover = resp.hover_pos();
+        let mut over: Option<P> = None;
+        for j in &found {
+            let picked = pick.is_some_and(|c| c.dist(j.center) < 2.0);
+            for &(a, b) in &j.ways[j.suggested] {
+                let (sa, sb) = (to_s(a), to_s(b));
+                if picked {
+                    painter.line_segment([sa, sb], Stroke::new(6.0, Color32::WHITE));
+                }
+                painter.add(egui::Shape::dashed_line(&[sa, sb], Stroke::new(if picked { 3.5 } else { 2.0 }, red), 6.0, 4.0));
+                if let Some(h) = hover {
+                    let ab = sb - sa;
+                    let t = if ab.length_sq() > 0.0 { ((h - sa).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
+                    if (sa + ab * t).distance(h) <= REACH {
+                        over = Some(j.center);
+                    }
+                }
+            }
+        }
+        let Some(c) = pick.filter(|c| found.iter().any(|j| j.center.dist(*c) < 2.0)) else {
+            self.view_tools.crossing_pick = None;
+            return self.crossing_click(resp, over);
+        };
+        let (del, keep) = resp.ctx.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            )
+        });
+        if del {
+            self.view_tools.crossing_gone.push(c);
+            self.view_tools.crossing_pick = None;
+            self.status = tr("Suggestion taken away.").into();
+            return true;
+        }
+        if keep && let Some(j) = found.iter().find(|j| j.center.dist(c) < 2.0).cloned() {
+            self.view_tools.crossing_pick = None;
+            let i = j.shape;
+            match self.structural(|d| {
+                for &(a, b) in &j.ways[j.suggested] {
+                    d.add_split(i, a, b)?;
+                }
+                Ok(())
+            }) {
+                Ok(()) => self.status = tr("Kept: two walls there (green); the stroke underneath stops at them.").into(),
+                Err(e) => self.status = format!("{e:#}"),
+            }
+            return true;
+        }
+        self.crossing_click(resp, over)
+    }
+
+    /// A click on a crossing suggestion (with no line being drawn): picked.
+    fn crossing_click(&mut self, resp: &egui::Response, over: Option<P>) -> bool {
+        if !resp.clicked() || self.view_tools.scratch_from.is_some() || self.view_tools.close_from.is_some() {
+            return false;
+        }
+        match over {
+            Some(c) => {
+                self.view_tools.crossing_pick = Some(c);
+                self.status = tr("Crossing suggestion picked: Delete takes it away, Return keeps it as walls.").into();
+                true
+            }
+            None => {
+                self.view_tools.crossing_pick = None;
+                false
+            }
+        }
+    }
+
     /// Other objects sewn under the shapes being built on: filled, stitched
     /// (not Don't Stitch, not built with rails), most of their outline
     /// inside them.
@@ -485,8 +570,11 @@ impl Studio {
                 }
             }
         }
-        // (Crossings aren't asked about here: no questions in the way of
-        // building or cutting. The Crossings tool asks when wanted.)
+        // Crossings: suggested quietly (red lines, no questions). Click one:
+        // Delete takes it away, Return keeps it as a wall.
+        if self.crossing_hints(resp, painter, rect, srcs) {
+            return;
+        }
         // The pink outline, and the closing lines.
         for r in &scr {
             if r.len() >= 2 {
@@ -730,7 +818,7 @@ impl Studio {
                 match found {
                     Some(w) => {
                         self.view_tools.wand = Some(w);
-                        self.status = tr("Area picked (pale pink): choose its stitch in the pop-up.").into();
+                        self.status = tr("Area picked (pale pink): Return makes it its own object; pick its stitch on the right.").into();
                     }
                     None => self.status = tr("Click on the pink outline, or inside an area to fill it.").into(),
                 }
@@ -1104,7 +1192,6 @@ impl Studio {
             HideDots,
             Done,
             Make(Kind),
-            DropWand,
             CarryOn(usize),
             Hollow(Vec<usize>),
         }
@@ -1131,18 +1218,10 @@ impl Studio {
                         if std::mem::take(&mut self.view_tools.wand_enter) {
                             act = Some(Do::Make(Kind::Satin));
                         }
-                        ui.label(tr("Make the pink area (Return: Satin):"));
-                        ui.horizontal_wrapped(|ui| {
-                            for (k, l) in [(Kind::Satin, tr("Satin")), (Kind::Fill, tr("Fill")), (Kind::Contour, tr("Contour")), (Kind::Skip, tr("Shape only"))] {
-                                // (Satin, the default, lit.)
-                                if ui.add(egui::Button::new(l).selected(k == Kind::Satin)).clicked() {
-                                    act = Some(Do::Make(k));
-                                }
-                            }
-                            if ui.button(tr("Cancel")).clicked() {
-                                act = Some(Do::DropWand);
-                            }
-                        });
+                        // (No stitch asked for here: Return makes the area its
+                        // own object; its stitch is picked in the Stitch panel
+                        // like any other.)
+                        ui.label(tr("Pink area picked: Return makes it its own object (pick its stitch on the right). Escape lets go."));
                         ui.separator();
                     }
                     // Anything else sewn under the shape being built on
@@ -1234,7 +1313,6 @@ impl Studio {
                     }
                 }
             }
-            Some(Do::DropWand) => self.view_tools.wand = None,
             Some(Do::Hollow(ks)) => {
                 let uids: Vec<usize> = ks.iter().filter_map(|&k| self.doc.shapes.get(k).map(|s| s.uid)).collect();
                 let keep = self.sel_indices();
