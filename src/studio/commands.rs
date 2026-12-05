@@ -386,12 +386,12 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                 Item(Action::Hide, "Hide", cmd(Key::Num3)),
                 Item(Action::ShowAll, "Show All", None),
                 Sep,
+                Item(Action::OffsetPath, "Offset / Inset…", None),
                 Item(Action::BreakIntoColumns, "Break into Columns", None),
                 Item(Action::UseAsMotif, "Use as Motif", None),
                 Sub(
                     "Path",
                     vec![
-                        Item(Action::OffsetPath, "Offset Path…", None),
                         Item(Action::AddOutline, "Add Outline", None),
                         Item(Action::RemoveOutline, "Remove Outline", None),
                         Item(Action::OutlineStroke, "Outline Stroke", None),

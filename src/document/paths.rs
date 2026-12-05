@@ -832,6 +832,17 @@ impl Document {
     /// Illustrator's Offset Path: a new filled shape `d` units outside each
     /// object (inside, if negative), behind it. Returns the new indices.
     pub fn offset_path(&mut self, indices: &[usize], d: f64) -> Result<Vec<usize>> {
+        self.offset_path_corners(indices, d, false)
+    }
+
+    /// Where shape `i`'s offset by `d` (design units) would lie: a preview.
+    pub fn offset_preview(&self, i: usize, d: f64, round: bool) -> Vec<Polyline> {
+        let (rings, rule) = self.area(i);
+        boolean::offset_corners(&rings, rule, d, round)
+    }
+
+    /// [`Document::offset_path`], the corners sharp or rounded.
+    pub fn offset_path_corners(&mut self, indices: &[usize], d: f64, round: bool) -> Result<Vec<usize>> {
         let uids: Vec<usize> = indices
             .iter()
             .filter_map(|&i| self.shapes.get(i))
@@ -844,7 +855,7 @@ impl Document {
                 continue;
             };
             let (rings, rule) = self.area(i);
-            let path = bezier::from_rings(&boolean::offset(&rings, rule, d), RESULT_TOL);
+            let path = bezier::from_rings(&boolean::offset_corners(&rings, rule, d, round), RESULT_TOL);
             if path.is_empty() {
                 continue;
             }

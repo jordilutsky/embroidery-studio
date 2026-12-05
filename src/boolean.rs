@@ -239,6 +239,16 @@ pub fn offset(rings: &[Polyline], r: FillRule, d: f64) -> Vec<Polyline> {
     from_shapes(shapes.outline(&style))
 }
 
+/// [`offset`] with the corners either sharp (mitred) or rounded.
+pub fn offset_corners(rings: &[Polyline], r: FillRule, d: f64, round: bool) -> Vec<Polyline> {
+    if !round || d.abs() < 1e-9 {
+        return offset(rings, r, d);
+    }
+    let shapes = normalized(rings, r);
+    let style = OutlineStyle::new(d).line_join(LineJoin::Round(ARC));
+    from_shapes(shapes.outline(&style))
+}
+
 /// Area covered by stroking `lines` with `width` (round-ish joins, butt caps).
 pub fn stroke_area(lines: &[(Polyline, bool)], width: f64) -> Vec<Polyline> {
     let mut out = Vec::new();

@@ -150,6 +150,8 @@ pub struct LayoutState {
     pub last: Option<LastTransform>,
     /// The Offset Path window, when open: the distance (mm).
     pub offset_dialog: Option<f64>,
+    /// Offset window: rounded corners (else sharp).
+    pub offset_round: bool,
     /// The Round Corners window, when open.
     pub corner_dialog: Option<CornerDialog>,
     /// The Simplify window, when open.
@@ -1094,9 +1096,10 @@ impl Studio {
     pub fn offset_selected(&mut self, mm: f64) {
         // (Each shape once: not its outline as well, selected with it.)
         let idx = self.subjects();
+        let round = self.layout.offset_round;
         let mut new = Vec::new();
         match self.structural(|d| {
-            new = d.offset_path(&idx, mm * 10.0)?;
+            new = d.offset_path_corners(&idx, mm * 10.0, round)?;
             Ok(())
         }) {
             Ok(()) => {
@@ -1479,36 +1482,43 @@ impl Studio {
         }
     }
 
-    /// The Offset Path window.
+    /// The Offset window (as Cricut's): Offset (outside) or Inset
+    /// (inside), how far, corners sharp or rounded; the new outline shown
+    /// on the canvas while it's open.
     pub fn offset_window(&mut self, ctx: &egui::Context) {
-        let Some(mut mm) = self.layout.offset_dialog else {
+        let Some(signed) = self.layout.offset_dialog else {
             return;
         };
+        let mut inset = signed < 0.0;
+        let mut mm = signed.abs();
+        let mut round = self.layout.offset_round;
         let mut open = true;
         let (mut ok, mut cancel) = (false, false);
-        egui::Window::new(tr("Offset Path"))
+        egui::Window::new(tr("Offset"))
             .id(egui::Id::unique("offset-path"))
             .title_frame(crate::theme::title_frame(ctx))
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
-            .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
+            .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-300.0, 90.0))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(tr("Offset"));
-                    let r = ui.add(
-                        crate::units::drag_mm(&mut mm, -20.0..=20.0, 0.1),
-                    );
-                    r.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Offset distance"))
-                    });
-                });
-                crate::theme::caption(
-                    ui,
-                    tr("A new shape around each selected object (inside, if negative), sewn just before it."),
-                );
+                let mut side: u8 = inset as u8;
+                crate::theme::segmented(ui, "offset-side", &mut side, &[(0, tr("Offset (outside)")), (1, tr("Inset (inside)"))]);
+                inset = side == 1;
                 ui.add_space(crate::theme::space::S);
-                // A button row (right-aligned), only as tall as its buttons.
+                ui.horizontal(|ui| {
+                    ui.label(tr("Distance"));
+                    let r = ui.add(crate::units::drag_mm(&mut mm, 0.0..=20.0, 0.1));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Offset distance")));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tr("Corners"));
+                    let mut c: u8 = round as u8;
+                    crate::theme::segmented(ui, "offset-corners", &mut c, &[(0, tr("Sharp")), (1, tr("Rounded"))]);
+                    round = c == 1;
+                });
+                crate::theme::caption(ui, tr("A new shape around each selected object (or inside it), sewn just before it. The dashed line shows where."));
+                ui.add_space(crate::theme::space::S);
                 ui.allocate_ui_with_layout(
                     egui::vec2(ui.available_width(), 24.0),
                     egui::Layout::right_to_left(egui::Align::Center),
@@ -1521,11 +1531,29 @@ impl Studio {
                     cancel = ui.button(tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape));
                 });
             });
-        self.layout.offset_dialog = Some(mm);
+        let signed = if inset { -mm } else { mm };
+        self.layout.offset_dialog = Some(signed);
+        self.layout.offset_round = round;
+        // The preview: where the new outline will be.
+        if mm >= 0.05 {
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("offset-preview")));
+            let rect = self.canvas_rect;
+            let accent = crate::theme::pal(ctx).accent;
+            for i in self.subjects() {
+                for ring in self.doc.offset_preview(i, signed * 10.0, round) {
+                    let mut pts: Vec<Pos2> = ring.iter().map(|&q| self.view.to_screen(rect, q)).collect();
+                    if let Some(&f) = pts.first() {
+                        pts.push(f);
+                    }
+                    painter.extend(egui::Shape::dashed_line(&pts, egui::Stroke::new(1.5, accent), 6.0, 4.0));
+                }
+            }
+            painter.ctx().request_repaint();
+        }
         if ok {
             self.layout.offset_dialog = None;
-            if mm.abs() >= 0.05 {
-                self.offset_selected(mm);
+            if mm >= 0.05 {
+                self.offset_selected(signed);
             }
         } else if cancel || !open {
             self.layout.offset_dialog = None;
