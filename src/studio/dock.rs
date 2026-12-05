@@ -420,6 +420,10 @@ pub(crate) fn menu_toggle(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui
 #[derive(Default)]
 pub struct DockUi {
     pub flyout: Option<PanelId>,
+    /// The selection (uids) the Layers list last showed, and whether the
+    /// newly selected row still has to be scrolled into view.
+    pub(crate) layers_seen: Vec<usize>,
+    pub(crate) layers_reveal: bool,
     /// Window › Reset Panels was chosen: the docks go back to the widths
     /// they start at when next drawn.
     pub reset_widths: bool,
@@ -4036,7 +4040,34 @@ impl Studio {
         self.dock_ui.in_sequence = false;
     }
 
+    /// Something new was selected (on the canvas or anywhere): its Layers
+    /// row lights up. A group only partly selected opens, so the selected
+    /// object's own row shows, and the list scrolls to it.
+    fn reveal_selection_in_layers(&mut self) {
+        let sel = self.sel_indices();
+        let uids: Vec<usize> = sel.iter().filter_map(|&i| self.doc.shapes.get(i)).map(|s| s.uid).collect();
+        if uids == self.dock_ui.layers_seen {
+            return;
+        }
+        self.dock_ui.layers_seen = uids;
+        self.dock_ui.layers_reveal = !sel.is_empty();
+        let chosen: std::collections::HashSet<usize> = sel.iter().copied().collect();
+        for &i in &sel {
+            let groups = self.doc.shapes.get(i).map(|s| s.groups.clone()).unwrap_or_default();
+            for g in groups {
+                let members = self.group_run(&g, i);
+                if members.len() > 1
+                    && !members.iter().all(|m| chosen.contains(m))
+                    && !self.run_open(&g, i)
+                {
+                    self.toggle_run(&g, i);
+                }
+            }
+        }
+    }
+
     fn objects_list(&mut self, ui: &mut egui::Ui) {
+        self.reveal_selection_in_layers();
         let p = pal_ui(ui);
         let body_top = ui.cursor().top();
         // The stack as drawn, or (the Sequence panel) the sequence as
@@ -4226,7 +4257,34 @@ impl Studio {
         let held = self.dock_ui.set_h.is_some();
         let list_top = ui.cursor().top();
         self.dock_ui.layers_rows_h[usize::from(sequence)] = rows.len() as f32 * ROW;
-        egui::ScrollArea::vertical()
+        // A newly selected object's row (or its whole group's), scrolled
+        // into view when it's above or below what the list shows.
+        let mut jump_to: Option<f32> = None;
+        if std::mem::take(&mut self.dock_ui.layers_reveal) {
+            let at = rows.iter().position(|r| match r {
+                ObjRow::Item { i, .. } => all_sel.contains(i),
+                ObjRow::Group { part, open: false, .. } => {
+                    !part.is_empty() && part.iter().all(|m| all_sel.contains(m))
+                }
+                _ => false,
+            });
+            if let Some(k) = at {
+                let step = ROW + ui.spacing().item_spacing.y;
+                let id = ui.make_persistent_id(("objects", sequence));
+                let now = egui::scroll_area::State::load(ui.ctx(), id)
+                    .map(|st| st.offset.y)
+                    .unwrap_or(0.0);
+                let y = k as f32 * step;
+                if y < now || y + step > now + list_h {
+                    jump_to = Some((y - list_h / 2.0 + step / 2.0).max(0.0));
+                }
+            }
+        }
+        let mut area = egui::ScrollArea::vertical();
+        if let Some(y) = jump_to {
+            area = area.vertical_scroll_offset(y);
+        }
+        area
             .id_salt(("objects", sequence))
             .max_height(list_h)
             .min_scrolled_height(if held { list_h } else { 64.0 })
@@ -8993,6 +9051,41 @@ mod tests {
         h.get_by_label("Sew later").click();
         h.run_steps(3);
         assert_eq!(order(&h), ["left", "right", "solo", "other"]);
+    }
+
+    #[test]
+    fn an_object_picked_on_the_canvas_lights_up_its_layers_row() {
+        let rect = |id: &str, x: u32| {
+            format!(r##"<rect id="{id}" x="{x}" y="5" width="10" height="10" fill="#c00000"/>"##)
+        };
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40"><g id="set">{}{}{}</g>{}</svg>"##,
+            rect("a", 5),
+            rect("b", 20),
+            rect("c", 35),
+            rect("e", 65),
+        );
+        let mut s = Studio::with_file(None, None);
+        s.set_document(zigzag::document::Document::from_svg(&svg, "t", None).unwrap());
+        s.layout.expanded.clear();
+        s.set_selection(&[]);
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(300.0, 400.0))
+            .build_ui_state(|ui, s: &mut Studio| s.objects_body(ui, false), s);
+        h.run_steps(2);
+        assert!(!h.state().run_open("set", 1), "shut to start with");
+        // The whole group picked: its row lights, and it stays shut.
+        let all = h.state().group_members("set");
+        h.state_mut().set_selection(&all);
+        h.run_steps(2);
+        assert!(!h.state().run_open("set", 1));
+        // One object in it (as with ⌘-click on the canvas): the group opens
+        // so that object's own row shows lit.
+        h.state_mut().click_select(1, false, true);
+        h.run_steps(2);
+        assert_eq!(h.state().sel_indices(), [1]);
+        assert!(h.state().run_open("set", 1), "opened to show the picked row");
+        assert!(h.query_all_by_label("b").next().is_some(), "its row is listed");
     }
 
     #[test]
