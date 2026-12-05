@@ -440,8 +440,10 @@ fn q_lasso_selects_what_it_goes_round_shift_adds_click_clears() {
     let (lo, hi) = around(&h, 1);
     with_mods(&mut h, Modifiers::SHIFT, |h| lasso(h, lo, hi));
     assert_eq!(sel(&h), vec![0, 1], "Shift adds the right one");
+    // (Nothing there: the gap between the two.)
     let (lo, hi) = bounds(&h, 0);
-    click(&mut h, P::new((lo.x + hi.x) / 2.0, hi.y + (hi.y - lo.y) * 1.5));
+    let (lo1, _) = bounds(&h, 1);
+    click(&mut h, P::new((hi.x + lo1.x) / 2.0, (lo.y + hi.y) / 2.0));
     assert!(sel(&h).is_empty(), "a click on nothing lets go");
     assert_eq!(h.state().tool, Tool::Lasso, "the tool stays");
 }
@@ -518,6 +520,7 @@ fn a_canvas_click_lights_up_a_row_scrolled_far_off_in_layers() {
     let top = n - 1;
     { let q = mid(&h, top); click(&mut h, q); }
     h.run_steps(2);
+    assert_eq!(sel(&h), vec![top], "the top one clicked on the canvas: selected: {}", h.state().status);
     assert_row_lit(&h, &name(&h, top), "the top one");
     { let q = mid(&h, target); click(&mut h, q); }
     h.run_steps(2);
