@@ -4272,7 +4272,7 @@ impl Studio {
                 let step = ROW + ui.spacing().item_spacing.y;
                 let id = ui.make_persistent_id(("objects", sequence));
                 let now = egui::scroll_area::State::load(ui.ctx(), id)
-                    .map(|st| st.offset().y)
+                    .map(|st| st.clamped_offset().y)
                     .unwrap_or(0.0);
                 let y = k as f32 * step;
                 if y < now || y + step > now + list_h {

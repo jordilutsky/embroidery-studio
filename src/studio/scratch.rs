@@ -1530,7 +1530,7 @@ mod tests {
                 extra.push(c + dir(k) * 300.0);
                 extra.push(c + dir(k) * 240.0);
             }
-            let (g, ids) = Graph::build(&rings, &[], &extra);
+            let (g, ids) = super::Graph::build(&rings, &[], &extra);
             out += &format!("order {order:?} ids={ids:?} n={}\n", g.pts.len());
             for (e, &id) in ids.iter().enumerate() {
                 let (d, _) = g.from(id);
