@@ -1636,9 +1636,28 @@ fn rails_path(r: &Rails) -> BezPath {
 /// A rail as few points as follow it (curves fitted as path operations'
 /// results are, corners kept), so it can be reshaped by hand.
 fn rail(pts: &[P]) -> SubPath {
+    // Smooth where the outline is curved, but never off it: a few points
+    // along straight edges (angle lines clicked on corners) fitted as a
+    // curve bulge out between them, and the satin sews out of bounds.
+    // Then the rail is the outline itself, corners sharp.
     crate::bezier::fit_outline(pts, false, super::paths::RESULT_TOL, 40.0)
-        .filter(|sp| sp.anchors.len() >= 2)
+        .filter(|sp| sp.anchors.len() >= 2 && stays_on(sp, pts, 1.0))
         .unwrap_or_else(|| open(pts))
+}
+
+/// Whether every part of `sp` is within `tol` (design units) of the
+/// line through `pts`.
+fn stays_on(sp: &SubPath, pts: &[P], tol: f64) -> bool {
+    let near = |q: P| {
+        pts.windows(2).any(|w| {
+            let (u, v) = (w[0], w[1]);
+            let e = v - u;
+            let l2 = e.x * e.x + e.y * e.y;
+            let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            u.lerp(v, t).dist(q) <= tol
+        })
+    };
+    sp.segments().all(|(a, b)| bezier::sample(&sp.cubic(a, b), 16).into_iter().all(near))
 }
 
 fn open(pts: &[P]) -> SubPath {
@@ -1744,6 +1763,23 @@ fn mm8(c: &[P; 4]) -> [f64; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rail_on_a_few_corner_points_never_bulges_off_the_outline() {
+        // Her arch top: 45° corner, flat top, 45° corner (N's angle lines
+        // clicked on the corners).
+        let pts = [P::new(131.0, 229.0), P::new(233.0, 131.0), P::new(497.0, 131.0), P::new(608.0, 229.0)];
+        let sp = rail(&pts);
+        assert!(stays_on(&sp, &pts, 1.0), "the rail left her outline: {sp:?}");
+        // A curve sampled densely is still fitted smooth (few anchors).
+        let arc: Vec<P> = (0..=40).map(|k| {
+            let a = std::f64::consts::PI * k as f64 / 40.0;
+            P::new(300.0 * a.cos(), 300.0 * a.sin())
+        }).collect();
+        let sa = rail(&arc);
+        assert!(sa.anchors.len() < 12, "a smooth arc kept {} points", sa.anchors.len());
+        assert!(stays_on(&sa, &arc, 1.0));
+    }
 
     #[test]
     fn a_satin_built_by_hand_cut_at_a_point_is_two_satins_meeting_there() {
