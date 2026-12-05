@@ -67,7 +67,7 @@ jobs:
         if: inputs.only != ''
         run: |
           set -o pipefail
-          cargo test --locked --features gui,ble --no-fail-fast -- "${{ inputs.only }}" --skip tool_matrix_real 2>&1 | tee test-output.txt
+          cargo test --locked --features gui,ble --no-fail-fast -- ${{ inputs.only }} --skip tool_matrix_real 2>&1 | tee test-output.txt
       - name: Run the tests
         if: inputs.only == ''
         run: |
