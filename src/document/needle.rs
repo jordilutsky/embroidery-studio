@@ -870,7 +870,7 @@ mod tests {
                 before.iter().any(|sp| {
                     sp.segments().iter().any(|&(a, b)| {
                         let c = sp.cubic(a, b);
-                        (0..=400).any(|k| crate::bezier::cubic_at(&c, k as f64 / 400.0).dist(q) < 0.6)
+                        (0..=4000).any(|k| crate::bezier::cubic_at(&c, k as f64 / 4000.0).dist(q) < 0.6)
                     })
                 }) || { let _ = d; false }
             };
