@@ -588,3 +588,155 @@ fn n_from_scratch_two_clicks_a_line_let_go_satin_delete_drag_escape() {
         assert_ne!(h.state().tool, Tool::Rails, "{what}: Escape twice leaves N");
     }
 }
+
+/// The button called `label` nearest `near` (there may be another of the
+/// same name elsewhere on screen), clicked for real.
+fn click_button_near(h: &mut Harness<'_, Studio>, label: &str, near: egui::Pos2) {
+    let at = h
+        .get_all_by_label(label)
+        .map(|n| n.rect().center())
+        .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+        .unwrap_or_else(|| panic!("a {label} button"));
+    click_px(h, at);
+}
+
+/// A wall clicked shows Delete and Make it a cut beside it: Delete takes
+/// the wall away; Make it a cut separates the shape there (and redraws
+/// nothing: the shape's corners are all still there). On a fill, a satin
+/// and Don't Stitch.
+#[test]
+fn a_clicked_wall_has_delete_and_make_it_a_cut_buttons() {
+    for kind in KINDS {
+        for button in ["Delete", "Make it a cut"] {
+            let mut h = harness(&svg(kind));
+            h.key_press(Key::Y);
+            h.run_steps(2);
+            let (lo, hi) = bounds(&h, 0);
+            let y = (lo.y + hi.y) / 2.0;
+            click(&mut h, P::new(lo.x, y));
+            click(&mut h, P::new(hi.x, y));
+            assert_eq!(walls(&h), 1, "{kind}: {}", h.state().status);
+            let mid = P::new(lo.x + (hi.x - lo.x) * 0.4, y);
+            click(&mut h, mid);
+            assert!(h.state().view_tools.split_pick.is_some(), "{kind}: picked: {}", h.state().status);
+            assert!(h.query_by_label("Make it a cut").is_some(), "{kind}: the buttons show");
+            let near = screen(&h, P::new((lo.x + hi.x) / 2.0, y));
+            click_button_near(&mut h, button, near);
+            if button == "Delete" {
+                assert_eq!(walls(&h), 0, "{kind}: Delete took the wall: {}", h.state().status);
+                assert_eq!(h.state().doc.shapes.len(), 1, "{kind}: nothing cut");
+            } else {
+                assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: cut there: {}", h.state().status);
+                // Nothing redrawn: the bar's 4 corners plus the 2 points
+                // where the wall met it, and no more.
+                let n: usize = (0..2).map(|k| h.state().doc.edit_path(k).unwrap().iter().map(|sp| sp.anchors.len()).sum::<usize>()).sum();
+                assert_eq!(n, 8, "{kind}: 4 corners + the wall's 2 ends, on each piece");
+            }
+            assert!(h.query_by_label("Make it a cut").is_none(), "{kind}: the buttons go");
+        }
+    }
+}
+
+/// Shift+Y straight across a shape: two objects, and nothing redrawn —
+/// a corner stays a corner (no handles appear), each piece just the old
+/// points and the wall's two ends.
+#[test]
+fn shift_y_across_a_shape_keeps_its_corners() {
+    for kind in KINDS {
+        let mut h = harness(&svg(kind));
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        h.run_steps(2);
+        let (lo, hi) = bounds(&h, 0);
+        let y = (lo.y + hi.y) / 2.0;
+        click(&mut h, P::new(lo.x - 1.0, y));
+        click(&mut h, P::new(hi.x + 1.0, y));
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: cut: {}", h.state().status);
+        for k in 0..2 {
+            let path = h.state().doc.edit_path(k).unwrap();
+            assert!(path.iter().flat_map(|sp| sp.anchors.iter()).all(|a| !a.has_handles()), "{kind}: no corner went soft");
+            assert_eq!(path.iter().map(|sp| sp.anchors.len()).sum::<usize>(), 4, "{kind}: each piece is 4 points");
+        }
+    }
+}
+
+/// Z: an angle line clicked is picked and lit, with Delete beside it;
+/// Delete takes it away. On an automatic satin and one built by hand.
+#[test]
+fn z_a_clicked_angle_line_has_a_delete_button() {
+    for built in [false, true] {
+        let mut h = harness(&svg("bar_satin"));
+        let mut i = 0;
+        if built {
+            h.state_mut().structural(|d| {
+                i = d.manual_piece(0, 0)?;
+                Ok(())
+            }).unwrap();
+        }
+        h.state_mut().set_selection(&[i]);
+        h.run_steps(1);
+        h.key_press(Key::Z);
+        h.run_steps(2);
+        let mut line = None;
+        for _ in 0..200 {
+            h.run_steps(1);
+            line = if built {
+                let path = h.state().doc.edit_path(i).unwrap();
+                let (ra, rb) = h.state().doc.shapes[i].params.rails.unwrap();
+                (0..path.len())
+                    .find(|&k| k != ra as usize - 1 && k != rb as usize - 1 && path[k].anchors.len() >= 2)
+                    .map(|k| (path[k].anchors[0].p, path[k].anchors[path[k].anchors.len() - 1].p))
+            } else {
+                h.state().satin_info_shown(i).and_then(|info| info.rungs.get(info.rungs.len() / 2).copied())
+            };
+            if line.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (a, b) = line.expect("angle lines shown");
+        let mid = (a + b) * 0.5;
+        click(&mut h, mid);
+        let v = &h.state().view_tools;
+        assert!(v.auto_rung_pick.is_some() || v.rail_rung_pick.is_some(), "built {built}: picked: {}", h.state().status);
+        let before = h.state().undo.len();
+        let near = screen(&h, mid);
+        click_button_near(&mut h, "Delete", near);
+        assert!(h.state().undo.len() > before, "built {built}: Delete took it away: {}", h.state().status);
+        let v = &h.state().view_tools;
+        assert!(v.auto_rung_pick.is_none() && v.rail_rung_pick.is_none(), "built {built}: let go");
+    }
+}
+
+/// Y with "Keep the line going" on: each click goes on from the last
+/// point; Finish line ends it. With Shift+Y, Finish line cuts along it.
+#[test]
+fn keep_the_line_going_then_finish_line() {
+    for trim in [false, true] {
+        let mut h = harness(&svg("bar_fill"));
+        if trim {
+            h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        } else {
+            h.key_press(Key::Y);
+        }
+        h.run_steps(2);
+        h.get_by_label("Keep the line going").click();
+        h.run_steps(2);
+        assert!(h.state().view_tools.keep_going, "trim {trim}: switched on");
+        let (lo, hi) = bounds(&h, 0);
+        let w = hi.x - lo.x;
+        let y = (lo.y + hi.y) / 2.0;
+        click(&mut h, P::new(lo.x - 1.0, y));
+        click(&mut h, P::new(lo.x + w * 0.5, y));
+        assert!(line_half_drawn(&h), "trim {trim}: still going");
+        click(&mut h, P::new(hi.x + 1.0, y + 20.0));
+        assert!(line_half_drawn(&h), "trim {trim}: still going");
+        h.get_by_label("Finish line").click();
+        h.run_steps(3);
+        assert!(!line_half_drawn(&h), "trim {trim}: finished");
+        if trim {
+            assert_eq!(h.state().doc.shapes.len(), 2, "trim {trim}: cut along it: {}", h.state().status);
+        } else {
+            assert_eq!(walls(&h), 2, "trim {trim}: two walls joined: {}", h.state().status);
+        }
+    }
+}
