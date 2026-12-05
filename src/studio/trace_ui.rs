@@ -407,6 +407,8 @@ impl Studio {
                             }
                         });
                         ui.checkbox(&mut o.remove_background, tr("Remove white background"));
+                        ui.checkbox(&mut o.sharp, tr("Varsity: sharp corners, straight edges"))
+                            .on_hover_text(tr("Nothing rounded: corners come out as sharp points and edges as straight lines. Big curves that really bend (an arch) stay curves."));
                         ui.checkbox(&mut t.use_threads, tr!("Use {palette} thread colors", palette = palette_name));
                         ui.checkbox(&mut o.lines, tr("Sew thin lines as lines"));
                         theme::form(ui, "trace-lines", |f| {

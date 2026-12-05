@@ -46,6 +46,8 @@ pub struct TraceOptions {
     /// How far (CIEDE2000) a colour may be from a palette thread and still
     /// become it.
     pub palette_reach: f64,
+    /// Varsity: every corner sharp and every edge straight (see [`sharpen`]).
+    pub sharp: bool,
 }
 
 impl Default for TraceOptions {
@@ -61,6 +63,7 @@ impl Default for TraceOptions {
             threads: Vec::new(),
             palette: Vec::new(),
             palette_reach: 10.0,
+            sharp: false,
         }
     }
 }
@@ -139,7 +142,7 @@ pub fn trace(img: &Image, o: &TraceOptions) -> Result<Traced> {
         colors: method_colors.unwrap_or(6),
         color_detail: 85.0,
         paths: detail,
-        corners: 60.0,
+        corners: if o.sharp { 100.0 } else { 60.0 },
         noise: speck_area.round().clamp(0.0, 1e6) as u32,
         ignore_white: o.remove_background,
         snap_curves_to_lines: true,
@@ -152,7 +155,7 @@ pub fn trace(img: &Image, o: &TraceOptions) -> Result<Traced> {
         mode: Mode::Logo,
         colors: colors.unwrap_or(8),
         paths: detail,
-        corners: 50.0,
+        corners: if o.sharp { 100.0 } else { 50.0 },
         // Logo mode drops areas under noise/10 px².
         noise: (speck_area * 10.0).round().clamp(0.0, 1e7) as u32,
         ignore_white: o.remove_background,
@@ -179,6 +182,7 @@ pub fn trace(img: &Image, o: &TraceOptions) -> Result<Traced> {
         (&o.palette, o.palette_reach),
         o.remove_background,
         method,
+        o.sharp.then(|| px(2.0).max(4.0)),
     ))
 }
 
@@ -249,6 +253,155 @@ fn write_svg_d(d: &mut String, path: &kurbo::BezPath) {
     }
 }
 
+/// How far `p` is from the line through `a` and `b`.
+fn off_line(p: kurbo::Point, a: kurbo::Point, b: kurbo::Point) -> f64 {
+    let ab = b - a;
+    let l = ab.hypot();
+    if l < 1e-9 {
+        return (p - a).hypot();
+    }
+    ab.cross(p - a).abs() / l
+}
+
+/// Where the line through `a0`, `a1` meets the one through `b0`, `b1`;
+/// none if they're within about 10° of parallel (no corner to make).
+fn meet(a0: kurbo::Point, a1: kurbo::Point, b0: kurbo::Point, b1: kurbo::Point) -> Option<kurbo::Point> {
+    let (r, s) = (a1 - a0, b1 - b0);
+    let (lr, ls) = (r.hypot(), s.hypot());
+    if lr < 1e-9 || ls < 1e-9 {
+        return None;
+    }
+    let den = r.cross(s);
+    if (den / (lr * ls)).abs() < 0.17 {
+        return None;
+    }
+    Some(a0 + r * ((b0 - a0).cross(s) / den))
+}
+
+/// Varsity: a traced outline made of straight edges and sharp corners.
+/// A curve that's nearly straight becomes straight; a short curve (chord
+/// under `short` px) between two straight edges, a corner the tracer
+/// rounded off, becomes the sharp corner where those edges meet. A curve
+/// that really bends and isn't a corner (an arch, a dot) stays a curve.
+fn sharpen(path: &kurbo::BezPath, short: f64) -> kurbo::BezPath {
+    use kurbo::{PathEl, Point};
+    #[derive(Clone, Copy)]
+    enum Seg {
+        Line(Point),
+        Curve(Point, Point, Point),
+    }
+    fn end(s: &Seg) -> Point {
+        match *s {
+            Seg::Line(p) | Seg::Curve(_, _, p) => p,
+        }
+    }
+    // Each subpath: its start, its segments, whether it's closed.
+    let mut subs: Vec<(Point, Vec<Option<Seg>>, bool)> = Vec::new();
+    for el in path.elements() {
+        let at = |subs: &Vec<(Point, Vec<Option<Seg>>, bool)>| {
+            subs.last().map(|s| s.1.last().and_then(|x| x.as_ref()).map(end).unwrap_or(s.0))
+        };
+        match *el {
+            PathEl::MoveTo(p) => subs.push((p, Vec::new(), false)),
+            PathEl::LineTo(p) => {
+                if let Some(s) = subs.last_mut() {
+                    s.1.push(Some(Seg::Line(p)));
+                }
+            }
+            PathEl::QuadTo(a, p) => {
+                if let Some(p0) = at(&subs) {
+                    let c1 = p0 + (a - p0) * (2.0 / 3.0);
+                    let c2 = p + (a - p) * (2.0 / 3.0);
+                    subs.last_mut().unwrap().1.push(Some(Seg::Curve(c1, c2, p)));
+                }
+            }
+            PathEl::CurveTo(a, b, p) => {
+                if let Some(s) = subs.last_mut() {
+                    s.1.push(Some(Seg::Curve(a, b, p)));
+                }
+            }
+            PathEl::ClosePath => {
+                if let Some(s) = subs.last_mut() {
+                    s.2 = true;
+                }
+            }
+        }
+    }
+    let mut out = kurbo::BezPath::new();
+    for (mut start, mut segs, closed) in subs {
+        // A closed outline's last edge back to its start, as an edge of its own.
+        if closed {
+            let last = segs.last().and_then(|x| x.as_ref()).map(end).unwrap_or(start);
+            if (last - start).hypot() > 1e-6 {
+                segs.push(Some(Seg::Line(start)));
+            }
+        }
+        let n = segs.len();
+        // Where segment `i` starts.
+        let begin = |segs: &Vec<Option<Seg>>, start: Point, i: usize| -> Point {
+            (0..i).rev().find_map(|j| segs[j].as_ref().map(end)).unwrap_or(start)
+        };
+        // Nearly straight curves: straight.
+        for i in 0..n {
+            if let Some(Seg::Curve(c1, c2, p)) = segs[i] {
+                let p0 = begin(&segs, start, i);
+                let chord = (p - p0).hypot();
+                let bend = off_line(c1, p0, p).max(off_line(c2, p0, p));
+                if bend <= (0.12 * chord).max(0.75) {
+                    segs[i] = Some(Seg::Line(p));
+                }
+            }
+        }
+        // Rounded corners between two straight edges: sharp.
+        for i in 0..n {
+            let Some(Seg::Curve(_, _, p)) = segs[i] else { continue };
+            let p0 = begin(&segs, start, i);
+            let chord = (p - p0).hypot();
+            if chord > short {
+                continue;
+            }
+            let prev = if i > 0 {
+                Some(i - 1)
+            } else if closed && n > 1 {
+                Some(n - 1)
+            } else {
+                None
+            };
+            let next = if i + 1 < n {
+                Some(i + 1)
+            } else if closed && n > 1 {
+                Some(0)
+            } else {
+                None
+            };
+            let (Some(pi), Some(ni)) = (prev, next) else { continue };
+            let (Some(Seg::Line(_)), Some(Seg::Line(pe))) = (segs[pi], segs[ni]) else { continue };
+            let ps = begin(&segs, start, pi);
+            let Some(x) = meet(ps, p0, p, pe) else { continue };
+            let reach = 2.0 * chord.max(1.0);
+            if (x - p0).hypot() > reach || (x - p).hypot() > reach {
+                continue;
+            }
+            segs[pi] = Some(Seg::Line(x));
+            if pi == n - 1 && closed {
+                start = x;
+            }
+            segs[i] = None;
+        }
+        out.move_to(start);
+        for s in segs.iter().flatten() {
+            match *s {
+                Seg::Line(p) => out.line_to(p),
+                Seg::Curve(a, b, p) => out.curve_to(a, b, p),
+            }
+        }
+        if closed {
+            out.close_path();
+        }
+    }
+    out
+}
+
 fn to_svg(
     t: &TraceResult,
     r: &Raster,
@@ -257,6 +410,7 @@ fn to_svg(
     palette: (&[[u8; 3]], f64),
     remove_white: bool,
     method: &'static str,
+    sharp: Option<f64>,
 ) -> Traced {
     use std::collections::HashMap;
     use std::fmt::Write as _;
@@ -286,7 +440,10 @@ fn to_svg(
         }
         // Thousandths of a pixel: plenty, and a third the size of kurbo's
         // full-precision numbers (every parse, undo step and save is faster).
-        let bp = p.path.to_bezpath();
+        let mut bp = p.path.to_bezpath();
+        if let Some(short) = sharp {
+            bp = sharpen(&bp, short);
+        }
         if bp.elements().is_empty() {
             continue;
         }
@@ -379,6 +536,55 @@ mod tests {
         };
         let t = trace(&logo(200, 100), &near).unwrap();
         assert!(!t.colors.contains(&[200, 20, 35]), "{:?}", t.colors);
+    }
+
+    #[test]
+    fn varsity_makes_rounded_corners_sharp_and_keeps_an_arch() {
+        use kurbo::{BezPath, PathEl, Point};
+        // A square whose corners were rounded off (radius 3), and one long
+        // arch on top that really bends.
+        let mut p = BezPath::new();
+        let k = 0.55 * 3.0;
+        p.move_to((3.0, 0.0));
+        p.line_to((97.0, 0.0));
+        p.curve_to((97.0 + k, 0.0), (100.0, 3.0 - k), (100.0, 3.0));
+        p.line_to((100.0, 97.0));
+        p.curve_to((100.0, 97.0 + k), (97.0 + k, 100.0), (97.0, 100.0));
+        // The arch: a big bulge, not a corner.
+        p.curve_to((70.0, 160.0), (30.0, 160.0), (3.0, 100.0));
+        p.curve_to((3.0 - k, 100.0), (0.0, 97.0 + k), (0.0, 97.0));
+        p.line_to((0.0, 3.0));
+        p.curve_to((0.0, 3.0 - k), (3.0 - k, 0.0), (3.0, 0.0));
+        p.close_path();
+        let s = sharpen(&p, 8.0);
+        let pts: Vec<Point> = s
+            .elements()
+            .iter()
+            .filter_map(|e| match *e {
+                PathEl::MoveTo(q) | PathEl::LineTo(q) | PathEl::CurveTo(_, _, q) => Some(q),
+                _ => None,
+            })
+            .collect();
+        let has = |x: f64, y: f64| pts.iter().any(|q| (q.x - x).abs() < 1e-6 && (q.y - y).abs() < 1e-6);
+        // The three corners between straight edges come out sharp.
+        assert!(has(100.0, 0.0), "{pts:?}");
+        assert!(has(0.0, 0.0), "{pts:?}");
+        // The arch stays a curve.
+        let curves = s.elements().iter().filter(|e| matches!(e, PathEl::CurveTo(..))).count();
+        assert!(curves >= 1, "the arch is kept: {s:?}");
+        // Nothing else rounded: only the arch and the corners beside it
+        // (an edge meeting a curve isn't two edges) may still curve.
+        assert!(curves <= 3, "{curves} curves left: {s:?}");
+        // A nearly straight curve becomes a line.
+        let mut q = BezPath::new();
+        q.move_to((0.0, 0.0));
+        q.curve_to((30.0, 0.5), (60.0, -0.5), (90.0, 0.0));
+        let flat = sharpen(&q, 8.0);
+        assert!(flat.elements().iter().all(|e| !matches!(e, PathEl::CurveTo(..))), "{flat:?}");
+        // Off: a trace is as before; on: it still traces the logo.
+        let o = TraceOptions { sharp: true, ..TraceOptions::default() };
+        let t = trace(&logo(200, 100), &o).unwrap();
+        assert_eq!(t.colors.len(), 2, "{:?}", t.colors);
     }
 
     #[test]
