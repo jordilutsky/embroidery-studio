@@ -1293,6 +1293,18 @@ impl Studio {
                 match &s.geometry {
                     zigzag::svg::Geometry::Fill { rings, .. } => canvas::paint_solid(painter, rect, &self.view, rings, c),
                     zigzag::svg::Geometry::Stroke { lines, width } => {
+                        // A satin built with rails (N): the area between its
+                        // two rails filled — not every rail and angle line
+                        // drawn as a thick line (that looked like a border).
+                        let rails = s.params.rails.and_then(|(ra, rb)| {
+                            Some((&lines.get((ra as usize).checked_sub(1)?)?.0, &lines.get((rb as usize).checked_sub(1)?)?.0))
+                        });
+                        if let Some((a, b)) = rails {
+                            let mut ring: Vec<zigzag::geom::P> = a.clone();
+                            ring.extend(b.iter().rev().copied());
+                            canvas::paint_solid(painter, rect, &self.view, &[ring], c);
+                            continue;
+                        }
                         let w = (*width as f32 * self.view.scale / 10.0).max(1.0);
                         for (l, closed) in lines {
                             let mut pts: Vec<Pos2> = l.iter().map(|&q| self.view.to_screen(rect, q)).collect();
