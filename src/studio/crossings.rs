@@ -22,6 +22,8 @@ enum Answer {
     Flip(usize),
     Clear(usize),
     Manual,
+    /// Bad recognition: not a junction at all. Its lines go (and any set).
+    NotOne(Option<usize>),
 }
 
 impl Studio {
@@ -51,7 +53,12 @@ impl Studio {
 
     /// Canvas drawing and the answers for Crossings.
     pub fn crossings_canvas(&mut self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect) {
-        let found = self.junctions_now();
+        let gone = self.view_tools.crossing_gone.clone();
+        let found: Vec<Junction> = self
+            .junctions_now()
+            .into_iter()
+            .filter(|j| !gone.iter().any(|c| c.dist(j.center) < 2.0))
+            .collect();
         if found.is_empty() {
             self.status = tr("Crossings: no satin here crosses itself. (Set a traced shape to satin first.)").into();
             return;
@@ -85,6 +92,9 @@ impl Studio {
                                     if ui.button(tr("Manual")).on_hover_text(tr("Connect the X's corners yourself with Shift+N")).clicked() {
                                         answer = Some((j.clone(), Answer::Manual));
                                     }
+                                    if ui.button(tr("Not a junction")).on_hover_text(tr("Wrongly spotted: its red lines go away")).clicked() {
+                                        answer = Some((j.clone(), Answer::NotOne(None)));
+                                    }
                                 });
                             }
                             Some(w) => {
@@ -95,6 +105,9 @@ impl Studio {
                                     }
                                     if ui.button(tr("Undo")).clicked() {
                                         answer = Some((j.clone(), Answer::Clear(w)));
+                                    }
+                                    if ui.button(tr("Not a junction")).on_hover_text(tr("Wrongly spotted: its lines go away")).clicked() {
+                                        answer = Some((j.clone(), Answer::NotOne(Some(w))));
                                     }
                                 });
                             }
@@ -119,6 +132,14 @@ impl Studio {
                 Ok(())
             }),
             Answer::Clear(w) => self.structural(|d| d.remove_splits(i, &j.ways[w])),
+            Answer::NotOne(set) => {
+                if let Some(w) = set {
+                    let _ = self.structural(|d| d.remove_splits(i, &j.ways[w]));
+                }
+                self.view_tools.crossing_gone.push(j.center);
+                self.status = tr("Not a junction: its lines are gone.").into();
+                return;
+            }
             Answer::Manual => {
                 self.select_index(Some(i));
                 self.set_tool(Tool::Rails);
