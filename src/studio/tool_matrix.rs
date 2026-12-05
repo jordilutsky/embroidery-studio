@@ -513,6 +513,7 @@ fn with_n_an_angle_lines_end_circle_drags() {
         let from = screen(&h, a);
         h.hover_at(from);
         h.run_steps(1);
+        println!("drag from {from:?}: under the pointer {:?}, tool {:?}, over an angle line {}, canvas {:?}", h.ctx.layer_id_at(from), h.state().tool, h.state().view_tools.over_rung, h.state().canvas_rect);
         h.drag_at(from);
         h.run_steps(1);
         for k in 1..=4 {

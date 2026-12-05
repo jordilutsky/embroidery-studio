@@ -149,6 +149,7 @@ fn drag_path(h: &mut Harness<'_, Studio>, path: &[P]) {
 fn drag_px(h: &mut Harness<'_, Studio>, from: egui::Pos2, by: Vec2) {
     h.hover_at(from);
     h.run_steps(1);
+    println!("drag from {from:?}: under the pointer {:?}, tool {:?}, over an angle line {}", h.ctx.layer_id_at(from), h.state().tool, h.state().view_tools.over_rung);
     h.drag_at(from);
     h.run_steps(1);
     for k in 1..=4 {

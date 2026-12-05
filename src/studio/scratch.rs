@@ -1312,9 +1312,13 @@ impl Studio {
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
-            .default_pos(Pos2::new(rect.left() + 16.0, rect.bottom() - 190.0))
+            // In the canvas's top-left corner, out of the way of what's
+            // being drawn on (it took clicks meant for the shape when it
+            // sat lower down); drag it anywhere.
+            .pivot(egui::Align2::LEFT_TOP)
+            .default_pos(Pos2::new(rect.left() + 10.0, rect.top() + 10.0))
             .show(ctx, |ui| {
-                ui.set_max_width(260.0);
+                ui.set_max_width(210.0);
                 if n_or_y {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(if self.tool == Tool::Rails { tr("N · Rails") } else { tr("Y · Split") }).strong());
@@ -1372,9 +1376,9 @@ impl Studio {
                         // (Y and Shift+Y work on any shape straight away: no
                         // question first.)
                         ui.label(if self.view_tools.split_trim {
-                            tr("Shift+Y: click two points across a shape: it's cut into separate objects, then the line lets go. Click a green wall: it becomes a cut.")
+                            tr("Two clicks across: cut. Click a green wall: cut there.")
                         } else {
-                            tr("Y: click two points: a wall (green), then it lets go. Click a wall: Delete or Make it a cut, beside it.")
+                            tr("Two clicks: a wall. Click a wall for Delete / Make it a cut.")
                         });
                         let mut keep = self.view_tools.keep_going;
                         if ui
