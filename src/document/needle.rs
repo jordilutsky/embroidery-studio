@@ -289,6 +289,8 @@ impl Document {
         let joined = super::exact_cut::join(&pa, &pb, &wall).ok_or_else(|| anyhow!("these two don't meet along that line, so they can't be joined"))?;
         let (ui, uj) = (self.shapes[i].uid, self.shapes[j].uid);
         let other_walls = self.shapes[j].params.splits.clone().unwrap_or_default();
+        // (Its curved walls too: still curves, with their handles.)
+        let other_bends = self.shapes[j].params.bends.clone().unwrap_or_default();
         self.set_paths(&[(i, joined)])?;
         let i = self.shapes.iter().position(|s| s.uid == ui).ok_or_else(|| anyhow!("lost"))?;
         {
@@ -297,6 +299,9 @@ impl Document {
             walls.extend(other_walls);
             walls.extend(shared.iter().copied());
             p.splits = Some(walls);
+            if !other_bends.is_empty() {
+                p.bends.get_or_insert_with(Vec::new).extend(other_bends);
+            }
             let left: Vec<[f64; 4]> = mine.iter().copied().filter(|l| !shared.contains(l)).collect();
             p.cuts = (!left.is_empty()).then_some(left);
             p.pieces = None;
