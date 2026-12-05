@@ -259,17 +259,9 @@ impl Document {
         }
         let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
         let uid = self.shapes[i].uid;
-        let mut made = Vec::new();
-        for part in &parts[1..] {
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let j = self.area_to_shape(like, part, kind)?;
-            made.push(self.shapes[j].uid);
-        }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        let path = self.fit_kept(i, &parts[0]);
-        self.set_paths(&[(i, path)])?;
-        let mut out = vec![uid];
-        out.extend(made);
+        let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
+        let out = self.pieces_at_once(uid, paths, kind)?;
         Ok(out.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
@@ -416,23 +408,22 @@ impl Document {
             tick("done");
             return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
         }
+        tick("exact cut didn't work: cut as areas");
         let mut only = self.shapes[i].params.clone();
         only.splits = Some(chain.iter().map(|&k| all[k]).collect());
         let parts = crate::design::walled_parts(&only, &rings, rule)
             .filter(|p| p.len() >= 2)
             .ok_or_else(|| anyhow!("the wall has to cross the shape from one side to the other to cut it"))?;
+        tick(&format!("areas: {}", parts.len()));
         let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
         let uid = self.shapes[i].uid;
         self.shapes[i].params.splits = None;
         self.shapes[i].params.pieces = None;
-        let mut made = vec![uid];
-        for part in &parts[1..] {
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let j = self.area_to_shape(like, part, kind)?;
-            made.push(self.shapes[j].uid);
-        }
+        // (Each piece's outline worked out from the shape as it was, then
+        // all made at once.)
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
+        let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
+        let made = self.pieces_at_once(uid, paths, kind)?;
         // The other walls: back on whichever piece holds their middle.
         for (n, part) in parts.iter().enumerate() {
             let keep: Vec<[f64; 4]> = rest
@@ -449,6 +440,37 @@ impl Document {
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
+    /// Shape `uid`'s pieces: it keeps the first outline in `paths`, and a
+    /// copy of it (same thread, `kind`) is made for each other one — all at
+    /// once, the design read back in once (one at a time it was twice per
+    /// piece: very slow with many). Returns their uids, in order.
+    fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
+        let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        let mut made = vec![uid];
+        let new = if paths.len() > 1 {
+            let one = self.copy(&[like])?;
+            let many: Vec<super::Fragment> = (1..paths.len()).flat_map(|_| one.iter().cloned()).collect();
+            self.paste(&many, P::new(0.0, 0.0))?
+        } else {
+            Vec::new()
+        };
+        if new.len() != paths.len() - 1 {
+            bail!("couldn't make the pieces");
+        }
+        made.extend(new.iter().map(|&j| self.shapes[j].uid));
+        for &j in &new {
+            let s = &mut self.shapes[j];
+            s.params.kind = Some(kind);
+            (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        let mut edits = vec![(i, paths[0].clone())];
+        edits.extend(new.iter().zip(paths.into_iter().skip(1)).map(|(&j, p)| (j, p)));
+        self.set_paths(&edits)?;
+        self.sync()?;
+        Ok(made)
+    }
+
     /// Filled shape `i` cut at its walls (the lines Y drew) into objects of
     /// their own, any kind; the walls are used up. Returns them all.
     pub fn separate_at_walls(&mut self, i: usize) -> Result<Vec<usize>> {
@@ -460,14 +482,11 @@ impl Document {
         let uid = self.shapes[i].uid;
         self.shapes[i].params.splits = None;
         self.shapes[i].params.pieces = None;
-        let mut made = vec![uid];
-        for part in &parts[1..] {
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let j = self.area_to_shape(like, part, kind)?;
-            made.push(self.shapes[j].uid);
-        }
+        // (Each piece's outline worked out from the shape as it was, then
+        // all made at once.)
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
+        let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
+        let made = self.pieces_at_once(uid, paths, kind)?;
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
@@ -485,14 +504,11 @@ impl Document {
         }
         let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
         let uid = self.shapes[i].uid;
-        let mut made = vec![uid];
-        for part in &parts[1..] {
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let j = self.area_to_shape(like, part, kind)?;
-            made.push(self.shapes[j].uid);
-        }
+        // (Each piece's outline worked out from the shape as it was, then
+        // all made at once.)
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, self.fit_kept(i, &parts[0]))])?;
+        let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
+        let made = self.pieces_at_once(uid, paths, kind)?;
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
