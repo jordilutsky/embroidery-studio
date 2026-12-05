@@ -321,7 +321,7 @@ fn corner_cuts(knife: bool) {
 }
 
 fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
-    let Some(at) = h.query_all_by_label(label).map(|n| n.rect().center()).next() else {
+    let Some(at) = h.query_by_label(label).map(|n| n.rect().center()) else {
         return false;
     };
     h.hover_at(at);
