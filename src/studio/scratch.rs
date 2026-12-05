@@ -672,7 +672,9 @@ impl Studio {
             self.view_tools.close_from = None;
             self.status = tr("Next stroke: click across the outline for its first angle line.").into();
         }
-        if resp.hovered() && from.is_none() && self.view_tools.scratch_rungs.is_empty() {
+        // (N's hint, N only: in Y it would hide what a click just did —
+        // "Wall drawn", or why nothing was cut.)
+        if self.tool == Tool::Rails && resp.hovered() && from.is_none() && self.view_tools.scratch_rungs.is_empty() {
             self.status = tr("Click a point on the pink outline, then one across it: an angle line. Shift+click two points to close off a crossing.").into();
         }
         // Right-click one of this stroke's angle lines: a cut there.

@@ -14,6 +14,10 @@ on:
         description: Run only the tests whose names contain this (empty runs them all)
         type: string
         default: ''
+      design_only:
+        description: On her design, only the objects whose names contain this (comma between several)
+        type: string
+        default: ''
   push:
     branches-ignore: [main]
     paths-ignore: ['**.md', 'docs/**']
@@ -103,6 +107,8 @@ jobs:
       # or stuck one shows), and stopped after 20 minutes whatever happens.
       - name: Tools on her design
         if: always() && env.DESIGN_1000 != ''
+        env:
+          DESIGN_ONLY: ${{ inputs.design_only }}
         run: |
           set -o pipefail
           # (Its own process group, all of it stopped at the time limit:

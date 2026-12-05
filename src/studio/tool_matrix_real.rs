@@ -70,6 +70,13 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             continue;
         }
         let name = h.state().names.get(i).cloned().unwrap_or_default();
+        // (DESIGN_ONLY: only the objects whose names have that in them.)
+        if let Ok(only) = std::env::var("DESIGN_ONLY")
+            && !only.is_empty()
+            && !only.split(',').any(|o| name.contains(o.trim()))
+        {
+            continue;
+        }
         let filled = matches!(s.geometry, zigzag::svg::Geometry::Fill { .. });
         let (lo, hi) = crate::pieces::tests::bounds(h.state(), i);
         if hi.x - lo.x < 3.0 || hi.y - lo.y < 3.0 {
@@ -77,6 +84,14 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
         }
         let uid = s.uid;
         let y = (lo.y + hi.y) / 2.0;
+        // (Zoomed in on it, as she would be, so both clicks are on the
+        // canvas, not under a panel.)
+        {
+            let r = h.state().canvas_rect;
+            let c = P::new((lo.x + hi.x) / 2.0, y);
+            h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 + 1.0, (hi.y - lo.y) / 10.0 + 1.0);
+            h.run_steps(1);
+        }
         let t0 = std::time::Instant::now();
         println!("[{i}/{n}] {name} ({})", if filled { "filled" } else { "line" });
         let before = outlines(&h);
@@ -96,17 +111,34 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             }
             h.run_steps(2);
             let walls_before: usize = h.state().doc.shapes.iter().map(|s| s.params.splits.as_ref().map_or(0, Vec::len)).sum();
-            click(&mut h, P::new(lo.x - 1.0, y));
-            click(&mut h, P::new(hi.x + 1.0, y));
+            // (Where the pointer is, said when something goes wrong.)
+            let mut said = Vec::new();
+            for q in [P::new(lo.x - 1.0, y), P::new(hi.x + 1.0, y)] {
+                let at = h.state().view.to_screen(h.state().canvas_rect, q);
+                let on = h.state().canvas_rect.contains(at);
+                click(&mut h, q);
+                let v = &h.state().view_tools;
+                said.push(format!(
+                    "click on canvas {on}, layer {:?}: from {:?} close {:?} pick {:?} wand {} | {}",
+                    h.ctx.layer_id_at(at).map(|l| l.order),
+                    v.split_from.is_some(),
+                    v.close_from.is_some(),
+                    v.split_pick.is_some(),
+                    v.wand.is_some(),
+                    h.state().status
+                ));
+            }
             let st = h.state();
             let v = &st.view_tools;
+            let kind = format!("{:?}", st.doc.shapes.iter().find(|x| x.uid == uid).map(|x| x.params.kind));
+            let why = format!("\n      {kind}\n      {}", said.join("\n      "));
             if v.split_from.is_some() || v.close_from.is_some() {
-                problems.push(format!("{name} ({}): not let go after two clicks: {}", if pink { "Shift+Y" } else { "Y" }, st.status));
+                problems.push(format!("{name} ({}): not let go after two clicks{why}", if pink { "Shift+Y" } else { "Y" }));
             }
             if pink {
                 let after = outlines(&h);
                 if after.len() <= n {
-                    problems.push(format!("{name} (Shift+Y): not split: {}", st.status));
+                    problems.push(format!("{name} (Shift+Y): not split{why}"));
                 } else {
                     // Every other object exactly as it was.
                     for (u, g) in &before {
@@ -119,9 +151,9 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             } else {
                 let walls: usize = st.doc.shapes.iter().map(|s| s.params.splits.as_ref().map_or(0, Vec::len)).sum();
                 if st.doc.shapes.len() != n {
-                    problems.push(format!("{name} (Y): separated (Y only draws a wall): {}", st.status));
+                    problems.push(format!("{name} (Y): separated (Y only draws a wall){why}"));
                 } else if walls <= walls_before {
-                    problems.push(format!("{name} (Y): no wall: {}", st.status));
+                    problems.push(format!("{name} (Y): no wall{why}"));
                 }
             }
             undo(&mut h);
