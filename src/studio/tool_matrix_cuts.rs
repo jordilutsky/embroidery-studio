@@ -102,6 +102,17 @@ fn click_px(h: &mut Harness<'_, Studio>, at: egui::Pos2) {
     h.run_steps(1);
     h.drop_at(at);
     h.run_steps(2);
+    // (What the click did, shown when a test fails.)
+    let s = h.state();
+    println!(
+        "click at {at:?}: under the pointer {:?}, tool {:?}, sel {:?}, shapes {}, undo {} | {}",
+        h.ctx.layer_id_at(at),
+        s.tool,
+        s.sel_indices(),
+        s.doc.shapes.len(),
+        s.undo.len(),
+        s.status
+    );
 }
 
 fn click(h: &mut Harness<'_, Studio>, q: P) {

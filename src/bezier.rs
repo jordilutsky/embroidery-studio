@@ -343,6 +343,13 @@ pub fn split(path: &mut BezPath, s: usize, a: usize, t: f64) -> AnchorRef {
     let (q0, q1, q2) = (lerp(p0, p1), lerp(p1, p2), lerp(p2, p3));
     let (r0, r1) = (lerp(q0, q1), lerp(q1, q2));
     let m = lerp(r0, r1);
+    // A straight segment stays straight: the new point is a plain corner
+    // and its neighbours keep no handles (no corner goes soft).
+    if p1 == p0 && p2 == p3 {
+        let at = a + 1;
+        sp.anchors.insert(at, Anchor { p: m, h_in: m, h_out: m });
+        return (s, at);
+    }
     sp.anchors[a].h_out = q0;
     sp.anchors[b].h_in = q2;
     let at = a + 1;

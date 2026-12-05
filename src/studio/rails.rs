@@ -338,12 +338,15 @@ impl Studio {
             }
         }
         let hover = resp.hover_pos();
+        // (A drag is only known once the pointer has gone a few pixels:
+        // what it grabbed is what was under the press, not under it now.)
+        let grab = if resp.drag_started() { ui.input(|i| i.pointer.press_origin()).or(hover) } else { hover };
         let mut hot_end: Option<(usize, bool)> = None;
         let mut hot_rung: Option<usize> = None;
         for (s, _) in r.rungs() {
             let Some((ea, eb)) = r.ends(s) else { continue };
             let (sa, sb) = (to_s(ea), to_s(eb));
-            if let Some(h) = hover {
+            if let Some(h) = grab {
                 if h.distance(sa) <= REACH {
                     hot_end = Some((s, true));
                 } else if h.distance(sb) <= REACH {
@@ -818,8 +821,10 @@ impl Studio {
         }
         // The angle lines, their ends: the one under the pointer lit.
         let mut hot: Option<(usize, bool)> = None;
+        // (A drag: what was under the press, not under the pointer now.)
+        let grab = if resp.drag_started() { resp.ctx.input(|i| i.pointer.press_origin()).or(hover) } else { hover };
         for (k, &(_, a, b)) in rungs.iter().enumerate() {
-            if let Some(h) = hover {
+            if let Some(h) = grab {
                 if h.distance(to_s(a)) <= REACH {
                     hot = Some((k, true));
                 } else if h.distance(to_s(b)) <= REACH {
@@ -1155,7 +1160,7 @@ impl Studio {
         if self.view_tools.split_from.is_none()
             && self.view_tools.wall_drag.is_none()
             && resp.drag_started()
-            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
         {
             let q = self.view.to_design(rect, pos);
             if let Some(e) = lines.iter().flat_map(|&(a, b)| [a, b]).find(|&e| to_s(e).distance(pos) <= REACH) {
@@ -1273,7 +1278,10 @@ impl Studio {
             && self.view_tools.split_from.is_some_and(|a| self.view_tools.line_start.is_some_and(|s| s.dist(a) > 1.0))
             && self.view_tools.line_start.is_some_and(|s| s.dist(q) <= reach);
         let q = if closing { self.view_tools.line_start.unwrap_or(q) } else { q };
-        let going = (ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going) && !closing;
+        // Two clicks, one line, let go — unless Option is held: then it goes
+        // on from here (her way to put corners in a wall). Nothing else keeps
+        // a line going.
+        let going = ui.input(|k| k.modifiers.alt) && !closing;
         let uid = self.doc.shapes[i].uid;
         if self.view_tools.split_from.is_none() {
             self.view_tools.split_on = Some(uid);
@@ -1441,8 +1449,23 @@ impl Studio {
             .split_on
             .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
             .filter(|&k| is_line(&self.doc.shapes[k]));
+        // (A line goes across: its first click is beside the line, not on
+        // it — a line within reach of the pointer is the one to cut.)
+        let far = (REACH as f64 * 12.0) / px;
+        let beside_line = |at: P| -> Option<usize> {
+            near_line(at).or_else(|| {
+                (0..self.doc.shapes.len()).rev().find(|&k| {
+                    let s = &self.doc.shapes[k];
+                    is_line(s)
+                        && match &s.geometry {
+                            zigzag::svg::Geometry::Stroke { lines, .. } => lines.iter().any(|(l, _)| near_rings(std::slice::from_ref(l), at, far)),
+                            _ => false,
+                        }
+                })
+            })
+        };
         let at = pointer.map(|p| self.view.to_design(rect, p));
-        if on.is_none() && at.and_then(near_line).is_none() {
+        if on.is_none() && at.and_then(beside_line).is_none() {
             return false;
         }
         let ink = if self.view_tools.split_trim { CUT } else { SPLIT };
@@ -1473,7 +1496,7 @@ impl Studio {
                 }
             }
             _ => {
-                let Some(k) = near_line(q).or(on) else { return true };
+                let Some(k) = beside_line(q).or(on) else { return true };
                 self.view_tools.split_from = Some(q);
                 self.view_tools.split_on = Some(self.doc.shapes[k].uid);
                 self.view_tools.line_start = Some(q);
@@ -1482,19 +1505,6 @@ impl Studio {
         }
         let _ = ui;
         true
-    }
-
-    /// "Finish line": the line kept going ends here — with Shift+Y, the
-    /// shape is cut along it (the whole line, joined end to end).
-    pub(crate) fn finish_line(&mut self) {
-        let last = self.view_tools.last_wall.take();
-        self.view_tools.split_from = None;
-        self.view_tools.split_on = None;
-        self.view_tools.close_from = None;
-        match last {
-            Some((uid, line)) if self.tool == Tool::Split && self.view_tools.split_trim => self.wall_to_cut(uid, line),
-            _ => self.status = tr("Line done. Click to start another.").into(),
-        }
     }
 
     /// Buttons beside a line that's picked: a green wall (Delete, Make it a

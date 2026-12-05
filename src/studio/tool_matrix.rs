@@ -96,19 +96,60 @@ fn bounds(h: &Harness<'_, Studio>, i: usize) -> (P, P) {
     crate::pieces::tests::bounds(h.state(), i)
 }
 
+fn alt_click(h: &mut Harness<'_, Studio>, q: P) {
+    let at = screen(h, q);
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::ALT));
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::ALT });
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(2);
+}
+
+/// Until the stitches shown are of the design as it is now.
+fn wait_plan(h: &mut Harness<'_, Studio>) {
+    for _ in 0..400 {
+        if h.state().plan_is_current() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+}
+
+/// The same point with the same handles (to 0.001 mm: the design is
+/// written out and read back), whichever way round the outline goes.
+fn same_point(a: &zigzag::bezier::Anchor, b: &zigzag::bezier::Anchor) -> bool {
+    let c = |x: P, y: P| x.dist(y) < 0.01;
+    c(a.p, b.p) && ((c(a.h_in, b.h_in) && c(a.h_out, b.h_out)) || (c(a.h_in, b.h_out) && c(a.h_out, b.h_in)))
+}
+
 fn esc(h: &mut Harness<'_, Studio>) {
     h.key_press(Key::Escape);
     h.run_steps(2);
 }
 
-fn alt_click(h: &mut Harness<'_, Studio>, q: P) {
-    let at = screen(h, q);
-    h.hover_at(at);
-    h.run_steps(1);
-    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT });
-    h.run_steps(1);
-    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::ALT });
+/// A box drawn the way she draws it: every side its own two-click line
+/// (each lets go), corner to corner. With Y: four green walls. With
+/// `shift_last`: three Y walls, then the last side with Shift+Y — closing
+/// the box cuts it out.
+fn draw_box(h: &mut Harness<'_, Studio>, c: &[P; 4], shift_last: bool) {
+    h.key_press(Key::Y);
     h.run_steps(2);
+    for k in 0..3 {
+        click(h, c[k]);
+        click(h, c[k + 1]);
+        assert!(!line_half_drawn(h), "side {k}: two clicks, let go: {}", h.state().status);
+    }
+    if shift_last {
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+        h.run_steps(2);
+    }
+    click(h, c[3]);
+    click(h, c[0]);
 }
 
 fn line_half_drawn(h: &Harness<'_, Studio>) -> bool {
@@ -197,11 +238,7 @@ fn a_square_drawn_inside_a_shape_is_cut_out_as_its_own_object() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
-            click(&mut h, sq[0]);
-            alt_click(&mut h, sq[1]);
-            alt_click(&mut h, sq[2]);
-            alt_click(&mut h, sq[3]);
-            click(&mut h, sq[0]);
+            draw_box(&mut h, &sq, way == "Shift+Y");
             assert!(!line_half_drawn(&h), "{kind} / {way}: closed and let go: {}", h.state().status);
             if way != "Shift+Y" {
                 assert_eq!(walls(&h), 4, "{kind} / {way}: four walls: {}", h.state().status);
@@ -288,7 +325,9 @@ fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
                 assert_eq!(walls(&h), 1, "{what}: one wall: {}", h.state().status);
                 assert!(!line_half_drawn(&h), "{what}: let go after two clicks");
                 if kind == "x_satin" {
-                    // The satin is sewn in two there: more columns than before.
+                    // The satin is sewn in two there: more columns than before
+                    // (once the stitches are redone).
+                    wait_plan(&mut h);
                     assert!(h.state().design.satin_columns.len() >= 2, "{what}: sewn in two at the wall");
                 }
                 // Click the wall (on the shape), then Delete.
@@ -351,11 +390,7 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
-            click(&mut h, sq[0]);
-            alt_click(&mut h, sq[1]);
-            alt_click(&mut h, sq[2]);
-            alt_click(&mut h, sq[3]);
-            click(&mut h, sq[0]);
+            draw_box(&mut h, &sq, way == "Shift+Y");
             if way != "Shift+Y" {
                 h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
                 h.run_steps(2);
@@ -750,42 +785,8 @@ fn z_a_clicked_angle_line_has_a_delete_button() {
     }
 }
 
-/// Y with "Keep the line going" on: each click goes on from the last
-/// point; Finish line ends it. With Shift+Y, Finish line cuts along it.
-#[test]
-fn keep_the_line_going_then_finish_line() {
-    for trim in [false, true] {
-        let mut h = harness(&svg("bar_fill"));
-        if trim {
-            h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
-        } else {
-            h.key_press(Key::Y);
-        }
-        h.run_steps(2);
-        h.get_by_label("Keep the line going").click();
-        h.run_steps(2);
-        assert!(h.state().view_tools.keep_going, "trim {trim}: switched on");
-        let (lo, hi) = bounds(&h, 0);
-        let w = hi.x - lo.x;
-        let y = (lo.y + hi.y) / 2.0;
-        click(&mut h, P::new(lo.x - 1.0, y));
-        click(&mut h, P::new(lo.x + w * 0.5, y));
-        assert!(line_half_drawn(&h), "trim {trim}: still going");
-        click(&mut h, P::new(hi.x + 1.0, y + 20.0));
-        assert!(line_half_drawn(&h), "trim {trim}: still going");
-        h.get_by_label("Finish line").click();
-        h.run_steps(3);
-        assert!(!line_half_drawn(&h), "trim {trim}: finished");
-        if trim {
-            assert_eq!(h.state().doc.shapes.len(), 2, "trim {trim}: cut along it: {}", h.state().status);
-        } else {
-            assert_eq!(walls(&h), 2, "trim {trim}: two walls joined: {}", h.state().status);
-        }
-    }
-}
-
-/// Her test, as she does it — no Option key: the shape selected, lying on
-/// another layer; Keep the line going switched on; a square drawn inside
+/// Her test, as she does it: the shape selected, lying on
+/// another layer; a square drawn inside (Option-clicks)
 /// it, back to its first point (that closes it and lets go). With Y: four
 /// green walls, then a wall clicked → Make it a cut. With Shift+Y: cut out
 /// there and then. Either way: just the selected layer is cut (the one
@@ -813,15 +814,10 @@ fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
-            h.get_by_label("Keep the line going").click();
-            h.run_steps(2);
             let (lo, hi) = bounds(&h, 1);
             let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
             let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
-            for &q in &sq {
-                click(&mut h, q);
-            }
-            click(&mut h, sq[0]);
+            draw_box(&mut h, &sq, way == "Shift+Y");
             assert!(!line_half_drawn(&h), "{what}: back to the first point closes it and lets go: {}", h.state().status);
             if way != "Shift+Y" {
                 assert_eq!(walls(&h), 4, "{what}: four green walls: {}", h.state().status);
@@ -865,7 +861,7 @@ fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
 /// Her box test, on a curved shape like hers (an automatic satin with
 /// curved sides, a fill, Don't Stitch), selected on top of another layer,
 /// with each new tool:
-/// - Y walls drawn as a box (Keep the line going), then Make it a cut →
+/// - Y walls drawn as a box (Option-clicks), then Make it a cut →
 ///   the box its own object; the rest keeps its curves exactly, the box a
 ///   hole in it; Cmd+Z → back as it was, one shape.
 /// - Shift+Y straight round the box → cut out the same way.
@@ -896,15 +892,10 @@ fn her_box_test_on_a_curved_shape_with_every_new_tool() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
-            h.get_by_label("Keep the line going").click();
-            h.run_steps(2);
             let (lo, hi) = bounds(&h, 1);
             let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
             let bx = [at(0.35, 0.4), at(0.65, 0.4), at(0.65, 0.6), at(0.35, 0.6)];
-            for &q in &bx {
-                click(&mut h, q);
-            }
-            click(&mut h, bx[0]);
+            draw_box(&mut h, &bx, way == "Shift+Y");
             assert!(!line_half_drawn(&h), "{what}: the box closed and let go: {}", h.state().status);
             if way != "Shift+Y" {
                 assert_eq!(walls(&h), 4, "{what}: four green walls: {}", h.state().status);
@@ -937,7 +928,7 @@ fn her_box_test_on_a_curved_shape_with_every_new_tool() {
             assert_eq!(rp.len(), 2, "{what}: its outline and the box's hole");
             for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
                 assert!(
-                    rp.iter().flat_map(|sp| sp.anchors.iter()).any(|b| b == a),
+                    rp.iter().flat_map(|sp| sp.anchors.iter()).any(|b| same_point(a, b)),
                     "{what}: the curve at {:?} kept exactly (nothing redrawn)",
                     a.p
                 );
@@ -1013,6 +1004,46 @@ fn y_and_shift_y_cut_lines_and_outlines_too() {
             }
             if trim {
                 assert!(s.doc.shapes.iter().any(|x| x.params.trim_before == Some(true)), "{what}: trimmed there");
+            }
+        }
+    }
+}
+
+/// Y with Option held: the line goes on from each point (corners in one
+/// wall); back on its first point it closes and lets go. Let go of Option
+/// and the next line is two clicks again. With Shift+Y the closed shape is
+/// cut out. On a fill, a satin and Don't Stitch.
+#[test]
+fn option_held_keeps_the_line_going_and_only_then() {
+    for kind in KINDS {
+        for trim in [false, true] {
+            let what = format!("{kind}, trim {trim}");
+            let mut h = harness(&svg(kind));
+            let (lo, hi) = bounds(&h, 0);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
+            if trim {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            click(&mut h, sq[0]);
+            alt_click(&mut h, sq[1]);
+            assert!(line_half_drawn(&h), "{what}: Option held: the line goes on: {}", h.state().status);
+            alt_click(&mut h, sq[2]);
+            alt_click(&mut h, sq[3]);
+            assert!(line_half_drawn(&h), "{what}: still going: {}", h.state().status);
+            click(&mut h, sq[0]);
+            assert!(!line_half_drawn(&h), "{what}: closed on its first point, let go: {}", h.state().status);
+            if trim {
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: cut out: {}", h.state().status);
+            } else {
+                assert_eq!(walls(&h), 4, "{what}: one wall of four stretches: {}", h.state().status);
+                // Without Option: two clicks, let go.
+                click(&mut h, at(0.1, 0.8));
+                click(&mut h, at(0.9, 0.8));
+                assert!(!line_half_drawn(&h), "{what}: no Option: let go after two clicks: {}", h.state().status);
             }
         }
     }

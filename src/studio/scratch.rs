@@ -682,7 +682,7 @@ impl Studio {
         // A wall's end dragged: it moves (and the wall it carries on into).
         if resp.drag_started()
             && self.view_tools.wall_drag.is_none()
-            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
             && let Some(&e) = closes.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>().iter().find(|&&e| to_s(e).distance(pos) <= REACH)
         {
             self.view_tools.wall_drag = Some((e, e));
@@ -691,7 +691,7 @@ impl Studio {
             // (Bending a wall is Y's, never N's: with N a wall stays straight.)
             && self.tool == Tool::Split
             && self.view_tools.wall_drag.is_none()
-            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
             && let Some(&(a, b)) = closes.iter().find(|&&(a, b)| {
                 let q = view.to_design(rect, pos);
                 project(a, b, q).1 <= tol && to_s(a).distance(pos) > REACH && to_s(b).distance(pos) > REACH
@@ -770,7 +770,7 @@ impl Studio {
             })
         };
         if resp.drag_started()
-            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
             && let Some(d) = dot_at(pos)
         {
             self.view_tools.scratch_dot_drag = Some(d);
@@ -901,7 +901,7 @@ impl Studio {
             }
         }
         self.view_tools.split_pick = None;
-        let alt = ui.input(|i| i.modifiers.alt) || (close_only && self.view_tools.keep_going);
+        let alt = ui.input(|i| i.modifiers.alt);
         self.scratch_click_alt(srcs, q, shift, alt);
     }
 
@@ -1008,6 +1008,7 @@ impl Studio {
             let reach = (8.0 / (self.view.scale as f64 / 10.0)).max(1.0);
             let closing = self.view_tools.line_start.is_some_and(|s| s.dist(a) > 1.0 && s.dist(q) <= reach);
             let q = if closing { self.view_tools.line_start.unwrap_or(q) } else { q };
+            // Two clicks, one line, let go — unless Option is held.
             let alt = alt && !closing;
             // The same point again: the line is done (as the pen tool).
             if a.dist(q) < 1.0 {
@@ -1295,8 +1296,6 @@ impl Studio {
             Make(Kind),
             CarryOn(usize),
             Hollow(Vec<usize>),
-            KeepGoing(bool),
-            Finish,
         }
         let mut act: Option<Do> = None;
         // (Once a plan, not every frame: on a big file it's slow.)
@@ -1380,18 +1379,6 @@ impl Studio {
                         } else {
                             tr("Two clicks: a wall. Click a wall for Delete / Make it a cut.")
                         });
-                        let mut keep = self.view_tools.keep_going;
-                        if ui
-                            .checkbox(&mut keep, tr("Keep the line going"))
-                            .on_hover_text(tr("Each click goes on from the last point (as holding Option): draw a shape point by point, then Finish line"))
-                            .changed()
-                        {
-                            act = Some(Do::KeepGoing(keep));
-                        }
-                        let drawing = self.view_tools.split_from.is_some() || self.view_tools.close_from.is_some();
-                        if drawing && ui.button(tr("Finish line")).on_hover_text(tr("End the line here (with Shift+Y: cut along it)")).clicked() {
-                            act = Some(Do::Finish);
-                        }
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
                         ui.horizontal(|ui| {
@@ -1465,10 +1452,6 @@ impl Studio {
                 }
                 self.set_selection(&keep);
             }
-            Some(Do::KeepGoing(on)) => {
-                self.view_tools.keep_going = on;
-            }
-            Some(Do::Finish) => self.finish_line(),
             Some(Do::CarryOn(m)) => {
                 self.carry_on_stroke(m);
             }

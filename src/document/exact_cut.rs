@@ -51,8 +51,15 @@ fn hits(path: &BezPath, wall: &[P]) -> Vec<Hit> {
                 let (p0, p1) = (bezier::cubic_at(&c, t0), bezier::cubic_at(&c, t1));
                 for w in 0..wall.len() - 1 {
                     if let Some((f, u)) = cross(p0, p1, wall[w], wall[w + 1]) {
-                        let t = t0 + (t1 - t0) * f;
-                        let p = bezier::cubic_at(&c, t);
+                        // (A straight edge: exactly where the wall crosses
+                        // it — its fractions along aren't the cubic's.)
+                        let (t, p) = if straight {
+                            let p = p0.lerp(p1, f);
+                            (closest_t(&c, p), p)
+                        } else {
+                            let t = t0 + (t1 - t0) * f;
+                            (t, bezier::cubic_at(&c, t))
+                        };
                         if out.iter().all(|h| h.p.dist(p) > ONE) {
                             out.push(Hit { s, a, t, p, along: w as f64 + u });
                         }
@@ -176,10 +183,15 @@ pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> O
             continue;
         }
         // Two on one segment: the second split is on what's left of it.
+        // (Found by where it is on what's left: a straight segment's
+        // points don't sit at the same fractions once it's split.)
         let t = match on_seg_t {
-            Some(t2) if order[0].a == h.a => h.t / t2,
+            Some(_) if order[0].a == h.a => closest_t(&sp.cubic(h.a, (h.a + 1) % sp.anchors.len()), h.p),
             _ => h.t,
         };
+        if !(1e-4..=1.0 - 1e-4).contains(&t) {
+            continue;
+        }
         let mut one = vec![sp];
         bezier::split(&mut one, 0, h.a, t);
         sp = one.pop()?;
@@ -258,8 +270,13 @@ pub(super) fn cut_lines(path: &BezPath, a: P, b: P) -> Option<Vec<BezPath>> {
                 let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
                 let (p0, p1) = (bezier::cubic_at(&c, t0), bezier::cubic_at(&c, t1));
                 if let Some((f, _)) = cross(p0, p1, wall[0], wall[1]) {
-                    let t = t0 + (t1 - t0) * f;
-                    let p = bezier::cubic_at(&c, t);
+                    let (t, p) = if straight {
+                        let p = p0.lerp(p1, f);
+                        (closest_t(&c, p), p)
+                    } else {
+                        let t = t0 + (t1 - t0) * f;
+                        (t, bezier::cubic_at(&c, t))
+                    };
                     if hs.iter().all(|h| h.2.dist(p) > ONE) {
                         hs.push((x, t, p));
                     }
@@ -274,15 +291,23 @@ pub(super) fn cut_lines(path: &BezPath, a: P, b: P) -> Option<Vec<BezPath>> {
         hs.sort_by(|p, q| (q.0, q.1).partial_cmp(&(p.0, p.1)).unwrap());
         let mut sp = sp0.clone();
         let mut last: Option<(usize, f64)> = None;
-        for &(x, t, _) in &hs {
+        for &(x, t, hp) in &hs {
             if t < 1e-4 || t > 1.0 - 1e-4 {
                 continue;
             }
-            // (A second crossing on one segment: on what's left of it.)
+            // (A second crossing on one segment: found by where it is on
+            // what's left of it.)
             let local = match last {
-                Some((lx, lt)) if lx == x => t / lt,
+                Some((lx, _)) if lx == x => {
+                    let n = sp.anchors.len();
+                    let nx = if sp.closed { (x + 1) % n } else { (x + 1).min(n - 1) };
+                    closest_t(&sp.cubic(x, nx), hp)
+                }
                 _ => t,
             };
+            if !(1e-4..=1.0 - 1e-4).contains(&local) {
+                continue;
+            }
             let mut one = vec![sp];
             bezier::split(&mut one, 0, x, local);
             sp = one.pop()?;
@@ -359,4 +384,18 @@ pub(super) fn cut_lines(path: &BezPath, a: P, b: P) -> Option<Vec<BezPath>> {
     out.push(lead);
     out.extend(rest);
     Some(out)
+}
+
+/// Where along a cubic it comes closest to `q` (0..1).
+fn closest_t(c: &[P; 4], q: P) -> f64 {
+    let at = |t: f64| bezier::cubic_at(c, t).dist(q);
+    let n = 64;
+    let mut best = (0..=n).map(|k| k as f64 / n as f64).min_by(|x, y| at(*x).total_cmp(&at(*y))).unwrap_or(0.5);
+    let mut step = 1.0 / n as f64;
+    for _ in 0..30 {
+        let (l, r) = ((best - step).max(0.0), (best + step).min(1.0));
+        best = [l, best, r].into_iter().min_by(|x, y| at(*x).total_cmp(&at(*y))).unwrap_or(best);
+        step *= 0.5;
+    }
+    best
 }
