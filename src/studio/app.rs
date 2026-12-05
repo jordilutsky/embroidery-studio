@@ -2037,11 +2037,28 @@ impl Studio {
     pub fn ungroup_selected(&mut self) {
         let sel = self.sel_indices();
         let uids: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();
+        // The group she picked (what a click picks for them): every one of
+        // them taken all the way out of it — however deep inside it they
+        // sat — so the group she sees comes apart, as in Illustrator.
+        let picked: Vec<String> = {
+            let mut g: Vec<String> = self.click_groups(&sel).into_iter().flatten().collect();
+            g.sort();
+            g.dedup();
+            g
+        };
         let mut out = 0;
         let done = self.structural(|d| {
             out = d.ungroup(&sel)?;
             if out == 0 {
                 anyhow::bail!("{}", tr("nothing selected is in a group"));
+            }
+            for _ in 0..16 {
+                let still: Vec<usize> = (0..d.shapes.len())
+                    .filter(|&i| uids.contains(&d.shapes[i].uid) && d.shapes[i].groups.iter().any(|g| picked.contains(g)))
+                    .collect();
+                if still.is_empty() || d.ungroup(&still)? == 0 {
+                    break;
+                }
             }
             Ok(())
         });

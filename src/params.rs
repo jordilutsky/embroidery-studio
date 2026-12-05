@@ -381,6 +381,10 @@ pub struct Params {
     /// wall itself is among `splits` as short straight steps along it;
     /// this is what Y shows and lets her drag. `bends=…+…`.
     pub bends: Option<Vec<[f64; 8]>>,
+    /// The stitch a shape had before N started it from scratch (it's
+    /// Don't Stitch while satins are built on it): given back when the
+    /// last of them is deleted. `was=satin`.
+    pub was: Option<Kind>,
     /// Where this object was cut from the one it shared it with (Shift+Y,
     /// or a wall made a cut): the pink line, mm, as `splits`. Clicked in Y
     /// it can go back to a green wall — the two joined again. `cuts=…`.
@@ -743,6 +747,7 @@ impl Params {
             stamp: child.stamp.clone().or_else(|| self.stamp.clone()),
             splits: child.splits.clone(),
             bends: child.bends.clone(),
+            was: child.was,
             cuts: child.cuts.clone(),
             // (A walking path is a line: its stroke part keeps it one.)
             walk: child.walk.or(self.walk),
@@ -930,6 +935,7 @@ impl Params {
                     .collect();
                 self.splits = said.filter(|s| !s.is_empty());
             }
+            "was" => self.was = Kind::parse(v),
             "bends" => {
                 let said: Option<Vec<[f64; 8]>> = v
                     .split('+')
@@ -1028,6 +1034,9 @@ impl Params {
                 .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
                 .collect();
             t.push(format!("splits={}", words.join("+")));
+        }
+        if let Some(k) = self.was {
+            t.push(format!("was={}", k.name()));
         }
         if let Some(bends) = self.bends.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = bends

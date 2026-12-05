@@ -899,6 +899,52 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                             println!("    leg {li}: N back in, a line added");
                         }
                     }
+                    for _ in 0..3 {
+                        h.key_press(Key::Escape);
+                        h.run_steps(1);
+                    }
+                    // Shift+Y across the satin she built: two satins.
+                    if let Some(m) = h.state().doc.shapes.iter().position(|x| x.uid == m_uid) {
+                        h.state_mut().set_tool(Tool::Select);
+                        h.run_steps(1);
+                        h.state_mut().set_selection(&[m]);
+                        h.run_steps(1);
+                        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                        h.run_steps(2);
+                        let before = h.state().doc.shapes.len();
+                        let (p, q) = (a1.lerp(a2, 0.5), b1.lerp(b2, 0.5));
+                        let d = q - p;
+                        let over = d * (0.15);
+                        click(&mut h, p - over);
+                        click(&mut h, q + over);
+                        if h.state().doc.shapes.len() <= before {
+                            problems.push(format!("{name}: leg {li}: Shift+Y across the N satin didn't split it — {}", h.state().status));
+                        } else {
+                            println!("    leg {li}: Shift+Y split the N satin in two");
+                        }
+                        undo(&mut h);
+                        for _ in 0..2 {
+                            h.key_press(Key::Escape);
+                            h.run_steps(1);
+                        }
+                    }
+                    // Deleting the satin: the leg under it stays, sewn as
+                    // it was before (not Don't Stitch).
+                    if let Some(m) = h.state().doc.shapes.iter().position(|x| x.uid == m_uid) {
+                        h.state_mut().set_tool(Tool::Select);
+                        h.run_steps(1);
+                        h.state_mut().set_selection(&[m]);
+                        h.run_steps(1);
+                        h.state_mut().delete_selection();
+                        h.run_steps(2);
+                        match h.state().doc.shapes.iter().find(|x| x.uid == *leg) {
+                            None => problems.push(format!("{name}: leg {li}: deleting its N satin deleted the leg too")),
+                            Some(x) if x.params.kind == Some(zigzag::params::Kind::Skip) => {
+                                problems.push(format!("{name}: leg {li}: its N satin deleted, the leg is left as Don't Stitch"))
+                            }
+                            Some(x) => println!("    leg {li}: N satin deleted, the leg sewn as {:?} again", x.params.kind),
+                        }
+                    }
                 }
             }
             for _ in 0..3 {

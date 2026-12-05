@@ -1488,6 +1488,12 @@ impl Studio {
                 let uids: Vec<usize> = fills.iter().map(|&i| self.doc.shapes[i].uid).collect();
                 let done = self.structural(|d| {
                     for &i in &fills {
+                        // (What it was sewn as, kept: given back if every
+                        // satin built on it is deleted.)
+                        let was = d.shapes[i].params.kind.unwrap_or(Kind::Fill);
+                        if was != Kind::Skip {
+                            d.shapes[i].params.was = Some(was);
+                        }
                         d.shapes[i].params.kind = Some(Kind::Skip);
                     }
                     Ok(())

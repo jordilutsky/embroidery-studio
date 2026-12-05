@@ -1866,7 +1866,45 @@ impl Studio {
         // (A shape's outline goes with it: named for the shapes alone.)
         let label = self.selection_label(self.subjects().len());
         let idx = self.doc.with_outlines(&idx);
-        match self.structural(|d| d.delete_many(&idx)) {
+        // A satin built with N deleted: the shape it was built on stays
+        // (as in Wilcom, the artwork under a satin is never touched); with
+        // no satin left on it, it's sewn as it was before.
+        let mid_of = |d: &zigzag::document::Document, k: usize| -> Option<P> {
+            let s = d.shapes.get(k)?;
+            let (ra, _) = s.params.rails?;
+            if !s.id.contains("scratch") {
+                return None;
+            }
+            let path = d.edit_path(k).ok()?;
+            let r = path.get(ra as usize - 1)?;
+            r.anchors.get(r.anchors.len() / 2).map(|a| a.p)
+        };
+        let under = |d: &zigzag::document::Document, q: P| -> Option<usize> {
+            (0..d.shapes.len()).find(|&i| {
+                let x = &d.shapes[i];
+                x.params.kind == Some(zigzag::params::Kind::Skip)
+                    && x.params.was.is_some()
+                    && x.params.rails.is_none()
+                    && matches!(&x.geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, q))
+            })
+        };
+        let bases: Vec<usize> = idx
+            .iter()
+            .filter_map(|&k| mid_of(&self.doc, k).and_then(|q| under(&self.doc, q)))
+            .map(|b| self.doc.shapes[b].uid)
+            .collect();
+        match self.structural(|d| {
+            d.delete_many(&idx)?;
+            for uid in &bases {
+                let Some(b) = d.shapes.iter().position(|s| s.uid == *uid) else { continue };
+                let left = (0..d.shapes.len()).any(|k| mid_of(d, k).and_then(|q| under(d, q)) == Some(b));
+                if !left {
+                    let was = d.shapes[b].params.was.take();
+                    d.shapes[b].params.kind = was;
+                }
+            }
+            Ok(())
+        }) {
             Ok(()) => self.status = tr!("Deleted {object}.", object = label),
             Err(e) => self.status = tr!("Couldn't delete: {error}", error = format!("{e:#}")),
         }
