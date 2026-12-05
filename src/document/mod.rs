@@ -26,6 +26,7 @@ pub use needle::Taper;
 mod pathfinder;
 mod paths;
 mod simplify;
+mod stack;
 pub use build::Face;
 pub use cleanup::{CleanUp, CleanUpReport};
 pub use edit::Fragment;

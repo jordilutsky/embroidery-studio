@@ -87,6 +87,9 @@ pub struct ViewTools {
     pub fit_gap_mode: bool,
     /// How traced images come in (the Trace window's Import as).
     pub import_as: crate::trace_ui::ImportAs,
+    /// Trace: solid shapes with the smaller ones on top (base layers), not
+    /// pieces cut out of each other.
+    pub stack_base: bool,
     /// The Vector view: the shapes in solid color, no stitches.
     pub vector_view: bool,
     /// What the Eyedropper copies: 0 colour + stitch, 1 colour, 2 stitch.
@@ -234,6 +237,7 @@ impl Default for ViewTools {
             fit_close: false,
             fit_gap_mode: false,
             import_as: Default::default(),
+            stack_base: true,
             vector_view: false,
             eyedrop_mode: 0,
             wand: None,

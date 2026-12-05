@@ -406,6 +406,13 @@ impl Studio {
                             {
                                 act = Some(Action::Pathfinder(Pathfinder::Unite));
                             }
+                            if ui
+                                .add(egui::Button::new(tr("Varsity")).small())
+                                .on_hover_text(tr("Sharp points and straight edges: rounded corners made sharp (big curves stay)"))
+                                .clicked()
+                            {
+                                act = Some(Action::Varsity);
+                            }
                             if icon_button(ui, Icon::Duplicate, tr("Duplicate"), false, BUTTON)
                                 .clicked()
                             {

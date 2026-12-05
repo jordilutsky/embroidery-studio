@@ -71,6 +71,8 @@ pub enum Action {
     SeparatePieces,
     /// Object › Path › Clean Up Clusters: bunched-up points merged.
     CleanClusters,
+    /// Object › Path › Varsity: sharp points and straight edges.
+    Varsity,
     /// Object › Auto-Digitize: a first pass at each shape's stitch.
     AutoDigitize,
     /// Object › Uniform: a band redrawn clean (even, or tapering).
@@ -395,6 +397,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::ReleaseCompound, "Release Compound Path", None),
                         Item(Action::SeparatePieces, "Separate Pieces That Don't Touch", None),
                         Item(Action::CleanClusters, "Clean Up Clusters", None),
+                        Item(Action::Varsity, "Varsity (Sharp Corners)", None),
                         Item(Action::SimplifyPath, "Simplify…", None),
                         Item(Action::RoundCorners, "Round Corners…", None),
                         Item(Action::ReversePath, "Reverse Direction", None),
@@ -899,7 +902,7 @@ impl Studio {
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters | Action::Varsity => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
@@ -993,7 +996,7 @@ impl Studio {
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters | Action::Varsity => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
@@ -1258,6 +1261,7 @@ impl Studio {
                     Err(e) => self.status = format!("{e:#}"),
                 }
             }
+            Action::Varsity => self.varsity_selected(),
             Action::CleanClusters => {
                 // The points picked (Direct Selection, Lasso), or every point
                 // of what's selected.

@@ -1071,6 +1071,26 @@ impl Studio {
         }
     }
 
+    /// Object › Path › Varsity: the selected shapes' corners made sharp
+    /// points and their edges straight (big curves that really bend stay).
+    pub fn varsity_selected(&mut self) {
+        let idx = self.subjects();
+        let mut n = 0;
+        match self.structural(|d| {
+            n = d.varsity(&idx, 5.0)?;
+            Ok(())
+        }) {
+            Ok(()) => {
+                self.status = if n == 0 {
+                    tr("Varsity: nothing to sharpen (no rounded corners between straight edges).").into()
+                } else {
+                    trn!("Varsity: {n} shape made sharp.", "Varsity: {n} shapes made sharp.", n = n)
+                };
+            }
+            Err(e) => self.status = format!("{e:#}"),
+        }
+    }
+
     pub fn offset_selected(&mut self, mm: f64) {
         // (Each shape once: not its outline as well, selected with it.)
         let idx = self.subjects();

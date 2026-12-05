@@ -396,6 +396,15 @@ impl Studio {
                         ui.add_space(space::S);
                         ui.spacing_mut().item_spacing.y = space::S;
                         // How it comes in: kept from one trace to the next.
+                        theme::caption(ui, tr("How do you want to import this?"));
+                        ui.horizontal_wrapped(|ui| {
+                            for (v, label, tip) in [
+                                (true, tr("Solid shapes, smaller ones on top"), tr("Each colour behind is made whole under the ones on top: no holes, no gaps between colours")),
+                                (false, tr("Pieces fitted together"), tr("Each colour cut out where another sits, as traced")),
+                            ] {
+                                ui.selectable_value(&mut self.view_tools.stack_base, v, label).on_hover_text(tip);
+                            }
+                        });
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr("Import as"));
                             for (v, label, tip) in [
@@ -476,6 +485,7 @@ impl Studio {
         // Each shape's stitch as asked (lines traced as lines stay runs,
         // unless it's to be shapes alone).
         let how = self.view_tools.import_as;
+        let stack = self.view_tools.stack_base;
         let set_kind = move |s: &mut zigzag::svg::Shape| {
             let filled = matches!(s.geometry, zigzag::svg::Geometry::Fill { .. });
             match how {
@@ -487,6 +497,10 @@ impl Studio {
         match target {
             Target::Open => match zigzag::document::Document::from_svg(&r.svg, name, None) {
                 Ok(mut doc) => {
+                    if stack {
+                        let all: Vec<usize> = (0..doc.shapes.len()).collect();
+                        let _ = doc.stack_on_base(&all);
+                    }
                     if how != ImportAs::Tatami {
                         doc.shapes.iter_mut().for_each(set_kind);
                     }
@@ -499,6 +513,11 @@ impl Studio {
                 let mut added = Vec::new();
                 match self.structural(|d| {
                     added = d.add_svg(&r.svg, zigzag::document::Placement::default())?;
+                    if stack {
+                        let uids: Vec<usize> = added.iter().filter_map(|&i| d.shapes.get(i).map(|s| s.uid)).collect();
+                        d.stack_on_base(&added)?;
+                        added = uids.iter().filter_map(|u| d.shapes.iter().position(|s| s.uid == *u)).collect();
+                    }
                     if how != ImportAs::Tatami {
                         for &i in &added {
                             if let Some(s) = d.shapes.get_mut(i) {
