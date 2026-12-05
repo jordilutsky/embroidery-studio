@@ -526,8 +526,6 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                         h.run_steps(1);
                     }
                     if h.state().view_tools.split_trim {
-                        h.key_press(Key::Shift);
-                        h.run_steps(1);
                         h.state_mut().view_tools.split_trim = false;
                         h.run_steps(1);
                     }
