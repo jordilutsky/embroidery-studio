@@ -1466,7 +1466,6 @@ mod tests {
     </svg>"##;
 
     #[test]
-    #[ignore = "known: at a sharp inner corner of a ring (octagon), stitches cut up to ~1.2 mm into the counter; being fixed"]
     fn angle_lines_all_the_way_round_a_ring_close_it_and_stay_inside_it() {
         let mut s = studio_with(RING);
         s.structural(|d| {
@@ -1476,7 +1475,9 @@ mod tests {
         .unwrap();
         s.replan();
         s.select_index(Some(0));
-        let c = P::new(500.0, 500.0);
+        // The ring's middle, wherever the document puts it.
+        let (lo, hi) = bounds(&s, 0);
+        let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
         let dir = |k: usize| {
             let t = (45.0 * k as f64).to_radians();
             P::new(t.cos(), t.sin())
@@ -1502,8 +1503,6 @@ mod tests {
         for &q in &pts {
             let r = reach(q);
             assert!(r <= 300.0 + 5.0, "a stitch outside the ring at {q:?} ({r:.1})");
-            // (Inside: up to 1.2 mm at the counter's sharp octagon corners —
-            // stitches fan there, and pull comp adds to that. Known; to look at.)
             assert!(r >= 240.0 - 5.0, "a stitch in the counter at {q:?} ({r:.1})");
         }
         // All the way round: stitches between the last line and the first.
@@ -1515,34 +1514,6 @@ mod tests {
     }
 
     #[test]
-    fn probe_ring_graph_distances() {
-        let s = studio_with(RING);
-        let rings = s.scratch_rings(&[0]);
-        let c = P::new(500.0, 500.0);
-        let dir = |k: usize| {
-            let t = (45.0 * k as f64).to_radians();
-            P::new(t.cos(), t.sin())
-        };
-        let mut out = format!("rings={} lens={:?} first={:?}\n", rings.len(), rings.iter().map(|r| r.len()).collect::<Vec<_>>(), rings.iter().map(|r| r[0]).collect::<Vec<_>>());
-        for order in [[5usize, 6, 7], [6, 7, 5]] {
-            let mut extra = Vec::new();
-            for &k in &order {
-                extra.push(c + dir(k) * 300.0);
-                extra.push(c + dir(k) * 240.0);
-            }
-            let (g, ids) = super::Graph::build(&rings, &[], &extra);
-            out += &format!("order {order:?} ids={ids:?} n={}\n", g.pts.len());
-            for (e, &id) in ids.iter().enumerate() {
-                let (d, _) = g.from(id);
-                let to: Vec<String> = ids.iter().map(|&j| format!("{:.0}", d[j])).collect();
-                out += &format!("  e{e} at {:?} adj={:?} -> {}\n", g.pts[id], g.adj[id].iter().map(|&(w, l)| (w, l.round())).collect::<Vec<_>>(), to.join(","));
-            }
-        }
-        panic!("PROBE\n{out}");
-    }
-
-    #[test]
-    #[ignore = "known: clicked out of order round a ring, the third line can go on the wrong end (rails measured too long one way); being fixed"]
     fn angle_lines_round_a_ring_out_of_order_still_pair_up_and_stay_inside() {
         // As by hand: a few along the top, then the far side, then back.
         let mut s = studio_with(RING);
@@ -1553,7 +1524,9 @@ mod tests {
         .unwrap();
         s.replan();
         s.select_index(Some(0));
-        let c = P::new(500.0, 500.0);
+        // The ring's middle, wherever the document puts it.
+        let (lo, hi) = bounds(&s, 0);
+        let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
         let dir = |k: usize| {
             let t = (45.0 * k as f64).to_radians();
             P::new(t.cos(), t.sin())
