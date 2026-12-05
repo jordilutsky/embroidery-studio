@@ -326,6 +326,13 @@ impl Document {
     }
 
     pub fn cut_at_wall(&mut self, i: usize, line: (P, P)) -> Result<Vec<usize>> {
+        // (TQ_TIME set: how long each part of a cut takes, for the tests.)
+        let t0 = std::time::Instant::now();
+        let tick = |what: &str| {
+            if std::env::var_os("TQ_TIME").is_some() {
+                eprintln!("        cut_at_wall {what}: {:.2} s", t0.elapsed().as_secs_f32());
+            }
+        };
         let all: Vec<[f64; 4]> = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.splits.clone().unwrap_or_default();
         let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
         let same = |l: &[f64; 4]| {
@@ -353,8 +360,9 @@ impl Document {
         let lines: Vec<(P, P)> = chain.iter().map(|&k| ends(&all[k])).collect();
         if let Some((wall, closed)) = wall_line(&lines)
             && let Ok(path) = self.edit_path(i)
-            && let Some(pieces) = super::exact_cut::cut(&path, &wall, closed, rule)
+            && let Some(pieces) = { tick("start"); super::exact_cut::cut(&path, &wall, closed, rule) }
         {
+            tick(&format!("exact cut into {}", pieces.len()));
             let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
             let uid = self.shapes[i].uid;
             self.shapes[i].params.splits = None;
@@ -365,6 +373,7 @@ impl Document {
             let one = self.copy(&[like])?;
             let many: Vec<super::Fragment> = (1..pieces.len()).flat_map(|_| one.iter().cloned()).collect();
             let new = self.paste(&many, P::new(0.0, 0.0))?;
+            tick("copies made");
             if new.len() != pieces.len() - 1 {
                 bail!("couldn't make the pieces");
             }
@@ -378,6 +387,7 @@ impl Document {
             let mut edits = vec![(i, pieces[0].clone())];
             edits.extend(new.iter().zip(&pieces[1..]).map(|(&j, p)| (j, p.clone())));
             self.set_paths(&edits)?;
+            tick("outlines written");
             // The other walls: back on whichever piece holds their middle.
             for (n, piece) in pieces.iter().enumerate() {
                 let flat: Vec<Polyline> = piece
@@ -403,6 +413,7 @@ impl Document {
                 }
             }
             self.sync()?;
+            tick("done");
             return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
         }
         let mut only = self.shapes[i].params.clone();

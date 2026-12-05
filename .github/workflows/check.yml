@@ -109,6 +109,7 @@ jobs:
         if: always() && env.DESIGN_1000 != ''
         env:
           DESIGN_ONLY: ${{ inputs.design_only }}
+          TQ_TIME: '1'
         run: |
           set -o pipefail
           # (Its own process group, all of it stopped at the time limit:
