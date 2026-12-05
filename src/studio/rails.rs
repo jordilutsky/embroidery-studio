@@ -1780,6 +1780,58 @@ impl Studio {
         let idle = v.cut_pts.is_empty() && v.split_from.is_none() && v.close_from.is_none() && v.wall_drag.is_none() && v.scratch_from.is_none();
         let view = self.view;
         let to_s = |q: P| view.to_screen(rect, q);
+        // Any wall's end, on any shape (selected or not): a dot to drag, as
+        // a point in Illustrator — it moves. (Option on an end is the
+        // curve handle's; along a curved wall there are no ends.)
+        if let Some((uid, from, _)) = self.view_tools.end_drag {
+            if let Some(pos) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                let to = view.to_design(rect, pos);
+                self.view_tools.end_drag = Some((uid, from, to));
+                ui.painter().circle_filled(pos, 5.0, SPLIT);
+            }
+            if resp.drag_stopped() || !ui.input(|k| k.pointer.primary_down()) {
+                if let Some((uid, from, to)) = self.view_tools.end_drag.take()
+                    && to_s(from).distance(to_s(to)) > 3.0
+                    && let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)
+                {
+                    let done = self.structural(|d| d.move_split_point(i, from, to).map(|_| ()));
+                    self.view_tools.split_pick = None;
+                    self.status = match done {
+                        Ok(()) => tr("Wall moved.").into(),
+                        Err(e) => format!("{e:#}"),
+                    };
+                }
+            }
+            return true;
+        }
+        if idle
+            && resp.drag_started()
+            && !ui.input(|k| k.modifiers.alt)
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
+        {
+            let mut best: Option<(f32, usize, P)> = None;
+            for (k, s) in self.doc.shapes.iter().enumerate() {
+                if s.params.hidden() || s.params.splits.is_none() {
+                    continue;
+                }
+                let inner = self.doc.wall_curve_inner_points(k);
+                for l in s.params.splits.iter().flatten() {
+                    for e in [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)] {
+                        if inner.iter().any(|x| x.dist(e) < 0.5) {
+                            continue;
+                        }
+                        let d = to_s(e).distance(pos);
+                        if d <= 7.0 && best.is_none_or(|b| d < b.0) {
+                            best = Some((d, s.uid, e));
+                        }
+                    }
+                }
+            }
+            if let Some((_, uid, e)) = best {
+                self.view_tools.end_drag = Some((uid, e, e));
+                return true;
+            }
+        }
         let hit = |pos: Pos2| -> Option<(usize, (P, P))> {
             let mut best: Option<(f32, usize, (P, P))> = None;
             for s in &self.doc.shapes {
@@ -1923,10 +1975,12 @@ impl Studio {
     /// Every split line drawn (Y, Shift+N), in orange, exactly where it was
     /// drawn.
     fn split_lines(&self, painter: &egui::Painter, rect: Rect) {
-        for s in &self.doc.shapes {
+        for (k, s) in self.doc.shapes.iter().enumerate() {
             if s.params.hidden() {
                 continue;
             }
+            // (Along a curved wall, no dots: only its two ends.)
+            let inner = if self.tool == Tool::Split && s.params.splits.is_some() { self.doc.wall_curve_inner_points(k) } else { Vec::new() };
             for l in s.params.splits.iter().flatten() {
                 let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
                 let ends = [self.view.to_screen(rect, a), self.view.to_screen(rect, b)];
@@ -1937,6 +1991,16 @@ impl Studio {
                     painter.line_segment(ends, Stroke::new(4.5, SPLIT));
                 } else {
                     painter.line_segment(ends, Stroke::new(2.5, SPLIT));
+                }
+                // In Y: each end a dot, to drag (any wall, any shape).
+                if self.tool == Tool::Split {
+                    for (e, q) in ends.into_iter().zip([a, b]) {
+                        if inner.iter().any(|x| x.dist(q) < 0.5) {
+                            continue;
+                        }
+                        painter.circle_filled(e, 4.0, Color32::WHITE);
+                        painter.circle_stroke(e, 4.0, Stroke::new(1.5, SPLIT));
+                    }
                 }
             }
             // Where it was cut from its neighbour: pink, clickable (Make it

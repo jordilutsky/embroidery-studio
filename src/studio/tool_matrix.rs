@@ -1271,3 +1271,33 @@ fn a_pink_cut_clicked_goes_back_to_a_green_wall() {
         }
     }
 }
+
+/// Y: every wall's two ends are dots she can drag — on every kind of
+/// shape, the shape selected or not: the end moves where she lets go.
+#[test]
+fn a_wall_end_drags_on_every_kind_selected_or_not() {
+    for kind in KINDS {
+        for selected in [true, false] {
+            let mut h = harness(&svg(kind));
+            h.key_press(Key::Y);
+            h.run_steps(2);
+            let (lo, hi) = bounds(&h, 0);
+            let y = (lo.y + hi.y) / 2.0;
+            let (a, b) = (P::new(lo.x, y), P::new(hi.x, y));
+            click(&mut h, a);
+            click(&mut h, b);
+            assert_eq!(walls(&h), 1, "{kind}: a wall: {}", h.state().status);
+            if !selected {
+                h.state_mut().set_selection(&[]);
+                h.run_steps(2);
+            }
+            let from = screen(&h, b);
+            drag_px(&mut h, from, from + Vec2::new(0.0, 25.0), false);
+            let l = h.state().doc.shapes[0].params.splits.clone().unwrap_or_default();
+            assert_eq!(l.len(), 1, "{kind} selected {selected}: still one wall: {}", h.state().status);
+            let ends = [P::new(l[0][0] * 10.0, l[0][1] * 10.0), P::new(l[0][2] * 10.0, l[0][3] * 10.0)];
+            assert!(ends.iter().any(|e| e.dist(a) < 0.5), "{kind} selected {selected}: the other end stayed: {ends:?}");
+            assert!(ends.iter().all(|e| e.dist(b) > 1.0), "{kind} selected {selected}: the dragged end moved: {ends:?} — {}", h.state().status);
+        }
+    }
+}
