@@ -1595,6 +1595,8 @@ impl Studio {
             return;
         }
         let typing = ctx.egui_wants_keyboard_input();
+        let n_tool = self.tool == Tool::Rails;
+        let mut o_close = false;
         let native = self.native_menu_active();
         let mut todo = Vec::new();
         let mut shape = None;
@@ -1783,6 +1785,11 @@ impl Studio {
             if !typing {
                 for (t, _, key) in TOOLS {
                     if !i.modifiers.command && i.key_pressed(key) {
+                        // (In N, O closes the loop: her O key, free.)
+                        if key == Key::O && n_tool {
+                            o_close = true;
+                            continue;
+                        }
                         todo.push(Action::Tool(t));
                     }
                 }
@@ -1806,6 +1813,9 @@ impl Studio {
             self.shapes.kind = k;
             todo.retain(|a| *a != Action::Tool(Tool::Shape));
             self.set_tool(Tool::Shape);
+        }
+        if o_close {
+            self.close_loop();
         }
         for a in todo {
             match a {

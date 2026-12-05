@@ -227,6 +227,25 @@ fn scratch_closed(rungs: &[(P, P)]) -> bool {
 }
 
 impl Studio {
+    /// Close the loop (N's button, or O in N): the stroke runs from its
+    /// last angle line back to its first, all the way round (an O).
+    pub(crate) fn close_loop(&mut self) {
+        let rungs = &self.view_tools.scratch_rungs;
+        if rungs.len() < 3 || scratch_closed(rungs) {
+            self.status = tr("Close the loop: draw three angle lines or more round the shape first.").into();
+            return;
+        }
+        let f = rungs[0];
+        self.view_tools.scratch_rungs.push(f);
+        let srcs = self.scratch_shapes();
+        self.scratch_rebuild(&srcs);
+        if self.view_tools.scratch_made.is_some() && !self.status.starts_with("Couldn't") && !self.status.starts_with("Those") {
+            self.status = tr("Closed all the way round. Click across to add an angle line anywhere; Return starts the next stroke.").into();
+        } else {
+            self.view_tools.scratch_rungs.pop();
+        }
+    }
+
     /// The shapes N builds on from scratch: the selected filled shapes
     /// shown hollow (not sewn).
     pub(crate) fn scratch_shapes(&self) -> Vec<usize> {
@@ -1346,6 +1365,7 @@ impl Studio {
             Make(Kind),
             CarryOn(usize),
             Hollow(Vec<usize>),
+            CloseLoop,
         }
         let mut act: Option<Do> = None;
         // (Once a plan, not every frame: on a big file it's slow.)
@@ -1410,6 +1430,14 @@ impl Studio {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
                             }
+                            // A loop (an O): from the last angle line back
+                            // to the first, all the way round.
+                            let rungs = &self.view_tools.scratch_rungs;
+                            if rungs.len() >= 3 && !scratch_closed(rungs)
+                                && ui.button(tr("Close the loop (O)")).on_hover_text(tr("All the way round: the satin runs from your last angle line back to your first")).clicked()
+                            {
+                                act = Some(Do::CloseLoop);
+                            }
                             if ui.button(tr("Back to automatic")).clicked() {
                                 act = Some(Do::Auto);
                             }
@@ -1467,6 +1495,7 @@ impl Studio {
             });
         match act {
             None => {}
+            Some(Do::CloseLoop) => self.close_loop(),
             Some(Do::Make(kind)) => {
                 if let Some((uid, area)) = self.view_tools.wand.take()
                     && let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid)

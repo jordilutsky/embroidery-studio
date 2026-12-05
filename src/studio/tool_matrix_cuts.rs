@@ -1020,3 +1020,42 @@ fn j_joining_two_n_strokes_round_an_o_stays_within_the_rails() {
     let n = stitches_on_the_o(&h).unwrap_or_else(|e| panic!("after J: {e}"));
     assert!(n > 50, "sewn: {n}");
 }
+
+/// N round her O, then O (and the panel's Close the loop): a ring, every
+/// stitch on the O. O outside N still picks Manual.
+#[test]
+fn n_round_an_o_then_the_o_key_closes_the_loop() {
+    for by_button in [false, true] {
+        let mut h = harness(&shape_svg("o_skip", HER_O));
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(2);
+        key(&mut h, Key::N);
+        settle(&mut h);
+        o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+        o_rung(&mut h, (80.0, 50.0), (70.0, 50.0));
+        o_rung(&mut h, (50.0, 80.0), (50.0, 70.0));
+        o_rung(&mut h, (20.0, 50.0), (30.0, 50.0));
+        pointer_away(&mut h);
+        if by_button {
+            let at = h.query_by_label("Close the loop (O)").map(|n| n.rect().center()).expect("a Close the loop button in N");
+            h.hover_at(at);
+            h.run_steps(1);
+            h.drag_at(at);
+            h.run_steps(1);
+            h.drop_at(at);
+            h.run_steps(3);
+        } else {
+            key(&mut h, Key::O);
+        }
+        settle(&mut h);
+        assert_eq!(h.state().tool, Tool::Rails, "still N");
+        let m = h.state().view_tools.scratch_made.and_then(|u| h.state().doc.shapes.iter().position(|s| s.uid == u)).expect("a satin");
+        let path = h.state().doc.edit_path(m).unwrap();
+        assert!(path[0].closed && path[1].closed, "closed the loop (button {by_button}): {}", h.state().status);
+        for _ in 0..3 {
+            esc(&mut h);
+        }
+        settle(&mut h);
+        stitches_on_the_o(&h).unwrap_or_else(|e| panic!("button {by_button}: {e}"));
+    }
+}
