@@ -823,8 +823,16 @@ impl Studio {
                 if s.params.hidden() {
                     return None;
                 }
+                // (Not on a wall's end: a click there starts the next line
+                // from it, corner to corner. Points along a curved wall
+                // aren't ends.)
+                let inner = self.doc.wall_curve_inner_points(k);
+                let end = |q: P| to_s(q).distance(h) <= REACH && !inner.iter().any(|x| x.dist(q) < 0.5);
                 s.params.splits.iter().flatten().find_map(|l| {
                     let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    if end(a) || end(b) {
+                        return None;
+                    }
                     let (sa, sb) = (to_s(a), to_s(b));
                     let ab = sb - sa;
                     let t = if ab.length_sq() > 0.0 { ((h - sa).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };

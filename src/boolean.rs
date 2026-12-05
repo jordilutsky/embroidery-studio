@@ -295,10 +295,23 @@ pub fn brush_area(line: &[P], width: f64) -> Vec<Polyline> {
 /// (or round on itself) parts nothing, and the shape comes back whole.
 pub fn slice(rings: &[Polyline], r: FillRule, cuts: &[Polyline]) -> Vec<Vec<Polyline>> {
     let shapes = normalized(rings, r);
+    // (Each line reaching a hair past its ends — 0.05 mm: one drawn to a
+    // point exactly on the outline, or a hair short of it, still goes
+    // through it and divides. Past the outline it divides nothing more.)
     let lines: Vec<Vec<[f64; 2]>> = cuts
         .iter()
         .filter(|c| c.len() >= 2)
-        .map(|c| c.iter().map(|p| [p.x, p.y]).collect())
+        .map(|c| {
+            let mut v: Vec<P> = c.clone();
+            let n = v.len();
+            let reach = |a: P, b: P| {
+                let d = a.dist(b);
+                if d < 1e-9 { a } else { P::new(a.x + (a.x - b.x) / d * 0.5, a.y + (a.y - b.y) / d * 0.5) }
+            };
+            v[0] = reach(c[0], c[1]);
+            v[n - 1] = reach(c[n - 1], c[n - 2]);
+            v.iter().map(|p| [p.x, p.y]).collect()
+        })
         .collect();
     let cut: Shapes = if lines.is_empty() {
         shapes

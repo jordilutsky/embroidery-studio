@@ -195,8 +195,10 @@ fn shift_y_two_clicks_split_and_let_go_on_every_kind() {
                 assert_eq!(h.state().doc.shapes.len(), 2, "{what}: split in two: {}", h.state().status);
                 assert!(!line_half_drawn(&h), "{what}: let go after two clicks");
                 assert_eq!(walls(&h), 0, "{what}: no green line left over");
-                // A third click: a new line's first point, not the old line going on.
-                click(&mut h, at((fa.0, fa.1 + 0.05)));
+                // A third click (off the pink cut line: a click on that
+                // picks it): a new line's first point, not the old line going on.
+                let off = if (fa.0 - fb.0).abs() < 1e-9 { (fa.0 + 0.15, fa.1 + 0.05) } else { (fa.0, fa.1 + 0.05) };
+                click(&mut h, at(off));
                 assert!(line_half_drawn(&h), "{what}: a fresh line");
                 esc(&mut h);
                 assert!(!line_half_drawn(&h), "{what}: Escape lets go");
