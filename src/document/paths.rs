@@ -875,6 +875,26 @@ impl Document {
         self.set_paths(&paths)
     }
 
+    /// Filled shapes made `d` (design units) bigger all round (smaller,
+    /// below 0) as the pro programs widen a satin: nothing redrawn — each of
+    /// the outline's own points moved straight out (a corner along the
+    /// line between its two sides, so it stays sharp; its handles with it),
+    /// holes growing smaller as the shape grows.
+    pub fn grow_keeping_points(&mut self, indices: &[usize], d: f64) -> Result<()> {
+        let mut paths = Vec::new();
+        for &i in indices {
+            if !matches!(self.shapes.get(i).map(|s| &s.geometry), Some(Geometry::Fill { .. })) {
+                continue;
+            }
+            let path = self.edit_path(i)?;
+            paths.push((i, grown_path(&path, d)));
+        }
+        if paths.is_empty() {
+            bail!("select a filled shape");
+        }
+        self.set_paths(&paths)
+    }
+
     /// Where shape `i`'s offset by `d` (design units) would lie: a preview.
     pub fn offset_preview(&self, i: usize, d: f64, round: bool) -> Vec<Polyline> {
         let (rings, rule) = self.area(i);
@@ -2694,4 +2714,95 @@ fn flatten_subpath(sp: &SubPath) -> Polyline {
         }
     }
     out
+}
+
+
+/// `path` grown by `d` (design units) outward from the shape it fills
+/// (even-odd: a ring inside an odd number of others is a hole), each
+/// point moved along the mitre of its two sides, its handles with it.
+pub(crate) fn grown_path(path: &bezier::BezPath, d: f64) -> bezier::BezPath {
+    let flat = |sp: &bezier::SubPath| -> Vec<P> {
+        let mut v = Vec::new();
+        for (a, b) in sp.segments() {
+            let pts = bezier::sample(&sp.cubic(a, b), 8);
+            v.extend_from_slice(&pts[..pts.len() - 1]);
+        }
+        v
+    };
+    let rings: Vec<Vec<P>> = path.iter().map(flat).collect();
+    let area = |r: &[P]| -> f64 {
+        let n = r.len();
+        (0..n).map(|k| { let (p, q) = (r[k], r[(k + 1) % n]); p.x * q.y - q.x * p.y }).sum::<f64>() / 2.0
+    };
+    path.iter()
+        .enumerate()
+        .map(|(k, sp)| {
+            let n = sp.anchors.len();
+            if !sp.closed || n < 3 || rings[k].len() < 3 {
+                return sp.clone();
+            }
+            let depth = rings
+                .iter()
+                .enumerate()
+                .filter(|(j, r)| *j != k && r.len() >= 3 && crate::geom::point_inside(std::slice::from_ref(*r), FillRule::EvenOdd, rings[k][0]))
+                .count();
+            // Which side is out: right of travel for a ring wound one way,
+            // left the other; a hole the other way again.
+            let mut side = if area(&rings[k]) > 0.0 { 1.0 } else { -1.0 };
+            if depth % 2 == 1 {
+                side = -side;
+            }
+            let unit = |v: P| { let l = v.len(); if l < 1e-9 { None } else { Some(v * (1.0 / l)) } };
+            let normal = |t: P| P::new(t.y, -t.x) * side;
+            let mut out = sp.clone();
+            for j in 0..n {
+                let a = sp.anchors[j];
+                let prev = sp.anchors[(j + n - 1) % n];
+                let next = sp.anchors[(j + 1) % n];
+                // The way the outline comes in and goes out at this point.
+                let t_in = unit(a.p - a.h_in).or_else(|| unit(a.p - prev.h_out)).or_else(|| unit(a.p - prev.p));
+                let t_out = unit(a.h_out - a.p).or_else(|| unit(next.h_in - a.p)).or_else(|| unit(next.p - a.p));
+                let (Some(ti), Some(to)) = (t_in, t_out) else { continue };
+                let (n1, n2) = (normal(ti), normal(to));
+                let Some(m) = unit(n1 + n2) else { continue };
+                // (As far along the mitre as keeps each side d away; a very
+                // sharp point no more than 4 times d.)
+                let c = (m.x * n1.x + m.y * n1.y).max(0.25);
+                let mv = m * (d / c);
+                out.anchors[j] = bezier::Anchor { p: a.p + mv, h_in: a.h_in + mv, h_out: a.h_out + mv };
+            }
+            out
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod grow_tests {
+    use super::*;
+
+    /// A square and an L grown 1 mm: still sharp corners (no handles), the
+    /// same number of points, each side 1 mm further out; a hole shrinks.
+    #[test]
+    fn growing_keeps_every_point_and_corner_sharp() {
+        let ring = |pts: &[(f64, f64)]| bezier::SubPath { anchors: pts.iter().map(|&(x, y)| bezier::Anchor::corner(P::new(x, y))).collect(), closed: true };
+        for rev in [false, true] {
+            let mut sq = ring(&[(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]);
+            let mut hole = ring(&[(40.0, 40.0), (60.0, 40.0), (60.0, 60.0), (40.0, 60.0)]);
+            if rev {
+                sq.anchors.reverse();
+                hole.anchors.reverse();
+            }
+            let g = grown_path(&vec![sq, hole], 10.0);
+            assert_eq!(g[0].anchors.len(), 4);
+            assert!(g.iter().flat_map(|s| s.anchors.iter()).all(|a| !a.has_handles()), "corners stay sharp");
+            let xs: Vec<f64> = g[0].anchors.iter().map(|a| a.p.x).collect();
+            assert!(xs.iter().any(|x| (x + 10.0).abs() < 1e-6) && xs.iter().any(|x| (x - 110.0).abs() < 1e-6), "rev {rev}: out 1 mm each side: {xs:?}");
+            let hx: Vec<f64> = g[1].anchors.iter().map(|a| a.p.x).collect();
+            assert!(hx.iter().any(|x| (x - 50.0).abs() < 1e-6), "rev {rev}: the hole shrinks to nothing at 1 mm: {hx:?}");
+            let l = ring(&[(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (50.0, 50.0), (50.0, 100.0), (0.0, 100.0)]);
+            let g = grown_path(&vec![l], 10.0);
+            let inner = g[0].anchors[3].p;
+            assert!(inner.dist(P::new(60.0, 60.0)) < 1e-6, "the inside corner moves out along its mitre: {inner:?}");
+        }
+    }
 }

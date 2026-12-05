@@ -6987,7 +6987,7 @@ impl Studio {
         }
         if let Some(by) = grow_by {
             let idx = self.subjects();
-            match self.structural(|d| d.grow_in_place(&idx, by * 10.0 / 2.0, false)) {
+            match self.structural(|d| d.grow_keeping_points(&idx, by * 10.0 / 2.0)) {
                 Ok(()) => {
                     self.status = if by > 0.0 {
                         tr!("Rails {mm} mm wider.", mm = format!("{by:.1}"))

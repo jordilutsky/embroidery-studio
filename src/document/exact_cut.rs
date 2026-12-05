@@ -14,6 +14,7 @@ const REACH: f64 = 3.0;
 const ONE: f64 = 0.5;
 const STEPS: usize = 48;
 
+#[derive(Clone, Copy)]
 struct Hit {
     s: usize,
     a: usize,
@@ -315,6 +316,15 @@ fn cut_two(path: &BezPath, wall: &[P], rule: FillRule, hs: &[Hit]) -> Option<Vec
 /// where it comes out, along the outline again — until each closes. None
 /// if the wall doesn't go cleanly across (starts or ends inside, or just
 /// touches an edge), for the caller to cut it another way.
+fn dump(hs: &[Hit], w: &[P]) {
+    if std::env::var_os("TQ_TIME").is_some() {
+        eprintln!("          wall {:?}", w.iter().map(|p| (p.x.round(), p.y.round())).collect::<Vec<_>>());
+        for h in hs {
+            eprintln!("          hit ring {} seg {} t {:.3} at ({:.1},{:.1}) along {:.3}", h.s, h.a, h.t, h.p.x, h.p.y, h.along);
+        }
+    }
+}
+
 fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> {
     let why = |r: &str| {
         if std::env::var_os("TQ_TIME").is_some() {
@@ -357,6 +367,7 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
     };
     let n = hs.len();
     let gap_in = |k: usize| inside(at_along((hs[k].along + hs[k + 1].along) / 2.0));
+    let all_hs = hs.clone();
     let mut keep = vec![false; n];
     let mut k = 0;
     while k + 1 < n {
@@ -381,7 +392,7 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
     });
     if hs.len() < 2 {
         if std::env::var_os("TQ_TIME").is_some() { eprintln!("        crossings: {n}"); }
-        { why("nowhere across the shape"); return None; }
+        { why("nowhere across the shape"); dump(&all_hs, &w); return None; }
     }
     // Each ring split where it's crossed (later points first, so earlier
     // indices hold; a second on one segment found on what's left of it).
@@ -413,6 +424,7 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             .map(|(k, _)| k);
         let Some(k) = k else {
             why("a crossing point not found on its ring");
+            dump(&hs, &w);
             return None;
         };
         idx.push(k);
@@ -425,12 +437,12 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             continue;
         }
         if on.len() < 2 {
-            { why("a ring crossed only once"); return None; }
+            { why("a ring crossed only once"); dump(&hs, &w); return None; }
         }
         on.sort_by_key(|&k| idx[k]);
         for j in 0..on.len() {
             if idx[on[j]] == idx[on[(j + 1) % on.len()]] {
-                { why("two crossings at one point"); return None; }
+                { why("two crossings at one point"); dump(&hs, &w); return None; }
             }
             next[on[j]] = on[(j + 1) % on.len()];
         }
@@ -480,7 +492,7 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             }
         }
         if cur != start || ring.len() < 3 {
-            { why("a piece did not close"); return None; }
+            { why("a piece did not close"); dump(&hs, &w); return None; }
         }
         pieces.push(vec![SubPath { anchors: ring, closed: true }]);
     }
