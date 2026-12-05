@@ -1158,8 +1158,68 @@ pub fn check(
             );
         }
     }
+    out.extend(stacked(shapes, design));
     out.extend(machine_issues(design, opt));
     out.sort_by_key(|i| std::cmp::Reverse(i.level));
+    out
+}
+
+/// Objects sewn twice over: one mostly under another sewn after it (an
+/// old fill or traced satin left under a satin rebuilt by hand). Fully
+/// covered fills aren't sewn at all and are said elsewhere.
+fn stacked(shapes: &[Shape], design: &Design) -> Vec<Issue> {
+    let sewn = |s: &Shape| !s.params.hidden() && s.params.kind.unwrap_or(Kind::Fill) != Kind::Skip && s.params.rail_line != Some(true);
+    let area: Vec<Option<(Vec<Polyline>, crate::geom::FillRule, Bounds)>> = shapes
+        .iter()
+        .map(|s| {
+            if !sewn(s) {
+                return None;
+            }
+            let (r, rule) = satin_area(s)?;
+            let b = ring_bounds(&r);
+            Some((r, rule, b))
+        })
+        .collect();
+    // Sewing order: later is on top.
+    let mut when = vec![usize::MAX; shapes.len()];
+    for (n, &i) in design.sew_order.iter().enumerate() {
+        if i < when.len() {
+            when[i] = n;
+        }
+    }
+    let mut out = Vec::new();
+    for (i, a) in area.iter().enumerate() {
+        let Some((ra, _, ba)) = a else { continue };
+        if design.covered.get(i).copied().unwrap_or(false) || when[i] == usize::MAX {
+            continue;
+        }
+        let pts: Vec<P> = ra.iter().flatten().step_by(4).copied().collect();
+        if pts.len() < 4 {
+            continue;
+        }
+        for (j, b) in area.iter().enumerate() {
+            let Some((rb, rule, bb)) = b else { continue };
+            if j == i || when[j] == usize::MAX || when[j] < when[i] {
+                continue;
+            }
+            if ba.min.x > bb.max.x || ba.max.x < bb.min.x || ba.min.y > bb.max.y || ba.max.y < bb.min.y {
+                continue;
+            }
+            let inside = pts.iter().filter(|&&q| crate::geom::point_inside(rb, *rule, q)).count();
+            if inside * 10 >= pts.len() * 7 {
+                let name = |k: usize| shapes[k].id.split('_').next().unwrap_or("").to_string();
+                out.push(Issue {
+                    shape: Some(i),
+                    level: Level::Warning,
+                    message: format!(
+                        "Mostly under {} (sewn on top of it): sewn twice there. Make this one Don't Stitch if the top one replaces it.",
+                        name(j)
+                    ),
+                });
+                break;
+            }
+        }
+    }
     out
 }
 
