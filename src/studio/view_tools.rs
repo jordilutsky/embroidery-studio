@@ -241,7 +241,7 @@ impl Default for ViewTools {
             capture_hover: None,
             wall_drag: None,
             wall_bend: None,
-            linked_points: false,
+            linked_points: true,
             fit_swap: false,
             fit_overlap_mm: 0.3,
             fit_preview: None,
@@ -695,7 +695,11 @@ impl Studio {
                             .on_hover_text(tr("Moving or deleting a point also moves or deletes the matching point of the shapes stacked with it"));
                     });
                 });
-            self.view_tools.linked_points = on;
+            if on != self.view_tools.linked_points {
+                self.view_tools.linked_points = on;
+                self.prefs.linked_points = on;
+                self.prefs.save();
+            }
         }
         // A hole (an empty space inside a shape), pointed at with the arrow:
         // lit pale pink with its outline; a double-click fills it in as a

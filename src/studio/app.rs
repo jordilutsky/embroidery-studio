@@ -448,6 +448,7 @@ impl Studio {
         s.dock_saved = s.dock.clone();
         s.egui_ctx = Some(cc.egui_ctx.clone());
         s.prefs = crate::settings::Prefs::load();
+        s.view_tools.linked_points = s.prefs.linked_points;
         // (Another version than opened here last: it says so once, in the
         // toolbar. Not while a script is taking pictures or in the tests,
         // which have no settings of their own to write.)

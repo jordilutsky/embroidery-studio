@@ -129,6 +129,8 @@ pub struct Prefs {
     /// Download an update that's found, and check it, so it's ready to
     /// go in (with `auto_update`).
     pub auto_download: bool,
+    /// Direct Selection's Linked points (on unless she turned it off).
+    pub linked_points: bool,
     /// The version of Threadquarters that last opened here: another one opening
     /// says it's been updated (empty: none has said).
     pub seen_version: String,
@@ -172,6 +174,7 @@ impl Default for Prefs {
             agent_history: true,
             auto_update: true,
             auto_download: true,
+            linked_points: true,
             seen_version: String::new(),
             last_font: None,
             thread_chart: Default::default(),
@@ -288,6 +291,9 @@ impl Prefs {
         if let Some(on) = v["auto_download"].as_bool() {
             p.auto_download = on;
         }
+        if let Some(on) = v["linked_points"].as_bool() {
+            p.linked_points = on;
+        }
         if let Some(on) = v["auto_update"].as_bool() {
             p.auto_update = on;
         }
@@ -331,6 +337,7 @@ impl Prefs {
             "share_defaults": self.share_defaults,
             "auto_update": self.auto_update,
             "auto_download": self.auto_download,
+            "linked_points": self.linked_points,
             "seen_version": self.seen_version,
             "last_font": self.last_font,
             "advanced": self.advanced,
