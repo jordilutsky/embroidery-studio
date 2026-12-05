@@ -110,6 +110,7 @@ jobs:
         env:
           DESIGN_ONLY: ${{ inputs.design_only }}
           TQ_TIME: '1'
+          TL_PROFILE: ${{ inputs.design_only != '' && '1' || '' }}
         run: |
           set -o pipefail
           # (Its own process group, all of it stopped at the time limit:
