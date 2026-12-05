@@ -1021,9 +1021,29 @@ impl Document {
     /// both, so a line drawn point after point bends there. Returns how
     /// many ends moved.
     pub fn move_split_point(&mut self, i: usize, from: P, to: P) -> Result<usize> {
+        let curves = self.wall_curves(i);
         let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
         let mut moved = 0;
+        // (A curved wall with an end there: that end and its handle move
+        // together, as in Illustrator, and the curve's steps are made again.)
+        let d = P::new(to.x - from.x, to.y - from.y);
+        let mut remade: Vec<[f64; 8]> = Vec::new();
         if let Some(lines) = s.params.splits.as_mut() {
+            for c in &curves {
+                let hit0 = c[0].dist(from) < 1.5;
+                let hit3 = c[3].dist(from) < 1.5;
+                if !hit0 && !hit3 {
+                    continue;
+                }
+                let old = mm8(c);
+                lines.retain(|l| !bend_steps(&old).iter().any(|st| same_step(l, st)));
+                if let Some(bs) = s.params.bends.as_mut() {
+                    bs.retain(|x| !x.iter().zip(old.iter()).all(|(p, q)| (p - q).abs() < 0.02));
+                }
+                let m = |q: P, on: bool| if on { P::new(q.x + d.x, q.y + d.y) } else { q };
+                remade.push(mm8(&[m(c[0], hit0), m(c[1], hit0), m(c[2], hit3), m(c[3], hit3)]));
+                moved += 1;
+            }
             for l in lines.iter_mut() {
                 for e in [0usize, 2] {
                     if P::new(l[e] * 10.0, l[e + 1] * 10.0).dist(from) < 1.5 {
@@ -1032,6 +1052,12 @@ impl Document {
                     }
                 }
             }
+            for b in &remade {
+                lines.extend(bend_steps(b));
+            }
+        }
+        if !remade.is_empty() {
+            s.params.bends.get_or_insert_with(Vec::new).extend(remade);
         }
         if moved == 0 {
             bail!("no line ends there");
@@ -1041,54 +1067,120 @@ impl Document {
         Ok(moved)
     }
 
-    /// Bend the straight stretch `a`–`b` of one of object `i`'s split lines
-    /// (walls) into a smooth arc through `through`, kept as short straight
-    /// steps (each step's ends can be dragged after, like any wall point).
-    pub fn bend_split(&mut self, i: usize, a: P, b: P, through: P) -> Result<()> {
-        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
-        let lines = s.params.splits.as_mut().ok_or_else(|| anyhow!("no walls"))?;
-        let near = |l: &[f64; 4]| {
-            let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
-            if p.dist(a) < 1.5 && q.dist(b) < 1.5 {
-                Some(false)
-            } else if p.dist(b) < 1.5 && q.dist(a) < 1.5 {
-                Some(true)
-            } else {
-                None
-            }
-        };
-        let (k, flipped) = lines
+    /// Object `i`'s curved walls (design units: end, handle, handle, end),
+    /// only those still whole among its walls.
+    pub fn wall_curves(&self, i: usize) -> Vec<[P; 4]> {
+        let Some(s) = self.shapes.get(i) else { return Vec::new() };
+        let lines = s.params.splits.as_deref().unwrap_or(&[]);
+        s.params
+            .bends
             .iter()
-            .enumerate()
-            .find_map(|(k, l)| near(l).map(|f| (k, f)))
-            .ok_or_else(|| anyhow!("no wall there"))?;
-        let (a, b) = if flipped { (b, a) } else { (a, b) };
-        // A curve through `through` halfway along: control point so the
-        // quadratic passes there at t = 0.5.
-        let mid = a.lerp(b, 0.5);
-        let c = P::new(2.0 * through.x - mid.x, 2.0 * through.y - mid.y);
-        const STEPS: usize = 8;
-        let at = |t: f64| {
-            let u = 1.0 - t;
-            P::new(
-                u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
-                u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
-            )
-        };
-        let pts: Vec<P> = (0..=STEPS).map(|j| at(j as f64 / STEPS as f64)).collect();
-        let r = |v: f64| (v / 10.0 * 1000.0).round() / 1000.0;
-        let new: Vec<[f64; 4]> = pts
-            .windows(2)
-            .map(|w| [r(w[0].x), r(w[0].y), r(w[1].x), r(w[1].y)])
-            .collect();
-        lines.splice(k..=k, new);
+            .flatten()
+            .filter(|b| bend_steps(b).iter().all(|st| lines.iter().any(|l| same_step(l, st))))
+            .map(|b| [0, 2, 4, 6].map(|k| P::new(b[k] * 10.0, b[k + 1] * 10.0)))
+            .collect()
+    }
+
+    /// Make the wall from `a` to `b` (straight, or one of the curved
+    /// ones) the curve with handles `c1` (at `a`) and `c2` (at `b`), as in
+    /// Illustrator. Handles back on their ends: straight again.
+    pub fn set_wall_curve(&mut self, i: usize, a: P, b: P, c1: P, c2: P) -> Result<()> {
+        let curves = self.wall_curves(i);
+        let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
+        let mut lines = s.params.splits.take().unwrap_or_default();
+        let mut bends = s.params.bends.take().unwrap_or_default();
+        let (mut a, mut b, mut c1, mut c2) = (a, b, c1, c2);
+        let mut found = false;
+        if let Some(c) = curves.iter().find(|c| (c[0].dist(a) < 1.5 && c[3].dist(b) < 1.5) || (c[0].dist(b) < 1.5 && c[3].dist(a) < 1.5)) {
+            if c[0].dist(b) < 1.5 {
+                (a, b, c1, c2) = (b, a, c2, c1);
+            }
+            let old = mm8(c);
+            lines.retain(|l| !bend_steps(&old).iter().any(|st| same_step(l, st)));
+            bends.retain(|x| !x.iter().zip(old.iter()).all(|(p, q)| (p - q).abs() < 0.02));
+            (a, b) = (c[0], c[3]);
+            found = true;
+        } else if let Some(k) = lines.iter().position(|l| {
+            let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+            (p.dist(a) < 1.5 && q.dist(b) < 1.5) || (p.dist(b) < 1.5 && q.dist(a) < 1.5)
+        }) {
+            let l = lines.remove(k);
+            let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+            if p.dist(a) < 1.5 {
+                (a, b) = (p, q);
+            } else {
+                (a, b, c1, c2) = (p, q, c2, c1);
+            }
+            found = true;
+        }
+        if !found {
+            s.params.splits = (!lines.is_empty()).then_some(lines);
+            s.params.bends = (!bends.is_empty()).then_some(bends);
+            bail!("no wall there");
+        }
+        if c1.dist(a) < 1.0 && c2.dist(b) < 1.0 {
+            lines.push([a.x / 10.0, a.y / 10.0, b.x / 10.0, b.y / 10.0]);
+        } else {
+            let new = mm8(&[a, c1, c2, b]);
+            lines.extend(bend_steps(&new));
+            bends.push(new);
+        }
+        s.params.splits = (!lines.is_empty()).then_some(lines);
+        s.params.bends = (!bends.is_empty()).then_some(bends);
         s.params.pieces = None;
         self.sync()
+    }
+
+    /// The curved wall of object `i` that `a`–`b` is (its two ends) or is
+    /// one short step of.
+    pub fn wall_curve_of(&self, i: usize, a: P, b: P) -> Option<[P; 4]> {
+        let same = |p: P, q: P| (p.dist(a) < 1.5 && q.dist(b) < 1.5) || (p.dist(b) < 1.5 && q.dist(a) < 1.5);
+        self.wall_curves(i).into_iter().find(|c| {
+            same(c[0], c[3])
+                || bend_steps(&mm8(c)).iter().any(|st| same(P::new(st[0] * 10.0, st[1] * 10.0), P::new(st[2] * 10.0, st[3] * 10.0)))
+        })
+    }
+
+    /// The points along object `i`'s curved walls between their two ends
+    /// (where its short steps meet): not ends to drag or draw from.
+    pub fn wall_curve_inner_points(&self, i: usize) -> Vec<P> {
+        self.wall_curves(i)
+            .iter()
+            .flat_map(|c| {
+                let st = bend_steps(&mm8(c));
+                st[..st.len() - 1].iter().map(|l| P::new(l[2] * 10.0, l[3] * 10.0)).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Bend the wall `a`–`b` of object `i` (a straight one, or a curved
+    /// one, by its ends or any step of it) so it goes through `through`
+    /// halfway along: a curve with handles, which Y shows to drag after.
+    pub fn bend_split(&mut self, i: usize, a: P, b: P, through: P) -> Result<()> {
+        if let Some(c) = self.wall_curve_of(i, a, b) {
+            let n = curve_through(&c, through);
+            return self.set_wall_curve(i, n[0], n[3], n[1], n[2]);
+        }
+        let n = curve_through(&[a, a, b, b], through);
+        self.set_wall_curve(i, a, b, n[1], n[2])
     }
 
     /// Take away filled satin `i`'s split lines that match `lines` (design
     /// units, either way round).
     pub fn remove_splits(&mut self, i: usize, lines: &[(P, P)]) -> Result<()> {
+        // (One step of a curved wall: the whole curve goes.)
+        let mut lines: Vec<(P, P)> = lines.to_vec();
+        for c in self.wall_curves(i) {
+            let steps = bend_steps(&mm8(&c));
+            let hit = steps.iter().any(|st| {
+                let (p, q) = (P::new(st[0] * 10.0, st[1] * 10.0), P::new(st[2] * 10.0, st[3] * 10.0));
+                lines.iter().any(|&(a, b)| (p.dist(a) < 2.0 && q.dist(b) < 2.0) || (p.dist(b) < 2.0 && q.dist(a) < 2.0))
+            });
+            if hit {
+                lines.extend(steps.iter().map(|st| (P::new(st[0] * 10.0, st[1] * 10.0), P::new(st[2] * 10.0, st[3] * 10.0))));
+            }
+        }
+        let lines = &lines[..];
         let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
         let near = |l: &[f64; 4], (a, b): (P, P)| {
             let (p, q) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
@@ -1548,6 +1640,65 @@ fn nearest_on_line(p: P, line: &[P]) -> (f64, P) {
     best
 }
 
+/// Curve `c` (end, handle, handle, end; a straight wall is its ends
+/// twice) bent so its middle goes through `through`: a straight one as the
+/// arc through it, a curved one with both handles moved along.
+pub fn curve_through(c: &[P; 4], through: P) -> [P; 4] {
+    let straight = c[1].dist(c[0]) < 0.5 && c[2].dist(c[3]) < 0.5;
+    if straight {
+        // The quadratic through `through` at t = ½, as a cubic (its
+        // handles ⅔ of the way to the quadratic's control point).
+        let mid = c[0].lerp(c[3], 0.5);
+        let q = P::new(2.0 * through.x - mid.x, 2.0 * through.y - mid.y);
+        return [c[0], c[0].lerp(q, 2.0 / 3.0), c[3].lerp(q, 2.0 / 3.0), c[3]];
+    }
+    // Its middle (t = ½) moved to `through`: both handles by 4/3 of that.
+    let mid = curve_at(c, 0.5);
+    let d = P::new((through.x - mid.x) * 4.0 / 3.0, (through.y - mid.y) * 4.0 / 3.0);
+    let m = |q: P| P::new(q.x + d.x, q.y + d.y);
+    [c[0], m(c[1]), m(c[2]), c[3]]
+}
+
+/// Where curve `c` is at `t` (0 to 1).
+pub fn curve_at(c: &[P; 4], t: f64) -> P {
+    let u = 1.0 - t;
+    let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+    P::new(
+        w[0] * c[0].x + w[1] * c[1].x + w[2] * c[2].x + w[3] * c[3].x,
+        w[0] * c[0].y + w[1] * c[1].y + w[2] * c[2].y + w[3] * c[3].y,
+    )
+}
+
+/// A curved wall (mm: end, handle, handle, end) as the short straight
+/// steps it's kept as among the walls (rounded as a saved file keeps them,
+/// so they're found again after saving and opening).
+pub fn bend_steps(b: &[f64; 8]) -> Vec<[f64; 4]> {
+    const STEPS: usize = 16;
+    let r = |v: f64| (v * 100.0).round() / 100.0;
+    let at = |t: f64| {
+        let u = 1.0 - t;
+        let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+        (
+            r(w[0] * b[0] + w[1] * b[2] + w[2] * b[4] + w[3] * b[6]),
+            r(w[0] * b[1] + w[1] * b[3] + w[2] * b[5] + w[3] * b[7]),
+        )
+    };
+    let pts: Vec<(f64, f64)> = (0..=STEPS).map(|j| at(j as f64 / STEPS as f64)).collect();
+    pts.windows(2).map(|w| [w[0].0, w[0].1, w[1].0, w[1].1]).collect()
+}
+
+fn same_step(l: &[f64; 4], m: &[f64; 4]) -> bool {
+    let c = |a: f64, b: f64| (a - b).abs() < 0.02;
+    (c(l[0], m[0]) && c(l[1], m[1]) && c(l[2], m[2]) && c(l[3], m[3]))
+        || (c(l[0], m[2]) && c(l[1], m[3]) && c(l[2], m[0]) && c(l[3], m[1]))
+}
+
+/// A curve in design units, in mm as `bends` keeps it (rounded likewise).
+fn mm8(c: &[P; 4]) -> [f64; 8] {
+    let r = |v: f64| (v / 10.0 * 100.0).round() / 100.0;
+    [r(c[0].x), r(c[0].y), r(c[1].x), r(c[1].y), r(c[2].x), r(c[2].y), r(c[3].x), r(c[3].y)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1664,7 +1815,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_grabbed_in_the_middle_bends_into_an_arc() {
+    fn a_wall_grabbed_in_the_middle_bends_into_a_curve_with_handles() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
           <rect id="sq skip" x="10" y="10" width="40" height="40" fill="#123456"/>
         </svg>"##;
@@ -1673,14 +1824,47 @@ mod tests {
         d.add_closing_line(0, a, b).unwrap();
         let through = P::new(0.0, 80.0);
         d.bend_split(0, a, b, through).unwrap();
-        let lines = d.shapes[0].params.splits.clone().unwrap();
-        assert_eq!(lines.len(), 8, "an arc in short steps");
-        let pts: Vec<P> = lines.iter().flat_map(|l| [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)]).collect();
+        let pts = |d: &Document| -> Vec<P> {
+            d.shapes[0].params.splits.clone().unwrap().iter().flat_map(|l| [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)]).collect()
+        };
         // Still from a to b, and through where it was dragged to.
-        assert!(pts.iter().any(|e| e.dist(a) < 1.0) && pts.iter().any(|e| e.dist(b) < 1.0));
-        assert!(pts.iter().any(|e| e.dist(through) < 1.0), "{pts:?}");
-        // Each point after is draggable like any wall point.
-        assert!(d.move_split_point(0, through, P::new(0.0, 100.0)).unwrap() >= 2);
+        let p = pts(&d);
+        assert!(p.iter().any(|e| e.dist(a) < 1.0) && p.iter().any(|e| e.dist(b) < 1.0));
+        assert!(p.iter().any(|e| e.dist(through) < 1.0), "{p:?}");
+        // One curve, as Illustrator keeps it: two ends, two handles.
+        let c = d.wall_curves(0);
+        assert_eq!(c.len(), 1);
+        assert!(c[0][0].dist(a) < 1.0 && c[0][3].dist(b) < 1.0);
+        // Grabbed in the middle again: it goes through the new point.
+        let again = P::new(0.0, 120.0);
+        d.bend_split(0, a, b, again).unwrap();
+        assert_eq!(d.wall_curves(0).len(), 1, "still one curve");
+        assert!(pts(&d).iter().any(|e| e.dist(again) < 1.5));
+        assert_eq!(d.shapes[0].params.splits.as_ref().unwrap().len(), 16, "the old curve's steps gone");
+        // A handle dragged: the curve follows it.
+        let c = d.wall_curves(0)[0];
+        d.set_wall_curve(0, c[0], c[3], P::new(-200.0, 200.0), c[2]).unwrap();
+        assert!(d.wall_curves(0)[0][1].dist(P::new(-200.0, 200.0)) < 1.0);
+        // An end moved: its handle comes along.
+        let c = d.wall_curves(0)[0];
+        d.move_split_point(0, a, P::new(-250.0, 0.0)).unwrap();
+        let c2 = d.wall_curves(0)[0];
+        assert!(c2[0].dist(P::new(-250.0, 0.0)) < 1.0 && c2[1].dist(P::new(c[1].x - 50.0, c[1].y)) < 1.0, "{c2:?}");
+        assert_eq!(d.shapes[0].params.splits.as_ref().unwrap().len(), 16);
+        // Saved and opened again: still the same curve.
+        let text = d.shapes[0].params.tokens().join(" ");
+        assert!(text.contains("bends="), "{text}");
+        // Both handles back on their ends: straight again, one wall.
+        let c = d.wall_curves(0)[0];
+        d.set_wall_curve(0, c[0], c[3], c[0], c[3]).unwrap();
+        assert!(d.wall_curves(0).is_empty());
+        assert_eq!(d.shapes[0].params.splits.as_ref().unwrap().len(), 1);
+        // Curved again, then one step of it deleted: the whole curve goes.
+        d.bend_split(0, P::new(-250.0, 0.0), b, through).unwrap();
+        let st = d.shapes[0].params.splits.clone().unwrap()[5];
+        d.remove_splits(0, &[(P::new(st[0] * 10.0, st[1] * 10.0), P::new(st[2] * 10.0, st[3] * 10.0))]).unwrap();
+        assert!(d.shapes[0].params.splits.as_ref().is_none_or(|l| l.is_empty()));
+        assert!(d.wall_curves(0).is_empty());
     }
 
     #[test]

@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 mod build;
 mod cleanup;
 mod columns;
-pub use columns::Junction;
+pub use columns::{Junction, curve_at, curve_through};
 mod edit;
 mod exact_cut;
 mod glyphs;

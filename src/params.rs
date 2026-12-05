@@ -376,6 +376,11 @@ pub struct Params {
     /// a crossing the front stroke's two edges, where the back stroke stops
     /// and starts again. Each part ends on the line. `splits=X:Y:X:Y+…`.
     pub splits: Option<Vec<[f64; 4]>>,
+    /// Curved walls, as Illustrator keeps a curve: its two ends and their
+    /// two handles (mm: X:Y end, X:Y handle, X:Y handle, X:Y end). The
+    /// wall itself is among `splits` as short straight steps along it;
+    /// this is what Y shows and lets her drag. `bends=…+…`.
+    pub bends: Option<Vec<[f64; 8]>>,
     /// A walking path (W): running stitches the needle walks along, uncut,
     /// to where the next stroke starts, sewn just before the satin it ends
     /// under (which covers it). `walk` in an id.
@@ -733,6 +738,7 @@ impl Params {
             ripple_under: child.ripple_under.or(self.ripple_under),
             stamp: child.stamp.clone().or_else(|| self.stamp.clone()),
             splits: child.splits.clone(),
+            bends: child.bends.clone(),
             // (A walking path is a line: its stroke part keeps it one.)
             walk: child.walk.or(self.walk),
             rail_line: child.rail_line,
@@ -919,6 +925,16 @@ impl Params {
                     .collect();
                 self.splits = said.filter(|s| !s.is_empty());
             }
+            "bends" => {
+                let said: Option<Vec<[f64; 8]>> = v
+                    .split('+')
+                    .map(|w| {
+                        let n: Vec<f64> = w.split(':').filter_map(|x| x.parse().ok()).filter(|x: &f64| x.is_finite()).collect();
+                        (n.len() == 8).then(|| [n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]])
+                    })
+                    .collect();
+                self.bends = said.filter(|s| !s.is_empty());
+            }
             "held" => {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.held = said.filter(|s| !s.is_empty());
@@ -997,6 +1013,13 @@ impl Params {
                 .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
                 .collect();
             t.push(format!("splits={}", words.join("+")));
+        }
+        if let Some(bends) = self.bends.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = bends
+                .iter()
+                .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
+                .collect();
+            t.push(format!("bends={}", words.join("+")));
         }
         if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();

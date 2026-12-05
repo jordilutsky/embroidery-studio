@@ -111,6 +111,10 @@ pub struct ViewTools {
     /// The straight stretch of wall being bent (its two ends), when the
     /// drag began on the middle of it rather than on a point.
     pub wall_bend: Option<(zigzag::geom::P, zigzag::geom::P)>,
+    /// Y: a curved wall's handle being dragged (Illustrator-style): the
+    /// object, the curve as it was (end, handle, handle, end; a straight
+    /// wall is its ends twice), which handle (1 or 2), and where it is now.
+    pub handle_drag: Option<(usize, [zigzag::geom::P; 4], u8, zigzag::geom::P)>,
     /// Direct Selection's Linked points: moving or deleting a point moves
     /// or deletes the matching point of the shapes stacked with it.
     pub linked_points: bool,
@@ -284,6 +288,7 @@ impl Default for ViewTools {
             capture_hover: None,
             wall_drag: None,
             wall_bend: None,
+            handle_drag: None,
             linked_points: true,
             fit_swap: false,
             fit_overlap_mm: 0.3,

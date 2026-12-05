@@ -1120,7 +1120,8 @@ impl Studio {
     fn split_canvas(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, i: usize) {
         self.want_cursor(Glyph::Cross(Some(Icon::Split)));
         let p = crate::theme::pal(ui.ctx());
-        let to_s = |q: P| self.view.to_screen(rect, q);
+        let view = self.view;
+        let to_s = move |q: P| view.to_screen(rect, q);
         // (Only the inside corners pull the line to them: anywhere else
         // it goes exactly where it's clicked.)
         let mut points: Vec<P> = Vec::new();
@@ -1131,9 +1132,15 @@ impl Studio {
         }
         // (And the ends of its walls: a wall goes on from one, or closes
         // back onto it, exactly.)
+        // (Not the points along a curved wall: only its two ends.)
+        let inner = self.doc.wall_curve_inner_points(i);
+        let along = |q: P| inner.iter().any(|x| x.dist(q) < 0.5);
         for l in self.doc.shapes[i].params.splits.iter().flatten() {
-            points.push(P::new(l[0] * 10.0, l[1] * 10.0));
-            points.push(P::new(l[2] * 10.0, l[3] * 10.0));
+            for q in [P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)] {
+                if !along(q) {
+                    points.push(q);
+                }
+            }
         }
         let hover = resp.hover_pos();
         let near = |pos: Option<Pos2>| -> Option<P> {
@@ -1181,9 +1188,16 @@ impl Studio {
         // a straight bit: it bends into a curve (as walls do).
         for &(a, b) in &lines {
             for e in [a, b] {
+                if along(e) {
+                    continue;
+                }
                 painter.circle_filled(to_s(e), 3.5, Color32::WHITE);
                 painter.circle_stroke(to_s(e), 3.5, Stroke::new(1.5, SPLIT));
             }
+        }
+        // A curved wall's handle (or Option on a wall's end): Illustrator's way.
+        if self.curve_handles(ui, resp, painter, rect, &[i]) {
+            return;
         }
         if self.view_tools.split_from.is_none()
             && self.view_tools.wall_drag.is_none()
@@ -1191,10 +1205,12 @@ impl Studio {
             && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
         {
             let q = self.view.to_design(rect, pos);
-            if let Some(e) = lines.iter().flat_map(|&(a, b)| [a, b]).find(|&e| to_s(e).distance(pos) <= REACH) {
+            if let Some(e) = lines.iter().flat_map(|&(a, b)| [a, b]).filter(|&e| !along(e)).find(|&e| to_s(e).distance(pos) <= REACH) {
                 self.view_tools.wall_drag = Some((e, e));
                 self.view_tools.wall_bend = None;
-            } else if let Some(l) = line_at(Some(pos)) {
+            } else if let Some((a, b)) = line_at(Some(pos)) {
+                // (A step of a curved wall: the whole curve bends.)
+                let l = self.doc.wall_curve_of(i, a, b).map_or((a, b), |c| (c[0], c[3]));
                 self.view_tools.wall_drag = Some((q, q));
                 self.view_tools.wall_bend = Some(l);
             }
@@ -1205,8 +1221,10 @@ impl Studio {
                 self.view_tools.wall_drag = Some((from, h));
                 painter.circle_filled(to_s(h), 5.0, SPLIT);
                 if let Some((a, b)) = self.view_tools.wall_bend {
-                    painter.line_segment([to_s(a), to_s(h)], Stroke::new(2.0, SPLIT));
-                    painter.line_segment([to_s(h), to_s(b)], Stroke::new(2.0, SPLIT));
+                    let c = self.doc.wall_curve_of(i, a, b).unwrap_or([a, a, b, b]);
+                    let n = zigzag::document::curve_through(&c, self.bend_through(&c, from, h));
+                    let pts: Vec<Pos2> = (0..=32).map(|j| to_s(zigzag::document::curve_at(&n, j as f64 / 32.0))).collect();
+                    painter.add(egui::Shape::line(pts, Stroke::new(2.0, SPLIT)));
                 }
             }
             if resp.drag_stopped() || !ui.input(|k| k.pointer.primary_down()) {
@@ -1215,6 +1233,11 @@ impl Studio {
                     // (A real drag, not a click that wobbled: 6 px on screen.)
                     && to_s(from).distance(to_s(to)) > 6.0
                 {
+                    // (A curved wall: its middle moves as far as the pointer did.)
+                    let to = match bend {
+                        Some((a, b)) => self.bend_through(&self.doc.wall_curve_of(i, a, b).unwrap_or([a, a, b, b]), from, to),
+                        None => to,
+                    };
                     let done = self.structural(|d| match bend {
                         Some((a, b)) => d.bend_split(i, a, b, to),
                         None => d.move_split_point(i, from, to).map(|_| ()),
@@ -1883,6 +1906,130 @@ fn near_rings(rings: &[Vec<P>], q: P, reach: f64) -> bool {
             (a + ab * t).dist(q) <= reach
         })
     })
+}
+
+impl Studio {
+    /// Y: the curved walls of objects `owners`, as Illustrator shows a
+    /// curve — its two ends and a handle out of each, on a thin line. A
+    /// handle dragged: the curve follows it. Option on a wall's end and
+    /// dragged: a handle pulled out of it (a straight wall starts to
+    /// curve). Both handles back on their ends: straight again. True while
+    /// a handle is in hand (nothing else on the canvas acts then).
+    /// Where a wall grabbed at `from` and dragged to `to` should go
+    /// through halfway along: a straight one right where the pointer is;
+    /// a curved one, its middle moved as far as the pointer moved.
+    pub(crate) fn bend_through(&self, c: &[P; 4], from: P, to: P) -> P {
+        if c[1].dist(c[0]) < 0.5 && c[2].dist(c[3]) < 0.5 {
+            return to;
+        }
+        let m = zigzag::document::curve_at(c, 0.5);
+        P::new(m.x + to.x - from.x, m.y + to.y - from.y)
+    }
+
+    pub(crate) fn curve_handles(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, owners: &[usize]) -> bool {
+        if self.tool != Tool::Split {
+            self.view_tools.handle_drag = None;
+            return false;
+        }
+        let view = self.view;
+        let to_s = |q: P| view.to_screen(rect, q);
+        let curves: Vec<(usize, [P; 4])> = owners
+            .iter()
+            .flat_map(|&k| self.doc.wall_curves(k).into_iter().map(move |c| (k, c)))
+            .collect();
+        let held = self.view_tools.handle_drag;
+        for &(k, c) in &curves {
+            if held.is_some_and(|(hk, hc, ..)| hk == k && hc == c) {
+                continue;
+            }
+            for (e, h) in [(c[0], c[1]), (c[3], c[2])] {
+                if e.dist(h) > 0.5 {
+                    painter.line_segment([to_s(e), to_s(h)], Stroke::new(1.0, SPLIT));
+                    painter.circle_filled(to_s(h), 4.0, Color32::WHITE);
+                    painter.circle_stroke(to_s(h), 4.0, Stroke::new(1.5, SPLIT));
+                }
+            }
+        }
+        if held.is_none()
+            && self.view_tools.wall_drag.is_none()
+            && self.view_tools.split_from.is_none()
+            && resp.drag_started()
+            && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
+        {
+            let at = view.to_design(rect, pos);
+            // A handle grabbed.
+            let mut hit = curves.iter().find_map(|&(k, c)| {
+                [(1u8, c[1]), (2u8, c[2])]
+                    .into_iter()
+                    .find(|&(w, h)| to_s(h).distance(pos) <= REACH && h.dist(if w == 1 { c[0] } else { c[3] }) > 0.5)
+                    .map(|(w, _)| (k, c, w))
+            });
+            // Option on a wall's end: a handle pulled out of it.
+            if hit.is_none() && ui.input(|i| i.modifiers.alt) {
+                'find: for &k in owners {
+                    for &(hk, c) in curves.iter().filter(|(hk, _)| *hk == k) {
+                        let _ = hk;
+                        if to_s(c[0]).distance(pos) <= REACH {
+                            hit = Some((k, c, 1));
+                            break 'find;
+                        }
+                        if to_s(c[3]).distance(pos) <= REACH {
+                            hit = Some((k, c, 2));
+                            break 'find;
+                        }
+                    }
+                    let inner = self.doc.wall_curve_inner_points(k);
+                    for l in self.doc.shapes[k].params.splits.iter().flatten() {
+                        let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                        if self.doc.wall_curve_of(k, a, b).is_some() || inner.iter().any(|q| q.dist(a) < 0.5 || q.dist(b) < 0.5) {
+                            continue;
+                        }
+                        if to_s(a).distance(pos) <= REACH {
+                            hit = Some((k, [a, a, b, b], 1));
+                            break 'find;
+                        }
+                        if to_s(b).distance(pos) <= REACH {
+                            hit = Some((k, [a, a, b, b], 2));
+                            break 'find;
+                        }
+                    }
+                }
+            }
+            if let Some((k, c, w)) = hit {
+                self.view_tools.handle_drag = Some((k, c, w, at));
+            }
+        }
+        let Some((k, c, w, _)) = self.view_tools.handle_drag else { return false };
+        let mut now = resp.hover_pos().map(|h| view.to_design(rect, h)).unwrap_or(self.view_tools.handle_drag.unwrap().3);
+        // (Brought back near its end: onto it — that side straight again.)
+        let end = if w == 1 { c[0] } else { c[3] };
+        if to_s(now).distance(to_s(end)) <= REACH {
+            now = end;
+        }
+        self.view_tools.handle_drag = Some((k, c, w, now));
+        let mut n = c;
+        n[w as usize] = now;
+        let pts: Vec<Pos2> = (0..=32).map(|j| to_s(zigzag::document::curve_at(&n, j as f64 / 32.0))).collect();
+        painter.add(egui::Shape::line(pts, Stroke::new(2.5, SPLIT)));
+        for (e, h) in [(n[0], n[1]), (n[3], n[2])] {
+            if e.dist(h) > 0.5 {
+                painter.line_segment([to_s(e), to_s(h)], Stroke::new(1.0, SPLIT));
+                painter.circle_filled(to_s(h), 4.5, SPLIT);
+            }
+        }
+        self.status = tr("Curving the wall: let go where it's right.").into();
+        if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+            self.view_tools.handle_drag = None;
+            if to_s(now).distance(to_s(c[w as usize])) > 3.0 {
+                let done = self.structural(|d| d.set_wall_curve(k, n[0], n[3], n[1], n[2]));
+                self.status = match done {
+                    Ok(()) => tr("Wall curved. Drag a handle to shape it; both back on their ends: straight.").into(),
+                    Err(e) => format!("{e:#}"),
+                };
+            }
+        }
+        true
+    }
 }
 
 fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {

@@ -1120,3 +1120,99 @@ fn in_y_a_shift_tap_switches_green_and_pink() {
         assert!(h.state().tool == Tool::Split && h.state().view_tools.split_trim, "{kind}: Shift+Y stays pink");
     }
 }
+
+fn drag_px(h: &mut Harness<'_, Studio>, from: egui::Pos2, to: egui::Pos2, alt: bool) {
+    let m = if alt { Modifiers::ALT } else { Modifiers::NONE };
+    h.hover_at(from);
+    h.run_steps(1);
+    if alt {
+        h.event(egui::Event::ModifiersChanged(Modifiers::ALT));
+    }
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: m });
+    h.run_steps(1);
+    for k in 1..=6 {
+        h.hover_at(from + (to - from) * (k as f32 / 6.0));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: m });
+    h.run_steps(1);
+    if alt {
+        h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    }
+    h.run_steps(2);
+}
+
+/// Curving a wall the Illustrator way, with real drags, on a fill, a
+/// satin and Don't Stitch: a wall dragged in the middle curves, with a
+/// handle out of each end; a handle dragged reshapes it; both handles
+/// back on their ends make it straight; Option on a wall's end pulls a
+/// handle out; the curve is one wall (a click picks it, Delete takes it
+/// all away); Cmd+Z undoes.
+#[test]
+fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
+    for kind in ["x_fill", "x_satin", "x_skip"] {
+        let what = kind.to_string();
+        let mut h = harness(&shape_svg(kind, "M20 20 L60 20 L60 70 L20 70 Z"));
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(1);
+        h.key_press(Key::Y);
+        h.run_steps(2);
+        let (lo, hi) = bounds(&h, 0);
+        let my = (lo.y + hi.y) / 2.0;
+        let (a, b) = (P::new(lo.x, my), P::new(hi.x, my));
+        click(&mut h, a);
+        click(&mut h, b);
+        assert_eq!(walls(&h), 1, "{what}: a wall: {}", h.state().status);
+        let curves = |h: &Harness<'_, Studio>| h.state().doc.wall_curves(0);
+        // Its middle dragged down: a curve with two handles.
+        let mid = screen(&h, a.lerp(b, 0.5));
+        drag_px(&mut h, mid, mid + Vec2::new(0.0, 40.0), false);
+        let c = curves(&h);
+        assert_eq!(c.len(), 1, "{what}: curved: {}", h.state().status);
+        assert!(c[0][1].dist(c[0][0]) > 1.0 && c[0][2].dist(c[0][3]) > 1.0, "{what}: a handle out of each end");
+        let low = screen(&h, zigzag::document::curve_at(&c[0], 0.5));
+        assert!((low.y - (mid.y + 40.0)).abs() < 4.0, "{what}: through where it was dragged: {low:?} vs {mid:?}");
+        // A handle dragged: the curve follows.
+        let hp = screen(&h, c[0][1]);
+        drag_px(&mut h, hp, hp + Vec2::new(0.0, -60.0), false);
+        let c2 = curves(&h);
+        assert_eq!(c2.len(), 1, "{what}: still one curve: {}", h.state().status);
+        assert!((screen(&h, c2[0][1]).y - (hp.y - 60.0)).abs() < 3.0, "{what}: the handle where it was let go");
+        assert!(c2[0][2].dist(c[0][2]) < 0.5, "{what}: the other handle stays");
+        // Both handles back onto their ends: straight, one wall again.
+        let e0 = screen(&h, c2[0][0]);
+        drag_px(&mut h, screen(&h, c2[0][1]), e0 + Vec2::new(3.0, 0.0), false);
+        let c3 = curves(&h);
+        assert_eq!(c3.len(), 1, "{what}: one handle back: still curved");
+        let e3 = screen(&h, c3[0][3]);
+        drag_px(&mut h, screen(&h, c3[0][2]), e3 + Vec2::new(-3.0, 0.0), false);
+        assert!(curves(&h).is_empty(), "{what}: both back: straight: {}", h.state().status);
+        assert_eq!(walls(&h), 1, "{what}: one straight wall");
+        // Option on its end, dragged: a handle comes out of it.
+        let undo_before = h.state().undo.len();
+        let ea = screen(&h, a);
+        drag_px(&mut h, ea, ea + Vec2::new(30.0, -30.0), true);
+        let c4 = curves(&h);
+        assert_eq!(c4.len(), 1, "{what}: Option pulled a handle out: {}", h.state().status);
+        assert!(c4[0][0].dist(a) < 1.5 || c4[0][3].dist(a) < 1.5, "{what}: the end didn't move");
+        assert!(h.state().doc.shapes.len() == 1, "{what}: nothing separated");
+        // Cmd+Z: straight again.
+        h.hover_at(h.state().canvas_rect.left_top() + Vec2::new(5.0, 5.0));
+        h.run_steps(1);
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        h.run_steps(3);
+        assert!(curves(&h).is_empty() && h.state().undo.len() == undo_before, "{what}: Cmd+Z undoes the curve");
+        // Curved again, clicked on the curve: picked; Delete: all of it gone.
+        drag_px(&mut h, mid, mid + Vec2::new(0.0, 40.0), false);
+        let c5 = curves(&h);
+        assert_eq!(c5.len(), 1, "{what}");
+        click(&mut h, zigzag::document::curve_at(&c5[0], 0.3));
+        assert!(h.state().view_tools.split_pick.is_some(), "{what}: the curved wall picked: {}", h.state().status);
+        h.hover_at(h.state().canvas_rect.left_top() + Vec2::new(5.0, 5.0));
+        h.run_steps(1);
+        h.key_press(Key::Delete);
+        h.run_steps(2);
+        assert_eq!(walls(&h), 0, "{what}: Delete takes the whole curved wall: {}", h.state().status);
+        assert!(!line_half_drawn(&h), "{what}: nothing half-drawn");
+    }
+}

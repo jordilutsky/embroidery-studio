@@ -619,9 +619,15 @@ impl Studio {
         }
         // Walls: bright green, each end a dot to drag.
         let wall = Color32::from_rgb(0, 200, 80);
+        // (Along a curved wall, no dots: only its two ends, and its handles.)
+        let inner: Vec<P> = srcs.iter().flat_map(|&k| self.doc.wall_curve_inner_points(k)).collect();
+        let along = |q: P| inner.iter().any(|x| x.dist(q) < 0.5);
         for &(a, b) in &closes {
             painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.5, wall));
             for e in [a, b] {
+                if along(e) {
+                    continue;
+                }
                 painter.circle_filled(to_s(e), 4.0, Color32::WHITE);
                 painter.circle_stroke(to_s(e), 4.0, Stroke::new(1.5, wall));
             }
@@ -679,11 +685,15 @@ impl Studio {
         });
         self.view_tools.over_rung = on_rung.is_some();
         self.view_tools.rung_hover = on_rung;
+        // A curved wall's handle (or Option on a wall's end): Illustrator's way.
+        if self.curve_handles(ui, resp, painter, rect, srcs) {
+            return;
+        }
         // A wall's end dragged: it moves (and the wall it carries on into).
         if resp.drag_started()
             && self.view_tools.wall_drag.is_none()
             && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
-            && let Some(&e) = closes.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>().iter().find(|&&e| to_s(e).distance(pos) <= REACH)
+            && let Some(&e) = closes.iter().flat_map(|&(a, b)| [a, b]).filter(|&e| !along(e)).collect::<Vec<_>>().iter().find(|&&e| to_s(e).distance(pos) <= REACH)
         {
             self.view_tools.wall_drag = Some((e, e));
             self.view_tools.wall_bend = None;
@@ -697,26 +707,19 @@ impl Studio {
                 project(a, b, q).1 <= tol && to_s(a).distance(pos) > REACH && to_s(b).distance(pos) > REACH
             })
         {
-            // Grabbed in the middle of a straight stretch: it bends.
+            // Grabbed in the middle of a straight stretch: it bends. (A
+            // step of a curved wall: the whole curve does.)
             let q = view.to_design(rect, pos);
+            let l = srcs.iter().find_map(|&k| self.doc.wall_curve_of(k, a, b)).map_or((a, b), |c| (c[0], c[3]));
             self.view_tools.wall_drag = Some((q, q));
-            self.view_tools.wall_bend = Some((a, b));
+            self.view_tools.wall_bend = Some(l);
         }
         if let Some((from, _)) = self.view_tools.wall_drag {
             // While bending, show the arc it'll make.
             if let (Some((a, b)), Some(h)) = (self.view_tools.wall_bend, hover) {
-                let mid = a.lerp(b, 0.5);
-                let c = P::new(2.0 * h.x - mid.x, 2.0 * h.y - mid.y);
-                let pts: Vec<Pos2> = (0..=16)
-                    .map(|j| {
-                        let t = j as f64 / 16.0;
-                        let u = 1.0 - t;
-                        to_s(P::new(
-                            u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
-                            u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
-                        ))
-                    })
-                    .collect();
+                let c = srcs.iter().find_map(|&k| self.doc.wall_curve_of(k, a, b)).unwrap_or([a, a, b, b]);
+                let n = zigzag::document::curve_through(&c, self.bend_through(&c, from, h));
+                let pts: Vec<Pos2> = (0..=32).map(|j| to_s(zigzag::document::curve_at(&n, j as f64 / 32.0))).collect();
                 painter.add(egui::Shape::line(pts, Stroke::new(2.5, Color32::from_rgb(0, 200, 80))));
             }
             if let Some(h) = hover {
@@ -730,6 +733,14 @@ impl Studio {
                 {
                     let owners: Vec<usize> = srcs.to_vec();
                     let bend = self.view_tools.wall_bend.take();
+                    // (A curved wall: its middle moves as far as the pointer did.)
+                    let to = match bend {
+                        Some((a, b)) => {
+                            let c = srcs.iter().find_map(|&k| self.doc.wall_curve_of(k, a, b)).unwrap_or([a, a, b, b]);
+                            self.bend_through(&c, from, to)
+                        }
+                        None => to,
+                    };
                     let done = self.structural(|d| {
                         let mut any = false;
                         for &k in &owners {
