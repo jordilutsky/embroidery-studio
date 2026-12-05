@@ -1093,7 +1093,7 @@ impl Document {
         let mut found = false;
         if let Some(c) = curves.iter().find(|c| (c[0].dist(a) < 1.5 && c[3].dist(b) < 1.5) || (c[0].dist(b) < 1.5 && c[3].dist(a) < 1.5)) {
             if c[0].dist(b) < 1.5 {
-                (a, b, c1, c2) = (b, a, c2, c1);
+                (c1, c2) = (c2, c1);
             }
             let old = mm8(c);
             lines.retain(|l| !bend_steps(&old).iter().any(|st| same_step(l, st)));

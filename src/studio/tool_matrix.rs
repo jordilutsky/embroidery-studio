@@ -1181,11 +1181,13 @@ fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
         assert!(c2[0][2].dist(c[0][2]) < 0.5, "{what}: the other handle stays");
         // Both handles back onto their ends: straight, one wall again.
         let e0 = screen(&h, c2[0][0]);
-        drag_px(&mut h, screen(&h, c2[0][1]), e0 + Vec2::new(3.0, 0.0), false);
+        let h1 = screen(&h, c2[0][1]);
+        drag_px(&mut h, h1, e0 + Vec2::new(3.0, 0.0), false);
         let c3 = curves(&h);
         assert_eq!(c3.len(), 1, "{what}: one handle back: still curved");
         let e3 = screen(&h, c3[0][3]);
-        drag_px(&mut h, screen(&h, c3[0][2]), e3 + Vec2::new(-3.0, 0.0), false);
+        let h2 = screen(&h, c3[0][2]);
+        drag_px(&mut h, h2, e3 + Vec2::new(-3.0, 0.0), false);
         assert!(curves(&h).is_empty(), "{what}: both back: straight: {}", h.state().status);
         assert_eq!(walls(&h), 1, "{what}: one straight wall");
         // Option on its end, dragged: a handle comes out of it.
