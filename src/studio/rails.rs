@@ -164,12 +164,33 @@ impl Studio {
                 && s.params.rails.is_none()
                 && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
         };
+        let reach = REACH as f64 / (self.view.scale as f64 / 10.0);
         let under = resp.hover_pos().map(|q| self.view.to_design(rect, q)).and_then(|at| {
-            (0..self.doc.shapes.len()).rev().find(|&k| {
-                filled_satin(&self.doc.shapes[k])
-                    && zigzag::checks::satin_area(&self.doc.shapes[k])
-                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
-            })
+            (0..self.doc.shapes.len())
+                .rev()
+                .find(|&k| {
+                    filled_satin(&self.doc.shapes[k])
+                        && zigzag::checks::satin_area(&self.doc.shapes[k])
+                            .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+                })
+                // (Or just outside one, on its edge: a line starts there.)
+                .or_else(|| {
+                    (0..self.doc.shapes.len()).rev().find(|&k| {
+                        filled_satin(&self.doc.shapes[k])
+                            && zigzag::checks::satin_area(&self.doc.shapes[k]).is_some_and(|(rings, _)| {
+                                rings.iter().any(|r| {
+                                    let n = r.len();
+                                    (0..n).any(|j| {
+                                        let (a, b) = (r[j], r[(j + 1) % n]);
+                                        let ab = b - a;
+                                        let l2 = ab.x * ab.x + ab.y * ab.y;
+                                        let t = if l2 > 0.0 { (((at - a).x * ab.x + (at - a).y * ab.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                        (a + ab * t).dist(at) <= reach
+                                    })
+                                })
+                            })
+                    })
+                })
         });
         let cut_on = self
             .view_tools

@@ -18,6 +18,25 @@ fn svg(id: &str) -> String {
     )
 }
 
+/// Shapes every line tool must work on, each with a line across one part
+/// of it (as fractions of its box, from and to) and where along that line
+/// a click lands on the line inside the shape.
+const SHAPES: [(&str, &str, (f64, f64), (f64, f64), f64); 5] = [
+    ("bar", "M20 20 L40 20 L40 70 L20 70 Z", (0.0, 0.5), (1.0, 0.5), 0.4),
+    ("L", "M20 20 L30 20 L30 60 L70 60 L70 70 L20 70 Z", (0.0, 0.3), (0.2, 0.3), 0.5),
+    ("curved band", "M10 50 Q50 10 90 50 L90 60 Q50 20 10 60 Z", (0.5, 0.0), (0.5, 0.5), 0.3),
+    ("ring", "M20 20 L80 20 L80 80 L20 80 Z M30 30 L70 30 L70 70 L30 70 Z", (0.0, 0.5), (1.0, 0.5), 0.08),
+    ("thin neck", "M20 20 L60 20 L60 35 L45 35 L45 45 L60 45 L60 60 L20 60 Z", (0.5, 0.0), (0.5, 1.0), 0.15),
+];
+
+fn shape_svg(id: &str, d: &str) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="{id}" fill="#123456" fill-rule="evenodd" d="{d}"/>
+    </svg>"##
+    )
+}
+
 /// The three kinds every tool must work on: a fill, a satin, Don't Stitch.
 const KINDS: [&str; 3] = ["bar_fill", "bar_satin", "bar_skip"];
 
@@ -79,38 +98,40 @@ fn walls(h: &Harness<'_, Studio>) -> usize {
 
 /// Shift+Y: two clicks across → split in two, and the line lets go (a
 /// third click starts a new line, not a chain). Escape lets go of it;
-/// Escape again leaves the tool. On a fill, a satin and Don't Stitch —
-/// selected or not.
+/// Escape again leaves the tool. Every shape, as a fill, a satin and Don't
+/// Stitch — selected or not.
 #[test]
 fn shift_y_two_clicks_split_and_let_go_on_every_kind() {
-    for kind in KINDS {
-        for selected in [false, true] {
-            let mut h = harness(&svg(kind));
-            if selected {
-                h.state_mut().set_selection(&[0]);
-                h.run_steps(1);
+    for (name, d, fa, fb, _) in SHAPES {
+        for kind in ["x_fill", "x_satin", "x_skip"] {
+            for selected in [false, true] {
+                let what = format!("{name} as {kind}, selected {selected}");
+                let mut h = harness(&shape_svg(kind, d));
+                if selected {
+                    h.state_mut().set_selection(&[0]);
+                    h.run_steps(1);
+                }
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                h.run_steps(2);
+                assert_eq!(h.state().tool, Tool::Split, "{what}");
+                assert!(h.state().view_tools.split_trim, "{what}");
+                let (lo, hi) = bounds(&h, 0);
+                let at = |f: (f64, f64)| P::new(lo.x + (hi.x - lo.x) * f.0, lo.y + (hi.y - lo.y) * f.1);
+                click(&mut h, at(fa));
+                assert!(line_half_drawn(&h), "{what}: first point down: {}", h.state().status);
+                click(&mut h, at(fb));
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: split in two: {}", h.state().status);
+                assert!(!line_half_drawn(&h), "{what}: let go after two clicks");
+                assert_eq!(walls(&h), 0, "{what}: no green line left over");
+                // A third click: a new line's first point, not the old line going on.
+                click(&mut h, at((fa.0, fa.1 + 0.05)));
+                assert!(line_half_drawn(&h), "{what}: a fresh line");
+                esc(&mut h);
+                assert!(!line_half_drawn(&h), "{what}: Escape lets go");
+                assert_eq!(h.state().tool, Tool::Split, "{what}: still Shift+Y after one Escape");
+                esc(&mut h);
+                assert_ne!(h.state().tool, Tool::Split, "{what}: Escape twice leaves the tool");
             }
-            h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
-            h.run_steps(2);
-            assert_eq!(h.state().tool, Tool::Split, "{kind}");
-            assert!(h.state().view_tools.split_trim, "{kind}");
-            let (lo, hi) = bounds(&h, 0);
-            let y = (lo.y + hi.y) / 2.0;
-            click(&mut h, P::new(lo.x, y));
-            assert!(line_half_drawn(&h), "{kind} sel {selected}: first point down: {}", h.state().status);
-            click(&mut h, P::new(hi.x, y));
-            assert_eq!(h.state().doc.shapes.len(), 2, "{kind} sel {selected}: split in two: {}", h.state().status);
-            assert!(!line_half_drawn(&h), "{kind} sel {selected}: let go after two clicks");
-            assert_eq!(walls(&h), 0, "{kind} sel {selected}: no green line left over");
-            // A third click: a new line's first point, not the old line going on.
-            let y2 = lo.y + (hi.y - lo.y) * 0.2;
-            click(&mut h, P::new(lo.x, y2));
-            assert!(line_half_drawn(&h), "{kind} sel {selected}: a fresh line");
-            esc(&mut h);
-            assert!(!line_half_drawn(&h), "{kind} sel {selected}: Escape lets go");
-            assert_eq!(h.state().tool, Tool::Split, "{kind} sel {selected}: still Shift+Y after one Escape");
-            esc(&mut h);
-            assert_ne!(h.state().tool, Tool::Split, "{kind} sel {selected}: Escape twice leaves the tool");
         }
     }
 }
@@ -216,43 +237,54 @@ fn a_wall_lights_up_under_the_pointer_a_few_pixels_off() {
     assert!(h.state().view_tools.split_hover.is_some(), "lit from 7 px away");
 }
 
-/// Y: two clicks → one wall, and it lets go (a third click starts a new
-/// wall). A wall clicked, then Delete: gone. Escape lets go; twice leaves.
-/// On a fill, a satin and Don't Stitch.
+/// Y: two clicks → one wall (the stitches end on it), and it lets go (a
+/// third click starts a new wall). A wall clicked, then Delete: gone.
+/// Escape lets go; twice leaves. Every shape, as a fill, a satin and Don't
+/// Stitch, selected or not.
 #[test]
 fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
-    for kind in KINDS {
-        let mut h = harness(&svg(kind));
-        h.state_mut().set_selection(&[0]);
-        h.run_steps(1);
-        h.key_press(Key::Y);
-        h.run_steps(2);
-        assert_eq!(h.state().tool, Tool::Split, "{kind}");
-        assert!(!h.state().view_tools.split_trim, "{kind}");
-        let (lo, hi) = bounds(&h, 0);
-        let y = (lo.y + hi.y) / 2.0;
-        click(&mut h, P::new(lo.x, y));
-        click(&mut h, P::new(hi.x, y));
-        assert_eq!(walls(&h), 1, "{kind}: one wall: {}", h.state().status);
-        let v = &h.state().view_tools;
-        assert!(v.split_from.is_none() && v.close_from.is_none(), "{kind}: let go after two clicks");
-        // Click the wall's middle, then Delete.
-        let x = lo.x + (hi.x - lo.x) * 0.4;
-        click(&mut h, P::new(x, y));
-        h.hover_at(screen(&h, P::new(lo.x + (hi.x - lo.x) * 0.5, lo.y + (hi.y - lo.y) * 0.1)));
-        h.run_steps(1);
-        h.key_press(Key::Delete);
-        h.run_steps(2);
-        assert_eq!(walls(&h), 0, "{kind}: Delete takes the picked wall away: {}", h.state().status);
-        assert_eq!(h.state().doc.shapes.len(), 1, "{kind}: the shape stays");
-        // One click, Escape: let go; Escape again: out of the tool.
-        click(&mut h, P::new(lo.x, lo.y + (hi.y - lo.y) * 0.3));
-        esc(&mut h);
-        let v = &h.state().view_tools;
-        assert!(v.split_from.is_none() && v.close_from.is_none(), "{kind}: Escape lets go");
-        assert_eq!(h.state().tool, Tool::Split, "{kind}: still Y after one Escape");
-        esc(&mut h);
-        assert_ne!(h.state().tool, Tool::Split, "{kind}: Escape twice leaves Y");
+    for (name, d, fa, fb, along) in SHAPES {
+        for kind in ["x_fill", "x_satin", "x_skip"] {
+            for selected in [false, true] {
+                let what = format!("{name} as {kind}, selected {selected}");
+                let mut h = harness(&shape_svg(kind, d));
+                if selected {
+                    h.state_mut().set_selection(&[0]);
+                    h.run_steps(1);
+                }
+                h.key_press(Key::Y);
+                h.run_steps(2);
+                assert_eq!(h.state().tool, Tool::Split, "{what}");
+                assert!(!h.state().view_tools.split_trim, "{what}");
+                let (lo, hi) = bounds(&h, 0);
+                let at = |f: (f64, f64)| P::new(lo.x + (hi.x - lo.x) * f.0, lo.y + (hi.y - lo.y) * f.1);
+                let (a, b) = (at(fa), at(fb));
+                click(&mut h, a);
+                click(&mut h, b);
+                assert_eq!(walls(&h), 1, "{what}: one wall: {}", h.state().status);
+                assert!(!line_half_drawn(&h), "{what}: let go after two clicks");
+                if kind == "x_satin" {
+                    // The satin is sewn in two there: more columns than before.
+                    assert!(h.state().design.satin_columns.len() >= 2, "{what}: sewn in two at the wall");
+                }
+                // Click the wall (on the shape), then Delete.
+                click(&mut h, a.lerp(b, along));
+                assert!(h.state().view_tools.split_pick.is_some(), "{what}: wall picked: {}", h.state().status);
+                h.hover_at(h.state().canvas_rect.left_top() + Vec2::new(5.0, 5.0));
+                h.run_steps(1);
+                h.key_press(Key::Delete);
+                h.run_steps(2);
+                assert_eq!(walls(&h), 0, "{what}: Delete takes the picked wall away: {}", h.state().status);
+                assert_eq!(h.state().doc.shapes.len(), 1, "{what}: the shape stays");
+                // One click, Escape: let go; Escape again: out of the tool.
+                click(&mut h, a);
+                esc(&mut h);
+                assert!(!line_half_drawn(&h), "{what}: Escape lets go");
+                assert_eq!(h.state().tool, Tool::Split, "{what}: still Y after one Escape");
+                esc(&mut h);
+                assert_ne!(h.state().tool, Tool::Split, "{what}: Escape twice leaves Y");
+            }
+        }
     }
 }
 
