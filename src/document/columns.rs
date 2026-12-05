@@ -757,6 +757,9 @@ impl Document {
     /// anchor), the rest left where they are.
     pub fn widen_rails(&mut self, i: usize, by_mm: f64, only: Option<&[bezier::AnchorRef]>) -> Result<()> {
         let (mut path, ra, rb) = self.rails_of(i)?;
+        // (A rail N once rounded off her outline: straight, corners sharp,
+        // before it's widened — never a curve she didn't draw.)
+        self.rails_back_on_outline(i, &mut path, ra, rb);
         let half = by_mm * 10.0 / 2.0;
         let (la, lb) = (rail_line(&path[ra]), rail_line(&path[rb]));
         let mut moved = 0;
@@ -799,6 +802,50 @@ impl Document {
             }
         }
         self.set_path(i, &path)
+    }
+
+    /// The stretches of hand-built satin `i`'s rails that bow off the
+    /// outline they were built on (the shape whose outline its rail points
+    /// sit on): made straight, their points corners. Whether any did.
+    pub(crate) fn rails_back_on_outline(&self, i: usize, path: &mut BezPath, ra: usize, rb: usize) -> bool {
+        let edge_dist = |rings: &[crate::geom::Polyline], q: P| {
+            rings
+                .iter()
+                .flat_map(|r| (0..r.len()).map(move |j| (r[j], r[(j + 1) % r.len()])))
+                .map(|(u, v)| {
+                    let e = v - u;
+                    let l2 = e.x * e.x + e.y * e.y;
+                    let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                    u.lerp(v, t).dist(q)
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let pts: Vec<P> = [ra, rb].iter().flat_map(|&r| path[r].anchors.iter().map(|a| a.p)).collect();
+        if pts.is_empty() {
+            return false;
+        }
+        let base = (0..self.shapes.len()).filter(|&k| k != i).find_map(|k| match &self.shapes[k].geometry {
+            Geometry::Fill { rings, .. } => {
+                let on = pts.iter().filter(|&&q| edge_dist(rings, q) < 1.5).count();
+                (on * 10 >= pts.len() * 9).then(|| rings.clone())
+            }
+            _ => None,
+        });
+        let Some(rings) = base else { return false };
+        let mut changed = false;
+        for r in [ra, rb] {
+            let sp = &mut path[r];
+            for (a, b) in sp.segments() {
+                let off = bezier::sample(&sp.cubic(a, b), 16).into_iter().any(|q| edge_dist(&rings, q) > 1.5);
+                if off {
+                    let (pa, pb) = (sp.anchors[a].p, sp.anchors[b].p);
+                    sp.anchors[a].h_out = pa;
+                    sp.anchors[b].h_in = pb;
+                    changed = true;
+                }
+            }
+        }
+        changed
     }
 
     /// Hand-built satin `i` cut across at `p`: along the line through `p`

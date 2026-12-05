@@ -998,6 +998,72 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                             h.run_steps(1);
                         }
                     }
+                    // Width + on the satin she built: wider, the same
+                    // shape — no rounded points appear, nothing bows off
+                    // the leg's outline (her O blew up into round blobs).
+                    if let Some(m) = h.state().doc.shapes.iter().position(|x| x.uid == m_uid) {
+                        h.state_mut().set_tool(Tool::Select);
+                        h.run_steps(1);
+                        h.state_mut().set_selection(&[m]);
+                        h.run_steps(3);
+                        let before = h.state().doc.edit_path(m).unwrap();
+                        let (ra, rb) = h.state().doc.shapes[m].params.rails.unwrap_or((1, 2));
+                        let rails = |p: &zigzag::bezier::BezPath| vec![p[ra as usize - 1].clone(), p[rb as usize - 1].clone()];
+                        let round0 = rails(&before).iter().flat_map(|sp| sp.anchors.iter()).filter(|a| a.has_handles()).count();
+                        let rows: Vec<egui::Rect> = h.query_all_by_label("Width").map(|n| n.rect()).collect();
+                        let plus = h
+                            .query_all_by_label("+")
+                            .map(|n| n.rect())
+                            .filter(|r| rows.iter().any(|l| (r.center().y - l.center().y).abs() < 8.0 && r.left() > l.left()))
+                            .min_by(|a, b| a.left().total_cmp(&b.left()))
+                            .map(|r| r.center());
+                        match plus {
+                            None => problems.push(format!("{name}: leg {li}: no Width + on her N satin")),
+                            Some(at) => {
+                                h.hover_at(at);
+                                h.run_steps(1);
+                                h.drag_at(at);
+                                h.run_steps(1);
+                                h.drop_at(at);
+                                h.run_steps(3);
+                                let m = h.state().doc.shapes.iter().position(|x| x.uid == m_uid).unwrap();
+                                let after = h.state().doc.edit_path(m).unwrap();
+                                let round1 = rails(&after).iter().flat_map(|sp| sp.anchors.iter()).filter(|a| a.has_handles()).count();
+                                let leg_rings = h.state().doc.shapes.iter().find(|x| x.uid == *leg).and_then(|x| match &x.geometry {
+                                    zigzag::svg::Geometry::Fill { rings, .. } => Some(rings.clone()),
+                                    _ => None,
+                                });
+                                let worst = leg_rings.map_or(0.0, |rings| {
+                                    rails(&after)
+                                        .iter()
+                                        .flat_map(|sp| sp.segments().into_iter().flat_map(move |(a, b)| zigzag::bezier::sample(&sp.cubic(a, b), 16)))
+                                        .map(|q| {
+                                            rings
+                                                .iter()
+                                                .flat_map(|r| (0..r.len()).map(move |j| (r[j], r[(j + 1) % r.len()])))
+                                                .map(|(u, v)| {
+                                                    let e = v - u;
+                                                    let l2 = e.x * e.x + e.y * e.y;
+                                                    let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                                    u.lerp(v, t).dist(q)
+                                                })
+                                                .fold(f64::INFINITY, f64::min)
+                                        })
+                                        .fold(0.0, f64::max)
+                                });
+                                if round1 > round0 || worst > 4.0 {
+                                    problems.push(format!(
+                                        "{name}: leg {li}: Width + changed her satin's shape: rounded points {round0} → {round1}, {:.2} mm off the leg — {}",
+                                        worst / 10.0,
+                                        h.state().status
+                                    ));
+                                } else {
+                                    println!("    leg {li}: Width + wider, no rounded points added, within {:.2} mm of the leg", worst / 10.0);
+                                }
+                                undo(&mut h);
+                            }
+                        }
+                    }
                     // Any stitch on the satin she built (her "the end tool
                     // is so I can pick whatever fill I want"): every fill
                     // type clickable; Fill pressed in the Stitch panel
