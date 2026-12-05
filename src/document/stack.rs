@@ -320,8 +320,8 @@ mod tests {
     #[test]
     fn varsity_turns_rounded_corners_into_sharp_points() {
         // A 40 mm square with its corners rounded off (3 mm), and a dot.
-        let d0 = r#"<path id="sq" fill="#cc0000" d="M 13 10 L 47 10 C 48.6 10 50 11.4 50 13 L 50 47 C 50 48.6 48.6 50 47 50 L 13 50 C 11.4 50 10 48.6 10 47 L 10 13 C 10 11.4 11.4 10 13 10 Z"/>
-            <circle id="dot" cx="80" cy="80" r="2" fill="#0000cc"/>"#;
+        let d0 = r##"<path id="sq" fill="#cc0000" d="M 13 10 L 47 10 C 48.6 10 50 11.4 50 13 L 50 47 C 50 48.6 48.6 50 47 50 L 13 50 C 11.4 50 10 48.6 10 47 L 10 13 C 10 11.4 11.4 10 13 10 Z"/>
+            <circle id="dot" cx="80" cy="80" r="2" fill="#0000cc"/>"##;
         let mut d = doc(d0);
         let before = mm2(&d, at(&d, "sq"));
         let dot = mm2(&d, at(&d, "dot"));
