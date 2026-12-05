@@ -1026,7 +1026,7 @@ impl Studio {
                 })
                 .unwrap_or(srcs[0]);
             // Y, Shift+Y across a satin built here: that satin is split.
-            if self.tool == Tool::Split && !alt && self.split_built_satin(a, q, self.view_tools.split_trim) {
+            if self.tool == Tool::Split && !alt && self.view_tools.split_trim && self.split_built_satin(a, q, true) {
                 return;
             }
             // Shift+Y: drawn as Y draws a wall; when it lets go, a cut.
@@ -1890,7 +1890,7 @@ mod tests {
         assert!(m.iter().any(|&k| s.doc.shapes[k].params.trim_before == Some(true)), "the thread's cut there");
         assert!(s.design.trim_count() > trims, "a trim more");
         let second = s.sel_index().unwrap();
-        assert_eq!(s.view_tools.pick_start, Some(s.doc.shapes[second].uid), "asks where it starts");
+        assert_eq!(s.view_tools.pick_start, None, "no question where it starts (she does it by hand)");
         // Click the end it doesn't start at now: it starts there.
         let (a, b) = s.piece_span(second).unwrap();
         let uid = s.doc.shapes[second].uid;

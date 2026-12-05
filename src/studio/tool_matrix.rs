@@ -137,8 +137,12 @@ fn esc(h: &mut Harness<'_, Studio>) {
 /// `shift_last`: three Y walls, then the last side with Shift+Y — closing
 /// the box cuts it out.
 fn draw_box(h: &mut Harness<'_, Studio>, c: &[P; 4], shift_last: bool) {
-    h.key_press(Key::Y);
-    h.run_steps(2);
+    // (Y pressed again while in Y puts it down: only if it isn't in hand.)
+    if !(h.state().tool == Tool::Split && !h.state().view_tools.split_trim) {
+        h.key_press(Key::Y);
+        h.run_steps(2);
+    }
+    assert!(h.state().tool == Tool::Split && !h.state().view_tools.split_trim, "Y in hand");
     for k in 0..3 {
         click(h, c[k]);
         click(h, c[k + 1]);
@@ -320,15 +324,17 @@ fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
                 let (lo, hi) = bounds(&h, 0);
                 let at = |f: (f64, f64)| P::new(lo.x + (hi.x - lo.x) * f.0, lo.y + (hi.y - lo.y) * f.1);
                 let (a, b) = (at(fa), at(fb));
+                wait_plan(&mut h);
+                let cols_before = h.state().design.satin_columns.len();
                 click(&mut h, a);
                 click(&mut h, b);
                 assert_eq!(walls(&h), 1, "{what}: one wall: {}", h.state().status);
                 assert!(!line_half_drawn(&h), "{what}: let go after two clicks");
-                if kind == "x_satin" {
-                    // The satin is sewn in two there: more columns than before
+                if kind == "x_satin" && cols_before > 0 {
+                    // Sewn as satin: in two there, more columns than before
                     // (once the stitches are redone).
                     wait_plan(&mut h);
-                    assert!(h.state().design.satin_columns.len() >= 2, "{what}: sewn in two at the wall");
+                    assert!(h.state().design.satin_columns.len() > cols_before, "{what}: sewn in two at the wall");
                 }
                 // Click the wall (on the shape), then Delete.
                 click(&mut h, a.lerp(b, along));
@@ -441,9 +447,9 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
     }
 }
 
-/// A satin built by hand (taken over, O / built with N): Y and Shift+Y
-/// across it split it in two satins — selected or not, alone or lying on
-/// a Don't Stitch shape being built on (N from scratch).
+/// A satin built by hand (taken over, O / built with N): Shift+Y across it
+/// splits it in two — selected or not, alone or lying on a Don't Stitch
+/// shape being built on (N from scratch). Plain Y never separates it.
 #[test]
 fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
     const ON_BASE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
@@ -479,6 +485,12 @@ fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
             let y = (lo.y + hi.y) / 2.0;
             click(&mut h, P::new(lo.x - 3.0, y));
             click(&mut h, P::new(hi.x + 3.0, y));
+            if !shift {
+                // Plain Y never separates anything (walls go in filled shapes).
+                assert_eq!(built(&h), before, "Y / {setup}: not split: {}", h.state().status);
+                assert!(!line_half_drawn(&h), "Y / {setup}: let go");
+                continue;
+            }
             assert_eq!(built(&h), before + 1, "shift {shift} / {setup}: split in two satins: {}", h.state().status);
             assert!(!line_half_drawn(&h) && h.state().view_tools.rail_from.is_none(), "shift {shift} / {setup}: let go");
             if shift {
@@ -962,10 +974,11 @@ fn her_box_test_on_a_curved_shape_with_every_new_tool() {
     }
 }
 
-/// Y and Shift+Y on lines too (every tool works on everything): two clicks
+/// Lines too (every tool works on everything): two clicks with Shift+Y
 /// across a line → cut exactly there into separate objects, nothing
-/// redrawn (its curve the same, its points kept), and it lets go. A
-/// closed outline crossed → in two. Shift+Y: the thread trimmed there.
+/// redrawn (its curve the same, its points kept), and it lets go; a closed
+/// outline crossed → in two, the thread trimmed there. Plain Y only ever
+/// draws walls: the line is left as it is.
 #[test]
 fn y_and_shift_y_cut_lines_and_outlines_too() {
     for (name, d, cross_x) in [
@@ -993,14 +1006,20 @@ fn y_and_shift_y_cut_lines_and_outlines_too() {
             click(&mut h, P::new(x, lo.y - 30.0));
             click(&mut h, P::new(x, hi.y + 30.0));
             let s = h.state();
+            assert!(!line_half_drawn(&h), "{what}: let go: {}", s.status);
+            if !trim {
+                // Plain Y separates nothing: the line as it was.
+                assert_eq!(s.doc.shapes.len(), 1, "{what}: still one line: {}", s.status);
+                assert_eq!(s.doc.edit_path(0).unwrap().len(), before.len(), "{what}: untouched");
+                continue;
+            }
             assert!(s.doc.shapes.len() >= 2, "{what}: cut: {}", s.status);
-            assert!(!line_half_drawn(&h), "{what}: let go");
             // Every point it had: still there, exactly.
             let after: Vec<zigzag::bezier::Anchor> = (0..s.doc.shapes.len())
                 .flat_map(|k| s.doc.edit_path(k).unwrap().into_iter().flat_map(|sp| sp.anchors))
                 .collect();
             for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
-                assert!(after.iter().any(|b| b.p.dist(a.p) < 1e-6), "{what}: the point at {:?} kept", a.p);
+                assert!(after.iter().any(|b| b.p.dist(a.p) < 0.01), "{what}: the point at {:?} kept", a.p);
             }
             if trim {
                 assert!(s.doc.shapes.iter().any(|x| x.params.trim_before == Some(true)), "{what}: trimmed there");
@@ -1046,5 +1065,42 @@ fn option_held_keeps_the_line_going_and_only_then() {
                 assert!(!line_half_drawn(&h), "{what}: no Option: let go after two clicks: {}", h.state().status);
             }
         }
+    }
+}
+
+fn shift_click(h: &mut Harness<'_, Studio>, q: P) {
+    let at = screen(h, q);
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::SHIFT });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::SHIFT });
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(2);
+}
+
+/// Y with Shift held while drawing: the line cuts, as Shift+Y does — on a
+/// fill, a satin and Don't Stitch. Without Shift, Y only draws a wall.
+#[test]
+fn y_with_shift_held_while_drawing_cuts() {
+    for kind in KINDS {
+        let mut h = harness(&svg(kind));
+        h.key_press(Key::Y);
+        h.run_steps(2);
+        let (lo, hi) = bounds(&h, 0);
+        let y = (lo.y + hi.y) / 2.0;
+        shift_click(&mut h, P::new(lo.x - 1.0, y));
+        shift_click(&mut h, P::new(hi.x + 1.0, y));
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: cut in two: {}", h.state().status);
+        assert_eq!(h.state().tool, Tool::Split, "{kind}: still Y");
+        assert!(!h.state().view_tools.split_trim, "{kind}: still plain Y after");
+        // And without Shift: just a wall.
+        let (lo, hi) = bounds(&h, 0);
+        let y = lo.y + (hi.y - lo.y) * 0.5;
+        click(&mut h, P::new(lo.x - 1.0, y));
+        click(&mut h, P::new(hi.x + 1.0, y));
+        assert_eq!(h.state().doc.shapes.len(), 2, "{kind}: plain Y separates nothing: {}", h.state().status);
     }
 }

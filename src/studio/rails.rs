@@ -111,6 +111,28 @@ impl Studio {
         painter: &egui::Painter,
         rect: Rect,
     ) {
+        // Y with Shift held as she clicks: exactly Shift+Y — that click
+        // cuts (on every kind of shape), as she wants it.
+        let held = self.tool == Tool::Split
+            && !self.view_tools.split_trim
+            && resp.clicked()
+            && ui.input(|i| i.modifiers.shift);
+        if held {
+            self.view_tools.split_trim = true;
+        }
+        self.rails_canvas_inner(ui, resp, painter, rect);
+        if held && self.tool == Tool::Split {
+            self.view_tools.split_trim = false;
+        }
+    }
+
+    fn rails_canvas_inner(
+        &mut self,
+        ui: &egui::Ui,
+        resp: &egui::Response,
+        painter: &egui::Painter,
+        rect: Rect,
+    ) {
         let n_tool = self.tool == Tool::Rails;
         self.view_tools.over_rung = false;
         // The artwork's own outlines (the lines the design is drawn in), in
@@ -472,6 +494,13 @@ impl Studio {
                     // second half's trim before).
                     let split = self.tool == Tool::Split;
                     let trim = split && self.view_tools.split_trim;
+                    // Plain Y only ever draws a wall — it never separates
+                    // anything (Shift+Y does). A wall is drawn in a filled
+                    // shape: this one's built from lines, so nothing here.
+                    if split && !trim {
+                        self.status = tr("Y draws walls in filled shapes. Shift+Y splits this one in two there.").into();
+                        return;
+                    }
                     let done = self.structural(|d| {
                         let (x, y) = if split && d.line_runs_along(r.i, from.at, hit.at) {
                             d.split_lengthwise(r.i, from.at, hit.at)?
@@ -1301,7 +1330,8 @@ impl Studio {
             && a.dist(q) > 1.0
             && self.tool == Tool::Split
             && !going
-            && self.split_built_satin(a, q, self.view_tools.split_trim)
+            && self.view_tools.split_trim
+            && self.split_built_satin(a, q, true)
         {
             return;
         }
@@ -1451,7 +1481,7 @@ impl Studio {
             .filter(|&k| is_line(&self.doc.shapes[k]));
         // (A line goes across: its first click is beside the line, not on
         // it — a line within reach of the pointer is the one to cut.)
-        let far = (REACH as f64 * 12.0) / px;
+        let far = (REACH as f64 * 30.0) / px;
         let beside_line = |at: P| -> Option<usize> {
             near_line(at).or_else(|| {
                 (0..self.doc.shapes.len()).rev().find(|&k| {
@@ -1482,6 +1512,12 @@ impl Studio {
                 self.view_tools.split_from = None;
                 self.view_tools.split_on = None;
                 let trim = self.view_tools.split_trim;
+                // Plain Y never separates anything: a wall goes in a filled
+                // shape. Shift+Y cuts a line.
+                if !trim {
+                    self.status = tr("Y draws walls in filled shapes: this line stays as it is. Shift+Y cuts it there.").into();
+                    return true;
+                }
                 let mut made = Vec::new();
                 match self.structural(|d| {
                     made = d.cut_lines_along(i, a, q, trim)?;
@@ -1740,8 +1776,9 @@ impl Studio {
         match (done, made) {
             (Ok(()), Some((_, second))) => {
                 self.select_index(Some(second));
-                self.view_tools.pick_start = self.doc.shapes.get(second).map(|s| s.uid);
-                self.status = tr("Cut there (red). Where should the new piece start? Click the end for its green start dot.").into();
+                // (No question where it starts: she sets that herself, by
+                // hand, when she wants to.)
+                self.status = tr("Cut there (red): two pieces, the thread trimmed between them.").into();
             }
             (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't cut it")),
             _ => {}

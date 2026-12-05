@@ -473,6 +473,8 @@ pub struct DockUi {
     layers_overhead: [f32; 2],
     /// How tall all the Layers list's rows are together.
     layers_rows_h: [f32; 2],
+    /// How far the Layers (and Sequence) list is scrolled, as last drawn.
+    layers_offset: [f32; 2],
     /// How tall each panel's body would be with nothing holding it in
     /// (by lead), as last drawn: the most its edge is dragged to.
     natural: [f32; N],
@@ -4305,10 +4307,7 @@ impl Studio {
             });
             if let Some(k) = at {
                 let step = ROW + ui.spacing().item_spacing.y;
-                let id = ui.make_persistent_id(("objects", sequence));
-                let now = egui::scroll_area::State::load(ui.ctx(), id)
-                    .map(|st| st.clamped_offset().y)
-                    .unwrap_or(0.0);
+                let now = self.dock_ui.layers_offset[usize::from(sequence)];
                 let y = k as f32 * step;
                 if y < now || y + step > now + list_h {
                     jump_to = Some((y - list_h / 2.0 + step / 2.0).max(0.0));
@@ -4319,7 +4318,7 @@ impl Studio {
         if let Some(y) = jump_to {
             area = area.vertical_scroll_offset(y);
         }
-        area
+        let scrolled = area
             .id_salt(("objects", sequence))
             .max_height(list_h)
             .min_scrolled_height(if held { list_h } else { 64.0 })
@@ -5450,6 +5449,9 @@ impl Studio {
                     }
                 }
             });
+        // (Where the list is scrolled to, as drawn: the next jump starts
+        // from here.)
+        self.dock_ui.layers_offset[usize::from(sequence)] = scrolled.state.offset.y;
         let list_drawn = ui.cursor().top() - list_top;
         if fixed {
             (drag_start, drop) = (None, None);

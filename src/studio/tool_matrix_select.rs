@@ -736,3 +736,55 @@ fn stitch_panel_tiles_change_what_is_selected_and_cmd_z_undoes() {
     click_px(&mut h, at);
     assert_eq!((kind(&h, 0), kind(&h, 1)), (Kind::Fill, Kind::Fill), "Fill clicked");
 }
+
+/// Her main way of working: split a shape with Shift+Y (or Y, then the
+/// wall's Make it a cut), click one piece with the select tool (V, or
+/// Shift+S), pick its stitch in the Stitch panel — just that piece
+/// changes, the other keeps its stitch. On a fill, a satin and Don't
+/// Stitch.
+#[test]
+fn split_then_click_a_piece_and_pick_its_stitch() {
+    for kind_id in ["bar_fill", "bar_satin", "bar_skip"] {
+        for way in ["Shift+Y", "Y + Make it a cut"] {
+            for pick in ["V", "Shift+S"] {
+                let what = format!("{kind_id} / {way} / {pick}");
+                let mut h = harness(&svg(&format!(r##"<path id="{kind_id}" fill="#c00000" d="M30 20 L36 20 L36 70 L30 70 Z"/>"##)));
+                let was = kind(&h, 0);
+                let (lo, hi) = bounds(&h, 0);
+                let y = (lo.y + hi.y) / 2.0;
+                if way == "Shift+Y" {
+                    h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                } else {
+                    h.key_press(Key::Y);
+                }
+                h.run_steps(2);
+                click(&mut h, P::new(lo.x - 1.0, y));
+                click(&mut h, P::new(hi.x + 1.0, y));
+                if way != "Shift+Y" {
+                    assert_eq!(h.state().doc.shapes.len(), 1, "{what}: a wall, not cut yet: {}", h.state().status);
+                    click(&mut h, P::new((lo.x + hi.x) / 2.0, y));
+                    h.get_by_label("Make it a cut").click();
+                    h.run_steps(3);
+                }
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: two pieces: {}", h.state().status);
+                // The lower piece clicked with the select tool.
+                if pick == "V" {
+                    key(&mut h, Key::V);
+                } else {
+                    h.key_press_modifiers(Modifiers::SHIFT, Key::S);
+                    h.run_steps(2);
+                }
+                let low = (0..2).max_by(|&a, &b| bounds(&h, a).1.y.total_cmp(&bounds(&h, b).1.y)).unwrap();
+                let other = 1 - low;
+                { let q = mid(&h, low); click(&mut h, q); }
+                assert_eq!(sel(&h), vec![low], "{what}: just that piece selected: {}", h.state().status);
+                let to = if was == Kind::Fill { "Satin" } else { "Fill" };
+                let at = tile(&h, to);
+                click_px(&mut h, at);
+                let want = if to == "Satin" { Kind::Satin } else { Kind::Fill };
+                assert_eq!(kind(&h, low), want, "{what}: that piece is {to} now");
+                assert_eq!(kind(&h, other), was, "{what}: the other piece keeps its stitch");
+            }
+        }
+    }
+}
