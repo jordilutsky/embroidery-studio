@@ -2868,7 +2868,7 @@ impl Studio {
         ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
             if self.half_done() {
-                self.drop_half_done();
+                self.let_go();
                 self.status = tr("Let go. Click to start another (Escape again leaves the tool).").into();
             } else {
                 self.drop_half_done();
@@ -2893,12 +2893,15 @@ impl Studio {
         }
         // An angle line pointed at (N from scratch): Delete takes it away.
         if self.tool == Tool::Rails
-            && let Some(rung) = self.view_tools.rung_hover
+            && let Some(rung) = self.view_tools.rung_pick.or(self.view_tools.rung_hover)
             && ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, Key::Delete)
                     || i.consume_key(egui::Modifiers::NONE, Key::Backspace)
             })
         {
+            self.view_tools.rung_pick = None;
+            self.view_tools.scratch_from = None;
+            self.view_tools.close_from = None;
             self.scratch_remove_rung(rung);
             return;
         }
@@ -2913,6 +2916,9 @@ impl Studio {
             {
                 self.view_tools.split_pick = None;
                 self.view_tools.split_hover = None;
+                self.view_tools.split_from = None;
+                self.view_tools.close_from = None;
+                self.view_tools.scratch_from = None;
                 if let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) {
                     match self.structural(|d| d.remove_splits(i, &[line])) {
                         Ok(()) => self.status = tr("Split line taken away: back to how it was.").into(),
@@ -2981,6 +2987,7 @@ impl Studio {
                 return;
             }
             self.set_selection(&[]);
+            self.drop_half_done();
             self.tool = Tool::Select;
             self.view_tools.measure = None;
         }

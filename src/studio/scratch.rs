@@ -469,6 +469,10 @@ impl Studio {
         }
         // The angle lines of the stroke being built.
         for &(a, b) in &self.view_tools.scratch_rungs {
+            if self.view_tools.rung_pick.is_some_and(|(p, q)| p.dist(a) < 0.5 && q.dist(b) < 0.5) {
+                painter.line_segment([to_s(a), to_s(b)], Stroke::new(7.0, Color32::WHITE));
+                painter.line_segment([to_s(a), to_s(b)], Stroke::new(4.5, RUNG));
+            }
             painter.line_segment([to_s(a), to_s(b)], Stroke::new(2.0, RUNG));
             painter.circle_filled(to_s(a), 4.0, DOT);
             painter.circle_filled(to_s(b), 4.0, DOT);
@@ -695,6 +699,16 @@ impl Studio {
             }
             return;
         };
+        // A click on an angle line, with no line being drawn: it's picked
+        // (lit), and Delete takes it away — no point dropped there.
+        if !shift && self.view_tools.scratch_from.is_none() {
+            if let Some(r) = on_rung {
+                self.view_tools.rung_pick = Some(r);
+                self.status = tr("Angle line picked: Delete takes it away. Escape lets go.").into();
+                return;
+            }
+        }
+        self.view_tools.rung_pick = None;
         // Y: a click on a wall, with no line being drawn: it's picked (lit),
         // and Delete takes it away. Every line clickable.
         if close_only && self.view_tools.close_from.is_none() {
@@ -816,10 +830,10 @@ impl Studio {
                 .unwrap_or(srcs[0]);
             match self.structural(|d| d.add_closing_line(owner, a, q)) {
                 Ok(()) => {
-                    // Carried on from here, point after point, to follow a
-                    // curve; click the last point again to finish.
-                    self.view_tools.close_from = Some(q);
-                    self.status = tr("Wall drawn. Keep clicking to carry it on round a curve; click the last point again to finish.").into();
+                    // Two clicks, one wall: let go, ready for the next.
+                    // (Grab a wall's middle and drag to curve it.)
+                    self.view_tools.close_from = None;
+                    self.status = tr("Wall drawn. Click for the next one; click a wall then Delete to take it away; drag its middle to curve it.").into();
                 }
                 Err(e) => self.status = format!("{e:#}"),
             }

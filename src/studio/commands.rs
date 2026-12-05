@@ -1549,6 +1549,9 @@ impl Studio {
         }
         if t != self.tool {
             self.auto_hide_agent();
+            // (No half-drawn line or picked point carried into or out of a
+            // tool: back in, nothing is pinned.)
+            self.drop_half_done();
         }
         if self.tool == Tool::Text && t != Tool::Text {
             self.finish_typing();

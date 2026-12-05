@@ -62,6 +62,8 @@ pub struct ViewTools {
     /// first end of a closing line (Shift+N).
     pub scratch_from: Option<zigzag::geom::P>,
     pub scratch_rungs: Vec<(zigzag::geom::P, zigzag::geom::P)>,
+    /// An angle line clicked (N from scratch): lit; Delete takes it away.
+    pub rung_pick: Option<(zigzag::geom::P, zigzag::geom::P)>,
     pub scratch_made: Option<usize>,
     /// The stroke being built's label (in its satin's id), to find its
     /// satin again even after an undo.
@@ -230,6 +232,7 @@ impl Default for ViewTools {
             rail_from: None,
             scratch_from: None,
             scratch_rungs: Vec::new(),
+            rung_pick: None,
             scratch_made: None,
             scratch_label: None,
             close_from: None,

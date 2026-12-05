@@ -1009,6 +1009,19 @@ impl Studio {
             || v.edge_first.is_some()
             || !v.walk.is_empty()
             || !v.fit_area.is_empty()
+            || v.rung_pick.is_some()
+            || !v.scratch_rungs.is_empty()
+    }
+
+    /// Escape: what's half done let go of, and the stroke being built with
+    /// N let go of too (its satin stays; click it to carry it on).
+    pub(crate) fn let_go(&mut self) {
+        self.drop_half_done();
+        let v = &mut self.view_tools;
+        v.scratch_rungs.clear();
+        v.scratch_made = None;
+        v.scratch_label = None;
+        v.rung_pick = None;
     }
 
     pub(crate) fn drop_half_done(&mut self) {
@@ -1030,6 +1043,7 @@ impl Studio {
         v.split_from = None;
         v.split_on = None;
         v.split_pick = None;
+        v.rung_pick = None;
         v.fit_area.clear();
         v.edge_first = None;
         v.walk.clear();

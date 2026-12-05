@@ -1117,11 +1117,10 @@ impl Studio {
                 // ending on it.
                 match self.structural(|d| d.add_split(i, a, q)) {
                     Ok(()) => {
-                        // Carried on from here, point after point, to follow
-                        // a curve; the last point clicked again finishes.
-                        self.view_tools.split_from = Some(q);
-                        self.view_tools.split_on = Some(uid);
-                        self.status = tr("Wall on your line (green). Keep clicking to carry it on; Escape lets go of the line so you can start another (Escape again leaves Y). Shift-click a wall to make it a cut (pink, separate objects).").into();
+                        // Two clicks, one wall: let go, ready for the next.
+                        self.view_tools.split_from = None;
+                        self.view_tools.split_on = None;
+                        self.status = tr("Wall drawn (green). Click for the next one; click a wall then Delete to take it away; Shift-click a wall to make it a cut (pink, separate objects).").into();
                     }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
                 }
