@@ -1592,6 +1592,15 @@ impl Studio {
         let native = self.native_menu_active();
         let mut todo = Vec::new();
         let mut shape = None;
+        // Shift+S: Pink select — taken before the plain S (Satin) shortcut,
+        // which would match it too.
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::S))
+        {
+            self.set_tool(Tool::PinkSelect);
+            self.status = tr("Pink select: point at a piece — it lights up pink. Click to select it.").into();
+            return;
+        }
         // Shift+C is the Anchor Point tool: taken before the plain C (Contour)
         // shortcut, which would match it too.
         if !ctx.egui_wants_keyboard_input()

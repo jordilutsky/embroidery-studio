@@ -60,6 +60,7 @@ mod rails;
 mod walk;
 mod crossings;
 mod scratch;
+mod pink;
 mod tool_matrix;
 mod pen;
 mod perf_bench;

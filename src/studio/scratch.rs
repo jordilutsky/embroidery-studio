@@ -355,6 +355,7 @@ impl Studio {
     /// red lines along the front stroke's edges (where the back one should
     /// stop). No pop-ups. A click picks one (lit); Delete takes it away,
     /// Return keeps it (two green walls). Whether the click was taken.
+    #[allow(dead_code)]
     fn crossing_hints(&mut self, resp: &egui::Response, painter: &egui::Painter, rect: Rect, srcs: &[usize]) -> bool {
         let found: Vec<zigzag::document::Junction> = self
             .junctions_now_of(Some(srcs))
@@ -436,6 +437,7 @@ impl Studio {
     }
 
     /// A click on a crossing suggestion (with no line being drawn): picked.
+    #[allow(dead_code)]
     fn crossing_click(&mut self, resp: &egui::Response, over: Option<P>) -> bool {
         if !resp.clicked() || self.view_tools.scratch_from.is_some() || self.view_tools.close_from.is_some() {
             return false;
@@ -607,9 +609,8 @@ impl Studio {
         }
         // Crossings: suggested quietly (red lines, no questions). Click one:
         // Delete takes it away, Return keeps it as a wall.
-        if self.crossing_hints(resp, painter, rect, srcs) {
-            return;
-        }
+        // (Crossing suggestions: off — Jordi closes off crossings herself,
+        // with Y.)
         // The pink outline, and the closing lines.
         for r in &scr {
             if r.len() >= 2 {

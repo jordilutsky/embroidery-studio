@@ -256,35 +256,96 @@ fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
     }
 }
 
-/// A red dashed crossing suggestion clicked: two buttons beside it — Make
-/// walls (the stroke underneath stops there) and Delete (taken away). In N
-/// and in Y.
+/// No crossing suggestions (red dashes) any more: Jordi closes off
+/// crossings herself. A click where one would be draws as usual.
 #[test]
-fn a_crossing_suggestion_clicked_offers_make_walls_and_delete() {
+fn no_crossing_suggestions_are_shown() {
     const PLUS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="plus_skip" fill="#123456" d="M28 10 L32 10 L32 28 L50 28 L50 32 L32 32 L32 50 L28 50 L28 32 L10 32 L10 28 L28 28 Z"/>
     </svg>"##;
     for key in [Key::N, Key::Y] {
-        for choice in ["Make walls", "Delete"] {
-            let mut h = harness(PLUS);
-            h.state_mut().set_selection(&[0]);
-            h.run_steps(1);
-            h.key_press(key);
-            h.run_steps(3);
-            let j = h.state().doc.junctions().into_iter().next().expect("the plus has a crossing");
-            let (a, b) = j.ways[j.suggested][0];
-            click(&mut h, a.lerp(b, 0.5));
-            assert!(h.state().view_tools.crossing_pick.is_some(), "{key:?}: picked: {}", h.state().status);
-            h.get_by_label(choice).click();
-            h.run_steps(3);
-            let s = h.state();
-            assert!(s.view_tools.crossing_pick.is_none(), "{key:?} {choice}: done");
-            if choice == "Make walls" {
-                assert_eq!(walls(&h), 2, "{key:?}: two walls: {}", h.state().status);
+        let mut h = harness(PLUS);
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(1);
+        h.key_press(key);
+        h.run_steps(3);
+        let j = h.state().doc.junctions().into_iter().next().expect("the plus has a crossing");
+        let (a, b) = j.ways[j.suggested][0];
+        click(&mut h, a.lerp(b, 0.5));
+        assert!(h.state().view_tools.crossing_pick.is_none(), "{key:?}: no suggestion to pick");
+    }
+}
+
+/// Jordi's test for Pink select (Shift+S): a square cut out of a shape
+/// (with Y walls made a cut, and with Shift+Y): pointed at, just the
+/// square lights up pink; pointed at the ring round it, just the ring.
+/// A click selects that one. Also a shape split in half, Y then Shift+Y:
+/// each half lights up on its own.
+#[test]
+fn pink_select_lights_up_just_the_piece_under_the_pointer() {
+    for kind in KINDS {
+        for way in ["Y walls then Shift+Y", "Shift+Y"] {
+            let mut h = harness(&svg(kind));
+            let (lo, hi) = bounds(&h, 0);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let sq = [at(0.25, 0.3), at(0.75, 0.3), at(0.75, 0.6), at(0.25, 0.6)];
+            if way == "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
             } else {
-                assert_eq!(walls(&h), 0, "{key:?}");
-                assert_eq!(s.view_tools.crossing_gone.len(), 1, "{key:?}: taken away");
+                h.key_press(Key::Y);
             }
+            h.run_steps(2);
+            click(&mut h, sq[0]);
+            alt_click(&mut h, sq[1]);
+            alt_click(&mut h, sq[2]);
+            alt_click(&mut h, sq[3]);
+            click(&mut h, sq[0]);
+            if way != "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+                h.run_steps(2);
+                click(&mut h, sq[0].lerp(sq[1], 0.5));
+            }
+            assert_eq!(h.state().doc.shapes.len(), 2, "{kind} / {way}: cut out: {}", h.state().status);
+            h.key_press_modifiers(Modifiers::SHIFT, Key::S);
+            h.run_steps(2);
+            assert_eq!(h.state().tool, Tool::PinkSelect, "{kind} / {way}");
+            // The square's middle: just the square, lit.
+            h.hover_at(screen(&h, at(0.5, 0.45)));
+            h.run_steps(2);
+            let (_, area) = h.state().view_tools.pink_hover.clone().expect("lit");
+            let bx = |a: &Vec<Vec<P>>| a.iter().flatten().fold((P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN)), |(l, u), p| (P::new(l.x.min(p.x), l.y.min(p.y)), P::new(u.x.max(p.x), u.y.max(p.y))));
+            let (l, u) = bx(&area);
+            assert!(l.dist(sq[0]) < 2.0 && u.dist(sq[2]) < 2.0, "{kind} / {way}: just the square: {l:?} {u:?}");
+            // Clicked: that one selected.
+            click(&mut h, at(0.5, 0.45));
+            let sel = h.state().sel_indices();
+            assert_eq!(sel.len(), 1, "{kind} / {way}");
+            let (sl, su) = crate::pieces::tests::bounds(h.state(), sel[0]);
+            assert!(sl.dist(sq[0]) < 2.0 && su.dist(sq[2]) < 2.0, "{kind} / {way}: the square selected");
+            // The ring round it: just the ring (its box the whole shape's,
+            // with the square a hole in it).
+            h.hover_at(screen(&h, at(0.1, 0.1)));
+            h.run_steps(2);
+            let (_, ring) = h.state().view_tools.pink_hover.clone().expect("lit");
+            let (l, u) = bx(&ring);
+            assert!(l.dist(lo) < 2.0 && u.dist(hi) < 2.0, "{kind} / {way}: the ring: {l:?} {u:?}");
+            assert_eq!(ring.len(), 2, "{kind} / {way}: the ring has the square as a hole");
         }
+        // Split in half: Y wall across, then Shift+Y on it — each half lit alone.
+        let mut h = harness(&svg(kind));
+        let (lo, hi) = bounds(&h, 0);
+        let y = (lo.y + hi.y) / 2.0;
+        h.key_press(Key::Y);
+        h.run_steps(2);
+        click(&mut h, P::new(lo.x, y));
+        click(&mut h, P::new(hi.x, y));
+        // Even before it's cut, the walled-off halves light up on their own.
+        h.key_press_modifiers(Modifiers::SHIFT, Key::S);
+        h.run_steps(2);
+        h.hover_at(screen(&h, P::new((lo.x + hi.x) / 2.0, lo.y + (hi.y - lo.y) * 0.25)));
+        h.run_steps(2);
+        let (_, top) = h.state().view_tools.pink_hover.clone().expect("lit");
+        let maxy = top.iter().flatten().map(|p| p.y).fold(f64::MIN, f64::max);
+        assert!((maxy - y).abs() < 2.0, "{kind}: just the top half lit: down to {maxy} (wall at {y})");
     }
 }

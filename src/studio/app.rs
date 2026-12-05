@@ -107,6 +107,10 @@ pub enum Tool {
     /// Split (Y): click a point on one rail of a satin, then on the other:
     /// cut across there, two satins each ending on the line.
     Split,
+    /// Pink select (Shift+S): the area under the pointer lights up pink —
+    /// just that piece (an object, or the part of one its walls close
+    /// off) — and a click selects it.
+    PinkSelect,
     /// Walking (W): click out a path of running stitches the needle walks
     /// along, uncut, into the satin that covers it; W again to finish.
     Walk,
@@ -484,6 +488,7 @@ impl Studio {
                     "Y" => Tool::Split,
                     "W" => Tool::Walk,
                     "crossings" => Tool::Crossings,
+                    "pink" => Tool::PinkSelect,
                     "X" => Tool::NeedleFit,
                     _ => s.tool,
                 };
@@ -2876,7 +2881,7 @@ impl Studio {
         // the Select tool.
         if matches!(
             self.tool,
-            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Walk | Tool::Crossings | Tool::NeedleFit
+            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::PinkSelect | Tool::Walk | Tool::Crossings | Tool::NeedleFit
         ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
             if self.half_done() {

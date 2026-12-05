@@ -194,6 +194,20 @@ impl Document {
             .map(|r| vec![r.clone()])
     }
 
+    /// Filled shape `i`'s pieces: its area cut by its walls (the lines Y
+    /// drew), or its parts as they are when it has none.
+    pub fn walled_pieces(&self, i: usize) -> Option<Vec<Vec<Polyline>>> {
+        let (rings, rule) = self.fill_area(i).ok()?;
+        let walls: Vec<Polyline> = self.shapes[i]
+            .params
+            .splits
+            .iter()
+            .flatten()
+            .map(|l| vec![P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)])
+            .collect();
+        Some(if walls.is_empty() { boolean::parts(&rings, rule) } else { boolean::slice(&rings, rule, &walls) })
+    }
+
     /// Filled shape `i` cut along the line `a`–`b` (Shift+Y) into objects
     /// of their own: the first piece keeps the object, every other piece is
     /// a copy with the same thread and stitch. Pieces that no longer touch

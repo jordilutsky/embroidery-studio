@@ -60,6 +60,7 @@ pub const TOOLS: [Tool; 30] = [
     Tool::Rails,
     Tool::AngleLines,
     Tool::Split,
+    Tool::PinkSelect,
     Tool::Walk,
     Tool::Crossings,
     Tool::NeedleFit,
@@ -325,6 +326,17 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "Shift+Y: the same, and the thread is trimmed at the line (a red cut, removable like any other).",
             ],
         ),
+        Tool::PinkSelect => (
+            "Pink Select",
+            "Shift+S",
+            None,
+            "Point at a piece: it lights up pink. Click: it's selected.",
+            &[
+                "Just the piece under the pointer: an object, or the part of one its walls (Y) close off.",
+                "A shape cut out of another (Shift+Y) lights up on its own; so does the ring round it.",
+                "Return with a walled-off part picked: it becomes its own object.",
+            ],
+        ),
         Tool::Walk => (
             "Walking",
             "W",
@@ -432,6 +444,7 @@ pub fn icon(t: Tool) -> Icon {
         Tool::Rails => Icon::Rails,
         Tool::AngleLines => Icon::AngleLines,
         Tool::Split => Icon::Split,
+        Tool::PinkSelect => Icon::Select,
         Tool::Walk => Icon::Walk,
         Tool::Crossings => Icon::Crossings,
         Tool::NeedleFit => Icon::PathEraser,

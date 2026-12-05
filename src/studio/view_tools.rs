@@ -171,6 +171,11 @@ pub struct ViewTools {
     pub crossings: Option<(u64, Option<Vec<usize>>, Vec<zigzag::document::Junction>)>,
     /// What's sewn under the shapes being built on, worked out once a plan.
     pub sewn_under_memo: Option<(u64, Vec<usize>, Vec<usize>)>,
+    /// Pink select: the piece under the pointer (its object's uid, its
+    /// area), lit pink.
+    pub pink_hover: Option<(usize, Vec<Vec<zigzag::geom::P>>)>,
+    /// Pink select: an object's pieces (cut by its walls), once a plan.
+    pub pink_parts: Option<(u64, usize, Vec<Vec<Vec<zigzag::geom::P>>>)>,
     /// Crossing suggestions (red, N) deleted: their centres.
     pub crossing_gone: Vec<zigzag::geom::P>,
     /// The crossing suggestion clicked: its centre (Delete / Return).
@@ -289,6 +294,8 @@ impl Default for ViewTools {
             crossing_gone: Vec::new(),
             crossing_pick: None,
             sewn_under_memo: None,
+            pink_hover: None,
+            pink_parts: None,
             crossings: None,
             points: false,
             gpu_stitches: true,
@@ -799,6 +806,7 @@ impl Studio {
                 self.section_dots(ui, painter, rect);
             }
             Tool::Crossings => self.crossings_canvas(ui, painter, rect),
+            Tool::PinkSelect => self.pink_select_canvas(ui, resp, painter, rect),
             Tool::NeedleFit => self.needle_fit_canvas(ui, resp, painter, rect),
             Tool::Blob => self.blob_canvas(ui, resp, painter, rect),
             Tool::ShapeBuilder => self.builder_canvas(ui, resp, painter, rect),
