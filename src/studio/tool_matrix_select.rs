@@ -808,8 +808,8 @@ fn a_beam_on_an_a_frame_split_up_and_each_piece_given_its_own_stitch() {
     // Across the beam near its left end.
     let beam = (0..2).min_by(|&a, &b| bounds(&h, a).0.y.total_cmp(&bounds(&h, b).0.y)).unwrap();
     let _ = beam;
-    click(&mut h, at(20.0, 26.0));
-    click(&mut h, at(20.0, 40.0));
+    click(&mut h, at(20.0, 29.6));
+    click(&mut h, at(20.0, 36.4));
     assert_eq!(h.state().doc.shapes.len(), 3, "the beam cut: {}", h.state().status);
     // Each piece: Shift+S, click it, a stitch.
     h.key_press_modifiers(Modifiers::SHIFT, Key::S);
