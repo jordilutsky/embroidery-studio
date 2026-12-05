@@ -60,7 +60,10 @@ fn hits(path: &BezPath, wall: &[P]) -> Vec<Hit> {
                             let t = t0 + (t1 - t0) * f;
                             (t, bezier::cubic_at(&c, t))
                         };
-                        if out.iter().all(|h| h.p.dist(p) > ONE) {
+                        // (One crossing per point of each ring: a wall through
+                        // a corner meets both its segments there. Another
+                        // ring touching at that point has its own.)
+                        if out.iter().all(|h| h.s != s || h.p.dist(p) > ONE) {
                             out.push(Hit { s, a, t, p, along: w as f64 + u });
                         }
                     }
@@ -290,6 +293,18 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
     let w = reached(wall);
     let mut hs = hits(&path, &w);
     hs.sort_by(|x, y| x.along.total_cmp(&y.along));
+    // (Where the wall only touches a ring — at a corner, or along a
+    // curve's side — and doesn't go through it, it's no crossing.)
+    let near_along = |x: f64, d: f64| {
+        let k = (x.floor() as usize).min(w.len() - 2);
+        let len = w[k].dist(w[k + 1]).max(1e-9);
+        let f = (x - k as f64 + d / len).clamp(0.0, 1.0);
+        w[k].lerp(w[k + 1], f)
+    };
+    hs.retain(|h| {
+        let own = std::slice::from_ref(&rings[h.s]);
+        point_inside(own, FillRule::EvenOdd, near_along(h.along, -0.4)) != point_inside(own, FillRule::EvenOdd, near_along(h.along, 0.4))
+    });
     if hs.len() < 2 || hs.len() % 2 != 0 {
         if std::env::var_os("TQ_TIME").is_some() { eprintln!("        crossings: {}", hs.len()); }
         { why("crossings: odd or fewer than two"); return None; }
