@@ -14,6 +14,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use zigzag::geom::P;
 use zigzag::i18n::tr;
+use zigzag::trn;
 use zigzag::params::Kind;
 
 const PINK: Color32 = Color32::from_rgb(236, 72, 153);
@@ -217,6 +218,14 @@ fn nearest(rings: &[Vec<P>], q: P) -> Option<(P, f64)> {
     best
 }
 
+/// A stroke's angle lines closed round a ring: the last is the first again.
+fn scratch_closed(rungs: &[(P, P)]) -> bool {
+    rungs.len() >= 4 && {
+        let (f, l) = (rungs[0], rungs[rungs.len() - 1]);
+        f.0.dist(l.0) < 0.5 && f.1.dist(l.1) < 0.5
+    }
+}
+
 impl Studio {
     /// The shapes N builds on from scratch: the selected filled shapes
     /// shown hollow (not sewn).
@@ -289,6 +298,39 @@ impl Studio {
         self.view_tools.scratch_from = None;
         self.status = tr("Carrying on this stroke: click across for more angle lines; it stays one satin.").into();
         true
+    }
+
+    /// N: a click (or, while building a stroke, a double-click) on a satin
+    /// built by hand that isn't the stroke being built: that one carried
+    /// on. Whether it was.
+    pub(crate) fn carry_on_click(&mut self, rect: egui::Rect, resp: &egui::Response) -> bool {
+        let srcs = self.scratch_shapes();
+        if !srcs.is_empty() && !resp.double_clicked() {
+            return false;
+        }
+        let pos = resp.interact_pointer_pos();
+        let Some((uid, _)) = self.piece_at(rect, pos) else { return false };
+        if self.view_tools.scratch_made == Some(uid) {
+            return false;
+        }
+        let Some(m) = self.doc.shapes.iter().position(|s| s.uid == uid) else { return false };
+        // (The one selected: its rails are being edited.)
+        if self.sel_indices().contains(&m) {
+            return false;
+        }
+        let s = &self.doc.shapes[m];
+        if s.params.rails.is_none() || !s.id.contains("scratch") {
+            return false;
+        }
+        // (A double-click right on a wall is the wall's: picked as an end.)
+        if let Some(q) = pos.map(|p| self.view.to_design(rect, p))
+            && !srcs.is_empty()
+            && self.scratch_closes(&srcs).iter().any(|&(a, b)| project(a, b, q).1 < 5.0)
+        {
+            return false;
+        }
+        self.view_tools.scratch_from = None;
+        self.carry_on_stroke(m)
     }
 
     fn scratch_rings(&self, srcs: &[usize]) -> Vec<Vec<P>> {
@@ -615,10 +657,11 @@ impl Studio {
         // Shift+Y: a line across a satin made here cuts it in two (two
         // objects, each ending on the line). Plain Y draws a wall (as
         // Shift+N does).
-        if self.tool == Tool::Split && ui.input(|i| i.modifiers.shift) || self.view_tools.split_from.is_some() && self.tool == Tool::Split {
+        if self.tool == Tool::Split && (self.view_tools.split_trim || ui.input(|i| i.modifiers.shift)) || self.view_tools.split_from.is_some() && self.tool == Tool::Split {
+            let cut = Color32::from_rgb(255, 60, 170);
             if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
-                painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, Color32::from_rgb(255, 140, 0)));
-                painter.circle_filled(to_s(a), 4.5, Color32::from_rgb(255, 140, 0));
+                painter.line_segment([to_s(a), to_s(snap.unwrap_or(h))], Stroke::new(2.5, cut));
+                painter.circle_filled(to_s(a), 4.5, cut);
             }
             if !resp.clicked() {
                 return;
@@ -628,7 +671,7 @@ impl Studio {
                 Some(a) if a.dist(q) > 1.0 => self.y_cut_made(a, q),
                 _ => {
                     self.view_tools.split_from = Some(q);
-                    self.status = tr("Shift+Y: now Shift+click on the other side of the satin. It's cut in two along your line.").into();
+                    self.status = tr("Shift+Y: now click on the other side. It's cut in two along your line (Escape lets go of the point).").into();
                 }
             }
             return;
@@ -652,6 +695,16 @@ impl Studio {
             }
             return;
         };
+        // Y: a click on a wall, with no line being drawn: it's picked (lit),
+        // and Delete takes it away. Every line clickable.
+        if close_only && self.view_tools.close_from.is_none() {
+            if let Some(h) = self.view_tools.split_hover {
+                self.view_tools.split_pick = Some(h);
+                self.status = tr("Wall picked: Delete takes it away. Escape lets go.").into();
+                return;
+            }
+        }
+        self.view_tools.split_pick = None;
         self.scratch_click(srcs, q, shift);
     }
 
@@ -674,7 +727,7 @@ impl Studio {
                     return Ok(());
                 }
             }
-            anyhow::bail!("{}", tr("the line doesn't cross a satin made here: draw it from one side of the satin to the other"))
+            anyhow::bail!("{}", tr("the line doesn't cross a satin made here"))
         });
         match (done, made) {
             (Ok(()), Some((_, second))) => {
@@ -685,7 +738,29 @@ impl Studio {
                 self.select_index(Some(second));
                 self.status = tr("Split: two satins now, each ending on your line.").into();
             }
-            (Err(e), _) => self.status = format!("{}: {e}", tr("Couldn't split it")),
+            (Err(_), _) => {
+                // No satin made here under the line: the shape itself cut in
+                // two (whatever its stitch) — just cut.
+                let srcs = self.scratch_shapes();
+                let mut made = Vec::new();
+                let done = self.structural(|d| {
+                    for &k in srcs.iter().rev() {
+                        if let Ok(m) = d.cut_shape_along(k, a, b) {
+                            made = m;
+                            return Ok(());
+                        }
+                    }
+                    anyhow::bail!("{}", tr("the line has to cross the shape from one side to the other"))
+                });
+                match done {
+                    Ok(()) => {
+                        self.view_tools.cut_flash = Some(((a, b), std::time::Instant::now()));
+                        self.set_selection(&made);
+                        self.status = trn!("Cut into {n} object along your line.", "Cut into {n} objects along your line.", n = made.len());
+                    }
+                    Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't cut it")),
+                }
+            }
             _ => {}
         }
     }
@@ -763,6 +838,22 @@ impl Studio {
             self.view_tools.scratch_from = Some(a);
             return;
         }
+        // Round a ring and back to the first angle line (within 3 mm of
+        // it): the ring is closed — the rails run on from the last line to
+        // the first, all the way round.
+        let rungs = &self.view_tools.scratch_rungs;
+        if rungs.len() >= 3 && !scratch_closed(rungs) {
+            let f = rungs[0];
+            let reach = 30.0;
+            if (a.dist(f.0) < reach && q.dist(f.1) < reach) || (a.dist(f.1) < reach && q.dist(f.0) < reach) {
+                self.view_tools.scratch_rungs.push(f);
+                self.scratch_rebuild(srcs);
+                if self.view_tools.scratch_made.is_some() {
+                    self.status = tr("Closed all the way round. Click across to add an angle line anywhere; Return starts the next stroke.").into();
+                }
+                return;
+            }
+        }
         self.view_tools.scratch_rungs.push((a, q));
         if self.view_tools.scratch_rungs.len() >= 2 {
             self.scratch_order(srcs);
@@ -824,7 +915,14 @@ impl Studio {
         }
         let (last, rest) = rungs.split_last().unwrap();
         let mut best: Option<(f64, Vec<(P, P)>)> = None;
-        for at in 0..=rest.len() {
+        // (A closed ring: the new line goes between two of its lines, never
+        // outside the first or last, which are the same line. Otherwise
+        // from the end back: a tie goes after the last, the way the stroke
+        // is being drawn — not before the first, which left a ring's gap
+        // forever one line short of closing.)
+        let closed = scratch_closed(rest);
+        let spots: Vec<usize> = if closed { (1..rest.len()).rev().collect() } else { (0..=rest.len()).rev().collect() };
+        for at in spots {
             let mut seq = rest.to_vec();
             seq.insert(at, *last);
             if let Some((_, _, _, len)) = self.scratch_rails(srcs, &seq)
@@ -1151,6 +1249,57 @@ mod tests {
         (0..s.doc.shapes.len())
             .filter(|&k| s.doc.shapes[k].id.contains("_scratch") && s.doc.shapes[k].params.rails.is_some())
             .collect()
+    }
+
+    /// A ring (an octagon round an octagon counter), Don't Stitch.
+    const RING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="ring_skip" fill="#123456" fill-rule="evenodd" d="M80.0000 62.4264 L62.4264 80.0000 L37.5736 80.0000 L20.0000 62.4264 L20.0000 37.5736 L37.5736 20.0000 L62.4264 20.0000 L80.0000 37.5736 Z M74.0000 59.9411 L59.9411 74.0000 L40.0589 74.0000 L26.0000 59.9411 L26.0000 40.0589 L40.0589 26.0000 L59.9411 26.0000 L74.0000 40.0589 Z"/>
+    </svg>"##;
+
+    #[test]
+    fn angle_lines_all_the_way_round_a_ring_close_it_and_stay_inside_it() {
+        let mut s = studio_with(RING);
+        s.structural(|d| {
+            d.shapes[0].params.kind = Some(Kind::Skip);
+            Ok(())
+        })
+        .unwrap();
+        s.replan();
+        s.select_index(Some(0));
+        let c = P::new(500.0, 500.0);
+        let dir = |k: usize| {
+            let t = (45.0 * k as f64).to_radians();
+            P::new(t.cos(), t.sin())
+        };
+        // Round the ring, one angle line in the middle of each side; then
+        // back across the first one (a little off it, as by hand).
+        for k in 0..8 {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, c + dir(k) * 300.0, false);
+            s.scratch_click(&srcs, c + dir(k) * 240.0, false);
+        }
+        let srcs = s.scratch_shapes();
+        s.scratch_click(&srcs, c + dir(0) * 300.0 + P::new(0.0, 8.0), false);
+        s.scratch_click(&srcs, c + dir(0) * 240.0 + P::new(0.0, 8.0), false);
+        assert_eq!(s.view_tools.scratch_rungs.len(), 9, "closed: the first line again at the end");
+        s.replan();
+        let m = made(&s);
+        assert_eq!(m.len(), 1, "one satin: {}", s.status);
+        let pts: Vec<P> = s.design.blocks.iter().flat_map(|b| b.runs.iter()).flat_map(|r| r.pts.iter().copied()).collect();
+        assert!(pts.len() > 100, "sewn: {}", pts.len());
+        // Every stitch inside the band (pull comp aside: 0.5 mm).
+        let reach = |q: P| (0..8).map(|k| { let v = q - c; v.x * dir(k).x + v.y * dir(k).y }).fold(f64::MIN, f64::max);
+        for &q in &pts {
+            let r = reach(q);
+            assert!(r <= 300.0 + 5.0, "a stitch outside the ring at {q:?} ({r:.1})");
+            assert!(r >= 240.0 - 5.0, "a stitch in the counter at {q:?} ({r:.1})");
+        }
+        // All the way round: stitches between the last line and the first.
+        let gap = pts.iter().any(|&q| {
+            let a = (q.y - c.y).atan2(q.x - c.x).to_degrees().rem_euclid(360.0);
+            a > 330.0 && a < 355.0
+        });
+        assert!(gap, "the ring is closed: sewn between the last angle line and the first");
     }
 
     #[test]

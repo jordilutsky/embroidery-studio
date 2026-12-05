@@ -127,10 +127,19 @@ impl Studio {
         }
         // On a shape started from scratch: N draws angle lines on its
         // outline; Shift+N, and Y, close off a crossing.
-        if n_tool {
+        // N: a click on a satin built by hand earlier (not the stroke being
+        // built) carries that one on — new angle lines extend it. (While
+        // building another, double-click it: a single click is an angle
+        // line's end.)
+        if n_tool && (resp.double_clicked() || resp.clicked()) && self.carry_on_click(rect, resp) {
+            return;
+        }
+        // (Y here draws walls snapped onto the outline, as before; Shift+Y
+        // cuts.)
+        if n_tool || self.tool == Tool::Split {
             let srcs = self.scratch_shapes();
             if !srcs.is_empty() {
-                self.scratch_canvas(ui, resp, painter, rect, &srcs, false);
+                self.scratch_canvas(ui, resp, painter, rect, &srcs, self.tool == Tool::Split && !self.view_tools.split_trim);
                 return;
             }
         }
