@@ -911,3 +911,112 @@ fn rails_plus_widens_a_hand_built_satin() {
     let j = h.state().sel_index().unwrap_or(j);
     assert!((rw(&h, j) - w0 - 2.0).abs() < 0.6, "0.2 mm wider: {} for {w0}: {}", rw(&h, j), h.state().status);
 }
+
+/// Her O (octagon outside, octagon hole), Don't Stitch, ready for N.
+const HER_O: &str = "M35 20 L65 20 L80 35 L80 65 L65 80 L35 80 L20 65 L20 35 Z M38 30 L62 30 L70 38 L70 62 L62 70 L38 70 L30 62 L30 38 Z";
+
+/// Every stitch sewn is on the O (none off it, none across its hole).
+fn stitches_on_the_o(h: &Harness<'_, Studio>) -> Result<usize, String> {
+    let s = &h.state().doc.shapes[0];
+    let zigzag::svg::Geometry::Fill { rings, rule } = &s.geometry else { return Err("no O".into()) };
+    let near = |q: P| {
+        rings.iter().any(|r| {
+            (0..r.len()).any(|j| {
+                let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                let e = v - u;
+                let l2 = e.x * e.x + e.y * e.y;
+                let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                u.lerp(v, t).dist(q) < 6.0
+            })
+        })
+    };
+    let mut n = 0;
+    for b in &h.state().design.blocks {
+        for r in &b.runs {
+            for w in r.pts.windows(2) {
+                n += 1;
+                for t in [0.0, 0.5, 1.0] {
+                    let q = w[0].lerp(w[1], t);
+                    if !zigzag::geom::point_inside(rings, *rule, q) && !near(q) {
+                        return Err(format!("a stitch off the O: {:?} → {:?}", w[0], w[1]));
+                    }
+                }
+            }
+        }
+    }
+    Ok(n)
+}
+
+fn o_rung(h: &mut Harness<'_, Studio>, a: (f64, f64), b: (f64, f64)) {
+    click(h, P::new(a.0 * 10.0, a.1 * 10.0));
+    click(h, P::new(b.0 * 10.0, b.1 * 10.0));
+}
+
+/// N all the way round her O and back to the first angle line: closed,
+/// no gap, every stitch on the O.
+#[test]
+fn n_all_the_way_round_an_o_closes_it_with_no_gap() {
+    let mut h = harness(&shape_svg("o_skip", HER_O));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(2);
+    key(&mut h, Key::N);
+    settle(&mut h);
+    o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+    o_rung(&mut h, (80.0, 50.0), (70.0, 50.0));
+    o_rung(&mut h, (50.0, 80.0), (50.0, 70.0));
+    o_rung(&mut h, (20.0, 50.0), (30.0, 50.0));
+    o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+    settle(&mut h);
+    let made = h.state().view_tools.scratch_made.and_then(|u| h.state().doc.shapes.iter().position(|s| s.uid == u));
+    let m = made.unwrap_or_else(|| panic!("no satin: {}", h.state().status));
+    let path = h.state().doc.edit_path(m).unwrap();
+    assert!(path[0].closed && path[1].closed, "all the way round: a ring, no gap — {}", h.state().status);
+    for _ in 0..3 {
+        esc(&mut h);
+    }
+    settle(&mut h);
+    let n = stitches_on_the_o(&h).unwrap_or_else(|e| panic!("{e}"));
+    assert!(n > 50, "sewn: {n}");
+}
+
+/// Her move: N most of the way round the O, Return, a second stroke over
+/// the gap, then J: click each, Return — one satin, all the way round,
+/// every stitch still between the rails (nothing across the hole).
+#[test]
+fn j_joining_two_n_strokes_round_an_o_stays_within_the_rails() {
+    let mut h = harness(&shape_svg("o_skip", HER_O));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(2);
+    key(&mut h, Key::N);
+    settle(&mut h);
+    o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+    o_rung(&mut h, (80.0, 50.0), (70.0, 50.0));
+    o_rung(&mut h, (50.0, 80.0), (50.0, 70.0));
+    o_rung(&mut h, (20.0, 50.0), (30.0, 50.0));
+    pointer_away(&mut h);
+    key(&mut h, Key::Enter);
+    settle(&mut h);
+    o_rung(&mut h, (20.0, 50.0), (30.0, 50.0));
+    o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+    for _ in 0..3 {
+        esc(&mut h);
+    }
+    settle(&mut h);
+    let built: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&i| h.state().doc.shapes[i].params.rails.is_some()).collect();
+    assert_eq!(built.len(), 2, "two strokes: {}", h.state().status);
+    stitches_on_the_o(&h).unwrap_or_else(|e| panic!("before J: {e}"));
+    key(&mut h, Key::J);
+    settle(&mut h);
+    click(&mut h, P::new(750.0, 500.0));
+    click(&mut h, P::new(260.0, 260.0));
+    assert_eq!(h.state().view_tools.join_pieces.len(), 2, "both picked: {}", h.state().status);
+    pointer_away(&mut h);
+    key(&mut h, Key::Enter);
+    settle(&mut h);
+    let built: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&i| h.state().doc.shapes[i].params.rails.is_some()).collect();
+    assert_eq!(built.len(), 1, "one satin: {}", h.state().status);
+    let path = h.state().doc.edit_path(built[0]).unwrap();
+    assert!(path[0].closed && path[1].closed, "joined all the way round: a ring");
+    let n = stitches_on_the_o(&h).unwrap_or_else(|e| panic!("after J: {e}"));
+    assert!(n > 50, "sewn: {n}");
+}

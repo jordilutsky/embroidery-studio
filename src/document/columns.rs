@@ -577,7 +577,8 @@ impl Document {
         rail_a.extend_from_slice(&na[usize::from(na[0].dist(fa) < 1.0)..]);
         rail_b.extend_from_slice(&nb[usize::from(nb[0].dist(fb) < 1.0)..]);
         // The rails, then every rung of both.
-        let mut path: BezPath = vec![rail(&rail_a), rail(&rail_b)];
+        let (sa, sb) = rails_maybe_ring(&rail_a, &rail_b, (width * 0.5).clamp(6.0, 20.0));
+        let mut path: BezPath = vec![sa, sb];
         for (i, p) in [(a, &pa), (b, &pb)] {
             let (x, y) = self.shapes[i].params.rails.unwrap_or((1, 2));
             let (x, y) = (x as usize - 1, y as usize - 1);
@@ -676,7 +677,10 @@ impl Document {
             next.delete(k)?;
         }
         let i = next.shapes.iter().position(|s| s.uid == src).ok_or_else(|| anyhow!("the shape went away"))?;
-        let mut path = vec![rail(rail_a), rail(rail_b)];
+        // (Her last angle line on her first: all the way round, a ring.)
+        let across = rungs[0].0.dist(rungs[0].1).max(1.0);
+        let (sa, sb) = rails_maybe_ring(rail_a, rail_b, (across * 0.5).clamp(6.0, 20.0));
+        let mut path = vec![sa, sb];
         for &(a, b) in rungs {
             let (x, y) = rung_past(a, b);
             path.push(open(&[x, y]));
@@ -1658,6 +1662,25 @@ fn stays_on(sp: &SubPath, pts: &[P], tol: f64) -> bool {
         })
     };
     sp.segments().all(|(a, b)| bezier::sample(&sp.cubic(a, b), 16).into_iter().all(near))
+}
+
+/// Two rails, as subpaths; a ring when both come back round to where
+/// they began (within `tol`): the O sewn all the way round, no seam,
+/// both closed (so an angle line at the seam isn't read as both the start
+/// and the end, sending stitches across the whole shape).
+fn rails_maybe_ring(rail_a: &[P], rail_b: &[P], tol: f64) -> (SubPath, SubPath) {
+    let comes_back = |r: &[P]| r.len() > 3 && r[0].dist(r[r.len() - 1]) <= tol;
+    if comes_back(rail_a) && comes_back(rail_b) {
+        let ring = |r: &[P]| {
+            let mut v = r.to_vec();
+            v.pop();
+            let mut sp = rail(&v);
+            sp.closed = true;
+            sp
+        };
+        return (ring(rail_a), ring(rail_b));
+    }
+    (rail(rail_a), rail(rail_b))
 }
 
 fn open(pts: &[P]) -> SubPath {
