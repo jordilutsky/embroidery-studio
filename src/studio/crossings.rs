@@ -40,6 +40,7 @@ impl Studio {
     /// N from scratch: the crossings of the shapes being built on asked
     /// about right there (which stroke is in front), so the back one stops
     /// at the front one's edges — no satin on satin.
+    #[allow(dead_code)]
     pub(crate) fn scratch_crossings(&mut self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect, srcs: &[usize]) {
         let found = self.junctions_now();
         if !found.iter().any(|j| srcs.contains(&j.shape)) {

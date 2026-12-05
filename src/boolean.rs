@@ -245,7 +245,7 @@ pub fn offset_corners(rings: &[Polyline], r: FillRule, d: f64, round: bool) -> V
         return offset(rings, r, d);
     }
     let shapes = normalized(rings, r);
-    let style = OutlineStyle::new(d).line_join(LineJoin::Round(ARC));
+    let style = OutlineStyle::new(d).line_join(LineJoin::Round(0.2));
     from_shapes(shapes.outline(&style))
 }
 

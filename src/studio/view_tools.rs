@@ -144,6 +144,8 @@ pub struct ViewTools {
     /// A split line or wall clicked (Y) or pointed at (Y, N): its shape's
     /// uid and its ends. Delete takes it away, as if never drawn.
     pub split_pick: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
+    /// A cut just made (Shift+Y, or a wall Shift-clicked): shown pink a moment.
+    pub cut_flash: Option<((zigzag::geom::P, zigzag::geom::P), std::time::Instant)>,
     pub split_hover: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
     /// N / Z on a traced satin: the angle line whose end is being dragged
     /// (its place among those shown, and whether it's the end on the first
@@ -264,6 +266,7 @@ impl Default for ViewTools {
             split_from: None,
             split_on: None,
             split_pick: None,
+            cut_flash: None,
             split_hover: None,
             auto_rung: None,
             show_dots: false,
@@ -1410,6 +1413,9 @@ mod tests {
         h.run_steps(3);
         assert_eq!(h.state().hoop_dims(), (130.0, 180.0));
         assert_eq!(h.state().hoop_label(), before);
+        h.state_mut().doc.settings.hoop = (160.0, 155.5);
+        h.state_mut().replan();
+        h.run_steps(3);
         assert!(!h.state().design_over_hoop());
         let out = h.state().doc.to_svg().unwrap();
         assert!(out.contains("hoop=160x155.5"), "{out}");

@@ -6146,6 +6146,9 @@ impl Studio {
             Vec::new()
         };
         let mut rail_by: Option<f64> = None;
+        // An automatic satin (a filled shape): its width, by moving its
+        // edges out or in (each side half of it).
+        let mut grow_by: Option<f64> = None;
         let color_now = self.doc.shapes[i].color;
         let advanced = self.prefs.advanced;
         let pr = &mut self.doc.shapes[i].params;
@@ -6453,6 +6456,27 @@ impl Studio {
                         if !picked.is_empty() {
                             caption(ui, tr("picked points"));
                         }
+                    });
+                }
+                if filled && rail_w.is_none() && !pr.is_border() {
+                    fm.row(tr("Width"), |ui, _| {
+                        let id = egui::Id::new("grow-by");
+                        let mut step: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(0.2);
+                        if ui.small_button("−").on_hover_text(tr("Narrower: every edge moves in")).clicked() {
+                            grow_by = Some(-step);
+                        }
+                        ui.add(
+                            egui::DragValue::new(&mut step)
+                                .range(0.05..=10.0)
+                                .speed(0.05)
+                                .fixed_decimals(2)
+                                .suffix(" mm"),
+                        )
+                        .on_hover_text(tr("How much wider or narrower each click makes it (half on each side). Object › Offset / Inset… for a new shape around it."));
+                        if ui.small_button("+").on_hover_text(tr("Wider: every edge moves out")).clicked() {
+                            grow_by = Some(step);
+                        }
+                        ui.data_mut(|d| d.insert_temp(id, step));
                     });
                 }
                 value_row(
@@ -6859,6 +6883,19 @@ impl Studio {
         });
         if to_angle_tool {
             self.tool = Tool::Angle;
+        }
+        if let Some(by) = grow_by {
+            let idx = self.subjects();
+            match self.structural(|d| d.grow_in_place(&idx, by * 10.0 / 2.0, false)) {
+                Ok(()) => {
+                    self.status = if by > 0.0 {
+                        tr!("{mm} mm wider (edges moved out).", mm = format!("{by:.2}"))
+                    } else {
+                        tr!("{mm} mm narrower (edges moved in).", mm = format!("{:.2}", -by))
+                    };
+                }
+                Err(e) => self.status = tr!("Couldn't change the width: {error}", error = format!("{e:#}")),
+            }
         }
         if let Some(by) = rail_by {
             let only = (!picked.is_empty()).then_some(picked.as_slice());

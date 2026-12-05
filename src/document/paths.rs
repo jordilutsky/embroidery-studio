@@ -835,6 +835,28 @@ impl Document {
         self.offset_path_corners(indices, d, false)
     }
 
+    /// Filled shapes made bigger or smaller in place: every edge moved out
+    /// by `d` (design units; in, below 0), corners sharp or rounded. The
+    /// object stays itself (its stitch, thread, place in the order).
+    pub fn grow_in_place(&mut self, indices: &[usize], d: f64, round: bool) -> Result<()> {
+        let mut paths = Vec::new();
+        for &i in indices {
+            if !matches!(self.shapes.get(i).map(|s| &s.geometry), Some(Geometry::Fill { .. })) {
+                continue;
+            }
+            let (rings, rule) = self.area(i);
+            let path = bezier::from_rings(&boolean::offset_corners(&rings, rule, d, round), RESULT_TOL);
+            if path.is_empty() {
+                bail!("nothing left: it's narrower than that");
+            }
+            paths.push((i, path));
+        }
+        if paths.is_empty() {
+            bail!("select a filled shape");
+        }
+        self.set_paths(&paths)
+    }
+
     /// Where shape `i`'s offset by `d` (design units) would lie: a preview.
     pub fn offset_preview(&self, i: usize, d: f64, round: bool) -> Vec<Polyline> {
         let (rings, rule) = self.area(i);

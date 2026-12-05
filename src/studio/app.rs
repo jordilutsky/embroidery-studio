@@ -2867,9 +2867,14 @@ impl Studio {
             Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Walk | Tool::Crossings | Tool::NeedleFit
         ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
-            self.drop_half_done();
-            self.set_tool(Tool::Select);
-            self.status = tr("Let go: back to Select.").into();
+            if self.half_done() {
+                self.drop_half_done();
+                self.status = tr("Let go. Click to start another (Escape again leaves the tool).").into();
+            } else {
+                self.drop_half_done();
+                self.set_tool(Tool::Select);
+                self.status = tr("Back to Select.").into();
+            }
             return;
         }
         // Needle-Point Fit with a spot lassoed: Delete trims, Return closes

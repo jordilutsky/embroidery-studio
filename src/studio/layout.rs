@@ -152,6 +152,8 @@ pub struct LayoutState {
     pub offset_dialog: Option<f64>,
     /// Offset window: rounded corners (else sharp).
     pub offset_round: bool,
+    /// Offset window: change the shape itself (else a new shape).
+    pub offset_in_place: bool,
     /// The Round Corners window, when open.
     pub corner_dialog: Option<CornerDialog>,
     /// The Simplify window, when open.
@@ -1517,7 +1519,17 @@ impl Studio {
                     crate::theme::segmented(ui, "offset-corners", &mut c, &[(0, tr("Sharp")), (1, tr("Rounded"))]);
                     round = c == 1;
                 });
-                crate::theme::caption(ui, tr("A new shape around each selected object (or inside it), sewn just before it. The dashed line shows where."));
+                ui.horizontal(|ui| {
+                    ui.label(tr("Make"));
+                    let mut m: u8 = self.layout.offset_in_place as u8;
+                    crate::theme::segmented(ui, "offset-make", &mut m, &[(0, tr("A new shape")), (1, tr("This shape bigger / smaller"))]);
+                    self.layout.offset_in_place = m == 1;
+                });
+                crate::theme::caption(ui, if self.layout.offset_in_place {
+                    tr("The selected objects themselves move out (or in) by the distance: closes a gap. The dashed line shows where.")
+                } else {
+                    tr("A new shape around each selected object (or inside it), sewn just before it. The dashed line shows where.")
+                });
                 ui.add_space(crate::theme::space::S);
                 ui.allocate_ui_with_layout(
                     egui::vec2(ui.available_width(), 24.0),
@@ -1553,7 +1565,15 @@ impl Studio {
         if ok {
             self.layout.offset_dialog = None;
             if mm >= 0.05 {
-                self.offset_selected(signed);
+                if self.layout.offset_in_place {
+                    let idx = self.subjects();
+                    match self.structural(|d| d.grow_in_place(&idx, signed * 10.0, round)) {
+                        Ok(()) => self.status = tr!("Moved {distance} mm (the same objects).", distance = format!("{signed:+.2}")),
+                        Err(e) => self.status = tr!("Couldn't offset: {error}", error = format!("{e:#}")),
+                    }
+                } else {
+                    self.offset_selected(signed);
+                }
             }
         } else if cancel || !open {
             self.layout.offset_dialog = None;

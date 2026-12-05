@@ -35,6 +35,8 @@ const START: Color32 = Color32::from_rgb(52, 199, 89);
 /// Split lines and walls: bright green, apart from the pink outline and
 /// the yellow travel lines.
 const SPLIT: Color32 = Color32::from_rgb(0, 200, 80);
+/// A cut line (Shift+Y, or a wall Shift-clicked): pink.
+const CUT: Color32 = Color32::from_rgb(255, 60, 170);
 const RUNG: Color32 = Color32::from_rgb(37, 99, 235);
 /// An angle line's end: purple (not the red and green of a start and end).
 const ANGLE_DOT: Color32 = Color32::from_rgb(160, 90, 230);
@@ -113,12 +115,22 @@ impl Studio {
         // blue, under what's built on them.
         self.artwork_outlines(ui, painter, rect);
         self.split_lines(painter, rect);
+        // A cut just made: pink a moment, so it's plain where it was cut.
+        if let Some(((a, b), when)) = self.view_tools.cut_flash {
+            if when.elapsed().as_secs_f32() < 2.0 {
+                let ends = [self.view.to_screen(rect, a), self.view.to_screen(rect, b)];
+                painter.line_segment(ends, Stroke::new(3.0, CUT));
+                ui.ctx().request_repaint();
+            } else {
+                self.view_tools.cut_flash = None;
+            }
+        }
         // On a shape started from scratch: N draws angle lines on its
         // outline; Shift+N, and Y, close off a crossing.
-        if n_tool || self.tool == Tool::Split {
+        if n_tool {
             let srcs = self.scratch_shapes();
             if !srcs.is_empty() {
-                self.scratch_canvas(ui, resp, painter, rect, &srcs, self.tool == Tool::Split);
+                self.scratch_canvas(ui, resp, painter, rect, &srcs, false);
                 return;
             }
         }
@@ -129,7 +141,7 @@ impl Studio {
         // (The traced satin selected, or else the one under the pointer, or
         // the one a line's being drawn on.)
         // (Shift+Y cuts any filled shape; Y splits a satin.)
-        let any_fill = self.view_tools.split_trim;
+        let any_fill = self.tool == Tool::Split || self.view_tools.split_trim;
         let filled_satin = |s: &zigzag::svg::Shape| {
             (s.params.kind == Some(zigzag::params::Kind::Satin) || any_fill)
                 && s.params.rails.is_none()
@@ -924,10 +936,6 @@ impl Studio {
                 points.extend(zigzag::stitch::columns::inside_corner_points(&comp));
             }
         }
-        if ui.input(|k| k.key_pressed(egui::Key::Escape)) {
-            self.view_tools.split_from = None;
-            self.view_tools.split_on = None;
-        }
         let hover = resp.hover_pos();
         let near = |pos: Option<Pos2>| -> Option<P> {
             let pos = pos?;
@@ -965,7 +973,8 @@ impl Studio {
             painter.rect_stroke(sq, 0.0, Stroke::new(1.0, p.error), egui::StrokeKind::Inside);
         }
         if let (Some(a), Some(h)) = (self.view_tools.split_from, hover) {
-            painter.line_segment([to_s(a), hot.map_or(h, to_s)], Stroke::new(2.5, p.error));
+            let ink = if self.view_tools.split_trim { CUT } else { SPLIT };
+            painter.line_segment([to_s(a), hot.map_or(h, to_s)], Stroke::new(2.5, ink));
         }
         // A split line's point dragged: it moves; grabbed in the middle of
         // a straight bit: it bends into a curve (as walls do).
@@ -1020,6 +1029,34 @@ impl Studio {
             return;
         }
         let Some(at) = resp.interact_pointer_pos() else { return };
+        // Shift-click a wall (green): it turns into a cut (pink) — the shape
+        // separated there into objects of their own.
+        if ui.input(|k| k.modifiers.shift) && self.view_tools.split_from.is_none() {
+            let lines: Vec<(P, P)> = self.doc.shapes[i]
+                .params
+                .splits
+                .iter()
+                .flatten()
+                .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+                .collect();
+            if let Some(line) = lines.into_iter().find(|&(a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH) {
+                let mut made = Vec::new();
+                match self.structural(|d| {
+                    made = d.cut_at_wall(i, line)?;
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        self.view_tools.split_pick = None;
+                        self.view_tools.split_hover = None;
+                        self.view_tools.cut_flash = Some((line, std::time::Instant::now()));
+                        self.set_selection(&made);
+                        self.status = trn!("Cut line: separated into {n} object there.", "Cut line: separated into {n} objects there.", n = made.len());
+                    }
+                    Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't cut there")),
+                }
+                return;
+            }
+        }
         // Option-click a split line: it's taken away.
         if ui.input(|k| k.modifiers.alt) {
             let lines: Vec<(P, P)> = self.doc.shapes[i]
@@ -1075,7 +1112,7 @@ impl Studio {
                         // a curve; the last point clicked again finishes.
                         self.view_tools.split_from = Some(q);
                         self.view_tools.split_on = Some(uid);
-                        self.status = tr("Wall on your line. Keep clicking to carry it on round a curve; click the last point again to finish. Object › Separate at Walls makes the sections separate objects.").into();
+                        self.status = tr("Wall on your line (green). Keep clicking to carry it on; Escape lets go of the line so you can start another (Escape again leaves Y). Shift-click a wall to make it a cut (pink, separate objects).").into();
                     }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
                 }
@@ -1089,6 +1126,7 @@ impl Studio {
                     Ok(())
                 }) {
                     Ok(()) => {
+                        self.view_tools.cut_flash = Some(((a, q), std::time::Instant::now()));
                         self.set_selection(&made);
                         self.status = trn!("Cut into {n} object along your line.", "Cut into {n} objects along your line.", n = made.len());
                     }
@@ -1212,7 +1250,7 @@ impl Studio {
     /// drawn.
     fn split_lines(&self, painter: &egui::Painter, rect: Rect) {
         for s in &self.doc.shapes {
-            if s.params.hidden() || s.params.kind == Some(zigzag::params::Kind::Skip) {
+            if s.params.hidden() {
                 continue;
             }
             for l in s.params.splits.iter().flatten() {

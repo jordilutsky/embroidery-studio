@@ -227,6 +227,67 @@ impl Document {
         Ok(out.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
+    /// Filled shape `i` cut at one wall (Shift-click on a Y line): that
+    /// wall, and the walls joined end to end with it (a line carried on
+    /// round a curve), become a cut — the shape separated there into
+    /// objects of their own. Its other walls stay, each on the piece it's
+    /// in. Returns the pieces.
+    pub fn cut_at_wall(&mut self, i: usize, line: (P, P)) -> Result<Vec<usize>> {
+        let all: Vec<[f64; 4]> = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.splits.clone().unwrap_or_default();
+        let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+        let same = |l: &[f64; 4]| {
+            let (p, q) = ends(l);
+            (p.dist(line.0) < 2.0 && q.dist(line.1) < 2.0) || (p.dist(line.1) < 2.0 && q.dist(line.0) < 2.0)
+        };
+        let Some(first) = all.iter().position(same) else {
+            bail!("click on a wall (a green Y line)");
+        };
+        // The chain: walls sharing an end with one already in it.
+        let mut chain = vec![first];
+        loop {
+            let pts: Vec<P> = chain.iter().flat_map(|&k| { let (a, b) = ends(&all[k]); [a, b] }).collect();
+            let more: Vec<usize> = (0..all.len())
+                .filter(|k| !chain.contains(k))
+                .filter(|&k| { let (a, b) = ends(&all[k]); pts.iter().any(|p| p.dist(a) < 1.0 || p.dist(b) < 1.0) })
+                .collect();
+            if more.is_empty() { break; }
+            chain.extend(more);
+        }
+        let rest: Vec<[f64; 4]> = (0..all.len()).filter(|k| !chain.contains(k)).map(|k| all[k]).collect();
+        let (rings, rule) = self.fill_area(i)?;
+        let mut only = self.shapes[i].params.clone();
+        only.splits = Some(chain.iter().map(|&k| all[k]).collect());
+        let parts = crate::design::walled_parts(&only, &rings, rule)
+            .filter(|p| p.len() >= 2)
+            .ok_or_else(|| anyhow!("the wall has to cross the shape from one side to the other to cut it"))?;
+        let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+        let uid = self.shapes[i].uid;
+        self.shapes[i].params.splits = None;
+        self.shapes[i].params.pieces = None;
+        let mut made = vec![uid];
+        for part in &parts[1..] {
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let j = self.area_to_shape(like, part, kind)?;
+            made.push(self.shapes[j].uid);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        // The other walls: back on whichever piece holds their middle.
+        for (n, part) in parts.iter().enumerate() {
+            let keep: Vec<[f64; 4]> = rest
+                .iter()
+                .copied()
+                .filter(|l| { let (a, b) = ends(l); crate::geom::point_inside(part, FillRule::EvenOdd, (a + b) * 0.5) })
+                .collect();
+            if let Some(j) = self.shapes.iter().position(|s| s.uid == made[n]) {
+                self.shapes[j].params.splits = (!keep.is_empty()).then_some(keep);
+                self.shapes[j].params.pieces = None;
+            }
+        }
+        self.sync()?;
+        Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
     /// Filled shape `i` cut at its walls (the lines Y drew) into objects of
     /// their own, any kind; the walls are used up. Returns them all.
     pub fn separate_at_walls(&mut self, i: usize) -> Result<Vec<usize>> {
@@ -704,6 +765,30 @@ mod tests {
                 assert!((b - a - (hi - lo) / 2.0).abs() < 1.5, "{kind}: each half wide: {a}..{b}");
                 assert!(d.shapes[k].params.splits.is_none(), "{kind}: walls used up");
             }
+        }
+    }
+
+    #[test]
+    fn a_wall_shift_clicked_becomes_a_cut_and_the_other_walls_stay() {
+        for kind in ["fill", "skip", "satin"] {
+            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+                <rect id="sq {kind}" x="0" y="5" width="30" height="20" fill="#c00000"/>
+            </svg>"##);
+            let mut d = Document::from_svg(&svg, "t", None).unwrap();
+            let i = find(&d, "sq");
+            let (lo, hi) = xs(&d, i);
+            let third = (hi - lo) / 3.0;
+            let (a, b) = (lo + third, lo + 2.0 * third);
+            d.add_split(i, P::new(a, -1000.0), P::new(a, 1000.0)).unwrap();
+            d.add_split(i, P::new(b, -1000.0), P::new(b, 1000.0)).unwrap();
+            let line = {
+                let l = d.shapes[i].params.splits.as_ref().unwrap()[0];
+                (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
+            };
+            let made = d.cut_at_wall(i, line).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            assert_eq!(made.len(), 2, "{kind}: cut in two at the clicked wall only");
+            let walls: usize = made.iter().map(|&k| d.shapes[k].params.splits.as_ref().map_or(0, |s| s.len())).sum();
+            assert_eq!(walls, 1, "{kind}: the other wall stays, on its piece");
         }
     }
 

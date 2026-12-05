@@ -989,6 +989,28 @@ impl Studio {
     /// Everything half done in the satin-by-hand tools let go of: sections
     /// picked, a point or end picked, a line half drawn, a dot or angle line
     /// being dragged, a walking path being drawn, a cut picked.
+    /// Anything half done in the satin-by-hand tools (a line started, a
+    /// point picked): the first Escape lets go of just that.
+    pub(crate) fn half_done(&self) -> bool {
+        let v = &self.view_tools;
+        !v.join_pick.1.is_empty()
+            || !v.join_pieces.is_empty()
+            || v.join_point.is_some()
+            || v.join_end.is_some()
+            || v.join_from.is_some()
+            || v.rail_from.is_some()
+            || v.scratch_from.is_some()
+            || v.close_from.is_some()
+            || v.pick_start.is_some()
+            || v.rail_draw_from.is_some()
+            || v.rung_drag.is_some()
+            || v.split_from.is_some()
+            || v.split_pick.is_some()
+            || v.edge_first.is_some()
+            || !v.walk.is_empty()
+            || !v.fit_area.is_empty()
+    }
+
     pub(crate) fn drop_half_done(&mut self) {
         let v = &mut self.view_tools;
         v.join_pick.1.clear();
@@ -1007,6 +1029,8 @@ impl Studio {
         v.auto_rung = None;
         v.split_from = None;
         v.split_on = None;
+        v.split_pick = None;
+        v.fit_area.clear();
         v.edge_first = None;
         v.walk.clear();
         v.walk_drag = None;
