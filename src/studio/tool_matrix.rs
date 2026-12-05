@@ -68,6 +68,8 @@ fn click_px(h: &mut Harness<'_, Studio>, at: egui::Pos2) {
     h.drop_at(at);
     h.run_steps(2);
     // (What the click did, shown when a test fails.)
+    let layer = h.ctx.layer_id_at(at);
+    println!("  under the pointer: {layer:?}");
     let s = h.state();
     let v = &s.view_tools;
     println!(
@@ -855,6 +857,115 @@ fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
             let lit = s.layers_lit();
             assert!(lit.contains(&square) && lit.contains(&rest), "{what}: both pieces lit in Layers: {lit:?}");
             assert!(!lit.contains(&under), "{what}: the layer under it not lit");
+        }
+    }
+}
+
+/// Her box test, on a curved shape like hers (an automatic satin with
+/// curved sides, a fill, Don't Stitch), selected on top of another layer,
+/// with each new tool:
+/// - Y walls drawn as a box (Keep the line going), then Make it a cut →
+///   the box its own object; the rest keeps its curves exactly, the box a
+///   hole in it; Cmd+Z → back as it was, one shape.
+/// - Shift+Y straight round the box → cut out the same way.
+/// - Shift+S over the box → just the box lights; around it → just the
+///   ring; a click selects the one under the pointer.
+/// - Y walls as a box, a wall clicked → Delete beside it → that wall
+///   gone, nothing cut.
+#[test]
+fn her_box_test_on_a_curved_shape_with_every_new_tool() {
+    const CURVED: &str = "M15 30 Q35 10 60 30 L60 75 Q35 90 15 75 Z";
+    for kind in ["blob_satin", "blob_fill", "blob_skip"] {
+        for way in ["Y + Make it a cut", "Shift+Y", "Y + Delete"] {
+            let what = format!("{kind} / {way}");
+            let src = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+                  <path id="under_fill" fill="#888888" d="M5 5 L95 5 L95 95 L5 95 Z"/>
+                  <path id="{kind}" fill="#123456" d="{CURVED}"/>
+                </svg>"##
+            );
+            let mut h = harness(&src);
+            let before = h.state().doc.edit_path(1).unwrap();
+            let under_before = h.state().doc.edit_path(0).unwrap();
+            h.state_mut().set_selection(&[1]);
+            h.run_steps(1);
+            if way == "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            h.get_by_label("Keep the line going").click();
+            h.run_steps(2);
+            let (lo, hi) = bounds(&h, 1);
+            let at = |fx: f64, fy: f64| P::new(lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy);
+            let bx = [at(0.35, 0.4), at(0.65, 0.4), at(0.65, 0.6), at(0.35, 0.6)];
+            for &q in &bx {
+                click(&mut h, q);
+            }
+            click(&mut h, bx[0]);
+            assert!(!line_half_drawn(&h), "{what}: the box closed and let go: {}", h.state().status);
+            if way != "Shift+Y" {
+                assert_eq!(walls(&h), 4, "{what}: four green walls: {}", h.state().status);
+                let mid = bx[0].lerp(bx[1], 0.5);
+                click(&mut h, mid);
+                assert!(h.state().view_tools.split_pick.is_some(), "{what}: the wall picked: {}", h.state().status);
+                let near = screen(&h, mid);
+                if way == "Y + Delete" {
+                    click_button_near(&mut h, "Delete", near);
+                    assert_eq!(walls(&h), 3, "{what}: that wall gone: {}", h.state().status);
+                    assert_eq!(h.state().doc.shapes.len(), 2, "{what}: nothing cut");
+                    continue;
+                }
+                click_button_near(&mut h, "Make it a cut", near);
+            }
+            // Cut: the box its own object, the rest exactly as it was round
+            // its outside (every point and handle), the box a hole.
+            let s = h.state();
+            assert_eq!(s.doc.shapes.len(), 3, "{what}: cut out: {}", s.status);
+            assert_eq!(s.doc.edit_path(0).unwrap(), under_before, "{what}: the layer under it untouched");
+            let pieces = [1usize, 2];
+            let box_k = *pieces
+                .iter()
+                .find(|&&k| { let (a, b) = crate::pieces::tests::bounds(s, k); a.dist(bx[0]) < 2.0 && b.dist(bx[2]) < 2.0 })
+                .unwrap_or_else(|| panic!("{what}: a piece the box's size"));
+            let rest = if box_k == 1 { 2 } else { 1 };
+            let bp = s.doc.edit_path(box_k).unwrap();
+            assert_eq!(bp.iter().map(|x| x.anchors.len()).sum::<usize>(), 4, "{what}: the box is 4 corners");
+            let rp = s.doc.edit_path(rest).unwrap();
+            assert_eq!(rp.len(), 2, "{what}: its outline and the box's hole");
+            for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
+                assert!(
+                    rp.iter().flat_map(|sp| sp.anchors.iter()).any(|b| b == a),
+                    "{what}: the curve at {:?} kept exactly (nothing redrawn)",
+                    a.p
+                );
+            }
+            // Shift+S: just the box lights; around it, just the ring.
+            h.key_press_modifiers(Modifiers::SHIFT, Key::S);
+            h.run_steps(2);
+            h.hover_at(screen(&h, at(0.5, 0.5)));
+            h.run_steps(2);
+            let (uid, _) = h.state().view_tools.pink_hover.clone().unwrap_or_else(|| panic!("{what}: the box lit"));
+            assert_eq!(Some(uid), h.state().doc.shapes.get(box_k).map(|x| x.uid), "{what}: just the box lit");
+            h.hover_at(screen(&h, at(0.5, 0.2)));
+            h.run_steps(2);
+            let (uid, _) = h.state().view_tools.pink_hover.clone().unwrap_or_else(|| panic!("{what}: the ring lit"));
+            assert_eq!(Some(uid), h.state().doc.shapes.get(rest).map(|x| x.uid), "{what}: just the ring lit");
+            click(&mut h, at(0.5, 0.5));
+            assert_eq!(h.state().sel_indices(), vec![box_k], "{what}: a click selects the box");
+            // Cmd+Z: back as it was, one shape.
+            h.key_press(Key::Escape);
+            h.run_steps(2);
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+            h.run_steps(3);
+            if way != "Shift+Y" {
+                // (Make it a cut is one step; the walls drawn before it, more.)
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: Cmd+Z puts it back in one piece");
+            } else {
+                assert_eq!(h.state().doc.shapes.len(), 2, "{what}: Cmd+Z puts it back in one piece");
+                assert_eq!(h.state().doc.edit_path(1).unwrap(), before, "{what}: exactly as it was");
+            }
         }
     }
 }

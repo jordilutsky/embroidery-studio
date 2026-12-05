@@ -166,7 +166,13 @@ impl Studio {
                 && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
         };
         let reach = REACH as f64 / (self.view.scale as f64 / 10.0);
-        let under = resp.hover_pos().map(|q| self.view.to_design(rect, q)).and_then(|at| {
+        // (Where the pointer is: hovering, or the click itself — the first
+        // click on a shape counts even before it's known to be hovered.)
+        let pointer = resp
+            .hover_pos()
+            .or(resp.interact_pointer_pos())
+            .or_else(|| ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p)));
+        let under = pointer.map(|q| self.view.to_design(rect, q)).and_then(|at| {
             (0..self.doc.shapes.len())
                 .rev()
                 .find(|&k| {
