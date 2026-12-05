@@ -309,7 +309,7 @@ impl Studio {
                 };
             }
             Err(e) => {
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
                 self.status = tr!("Couldn't change the path: {error}", error = format!("{e:#}"));
             }
         }
@@ -395,7 +395,7 @@ impl Studio {
                 };
             }
             Err(e) => {
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
                 self.status = tr!("Couldn't join: {error}", error = format!("{e:#}"));
             }
         }
@@ -652,7 +652,7 @@ impl Studio {
                     self.status = cleanup_status(&done);
                 }
                 Err(e) => {
-                    self.undo.pop();
+                    // (A failed edit adds no undo step: nothing to take back.)
                     self.status = tr!("Couldn't clean up: {error}", error = format!("{e:#}"));
                 }
             }

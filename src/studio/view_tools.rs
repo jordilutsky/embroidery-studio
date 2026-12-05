@@ -174,6 +174,17 @@ pub struct ViewTools {
     /// Pink select: the piece under the pointer (its object's uid, its
     /// area), lit pink.
     pub pink_hover: Option<(usize, Vec<Vec<zigzag::geom::P>>)>,
+    /// Y / Shift+Y: "Keep the line going" switched on (as Option held).
+    pub keep_going: bool,
+    /// The last stretch of a line kept going (object uid, its ends): what
+    /// "Finish line" makes a cut with Shift+Y.
+    pub last_wall: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
+    /// Z on an automatic satin: the angle line picked (object uid, column,
+    /// its ends), for its Delete button.
+    pub auto_rung_pick: Option<(usize, usize, (zigzag::geom::P, zigzag::geom::P))>,
+    /// Z on a satin built by hand: the angle line picked (object uid, its
+    /// ends), for its Delete button.
+    pub rail_rung_pick: Option<(usize, (zigzag::geom::P, zigzag::geom::P))>,
     /// Pink select: an object's pieces (cut by its walls), once a plan.
     pub pink_parts: Option<(u64, usize, Vec<Vec<Vec<zigzag::geom::P>>>)>,
     /// Crossing suggestions (red, N) deleted: their centres.
@@ -295,6 +306,10 @@ impl Default for ViewTools {
             crossing_pick: None,
             sewn_under_memo: None,
             pink_hover: None,
+            keep_going: false,
+            last_wall: None,
+            auto_rung_pick: None,
+            rail_rung_pick: None,
             pink_parts: None,
             crossings: None,
             points: false,

@@ -117,6 +117,7 @@ impl Studio {
         // blue, under what's built on them.
         self.artwork_outlines(ui, painter, rect);
         self.split_lines(painter, rect);
+        self.picked_line_buttons(ui.ctx(), rect);
         // A cut just made: pink a moment, so it's plain where it was cut.
         if let Some(((a, b), when)) = self.view_tools.cut_flash {
             if when.elapsed().as_secs_f32() < 2.0 {
@@ -640,7 +641,7 @@ impl Studio {
                             self.status = tr("Satin made between those two edges. N adds angle lines, Z turns them.").into();
                         }
                         Err(e) => {
-                            self.undo.pop();
+                            // (A failed edit adds no undo step: nothing to take back.)
                             self.status = format!("{}: {e}", tr("Couldn't make it"));
                         }
                     }
@@ -717,7 +718,7 @@ impl Studio {
                         self.status = tr("Satin made between the two rail lines. Keep clicking rail to rail to add angle lines.").into();
                     }
                     (Err(e), _) => {
-                        self.undo.pop();
+                        // (A failed edit adds no undo step: nothing to take back.)
                         self.status = format!("{}: {e}", tr("Couldn't make the satin"));
                     }
                     _ => {}
@@ -876,7 +877,7 @@ impl Studio {
                             self.status = tr("Rails set: a satin between those two edges, by hand. N adds rungs, Z turns them.").into();
                         }
                         Err(e) => {
-                            self.undo.pop();
+                            // (A failed edit adds no undo step: nothing to take back.)
                             self.status = format!("{}: {e}", tr("Couldn't make it"));
                         }
                     }
@@ -1036,7 +1037,7 @@ impl Studio {
                 self.status = tr("Angle line set: the stitches follow it. That column is by hand now; the rest stays automatic.").into();
             }
             (Err(e), _) => {
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
                 self.status = format!("{}: {e}", tr("Couldn't change it"));
             }
             _ => {}
@@ -1247,7 +1248,7 @@ impl Studio {
         if let Some(a) = self.view_tools.split_from
             && a.dist(q) > 1.0
             && self.tool == Tool::Split
-            && !ui.input(|k| k.modifiers.alt)
+            && !(ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going)
             && self.split_built_satin(a, q, self.view_tools.split_trim)
         {
             return;
@@ -1258,11 +1259,12 @@ impl Studio {
                 // shape is cut along it before it's made columns, each side
                 // ending on it.
                 match self.structural(|d| d.add_split(i, a, q)) {
-                    Ok(()) if ui.input(|k| k.modifiers.alt) => {
-                        // Option held: the wall goes on from here (a wall of
-                        // several stretches); let go of Option to finish.
+                    Ok(()) if ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going => {
+                        // Option held (or Keep the line going): the wall goes
+                        // on from here (a wall of several stretches).
                         self.view_tools.split_from = Some(q);
                         self.view_tools.split_on = Some(uid);
+                        self.view_tools.last_wall = Some((uid, (a, q)));
                         self.status = tr("Wall goes on (Option held): click the next point. A click without Option ends it.").into();
                     }
                     Ok(()) => {
@@ -1279,7 +1281,7 @@ impl Studio {
                 // going); when the line lets go it's a cut — the shape
                 // separated along it (and along the walls it carries on
                 // from: a closed shape drawn inside is cut out).
-                let alt = ui.input(|k| k.modifiers.alt);
+                let alt = ui.input(|k| k.modifiers.alt) || self.view_tools.keep_going;
                 let mut made = Vec::new();
                 let done = self.structural(|d| {
                     d.add_split(i, a, q)?;
@@ -1292,6 +1294,7 @@ impl Studio {
                     Ok(()) if alt => {
                         self.view_tools.split_from = Some(q);
                         self.view_tools.split_on = Some(uid);
+                        self.view_tools.last_wall = Some((uid, (a, q)));
                         self.status = tr("Line goes on (Option held): click the next point. A click without Option cuts.").into();
                     }
                     Ok(()) => {
@@ -1352,7 +1355,7 @@ impl Studio {
                         };
                     }
                     Err(e) => {
-                        self.undo.pop();
+                        // (A failed edit adds no undo step: nothing to take back.)
                         self.status = format!("{}: {e}", tr("Couldn't split it"));
                     }
                 }
@@ -1365,6 +1368,113 @@ impl Studio {
                 self.view_tools.split_from = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
             }
+        }
+    }
+
+    /// "Finish line": the line kept going ends here — with Shift+Y, the
+    /// shape is cut along it (the whole line, joined end to end).
+    pub(crate) fn finish_line(&mut self) {
+        let last = self.view_tools.last_wall.take();
+        self.view_tools.split_from = None;
+        self.view_tools.split_on = None;
+        self.view_tools.close_from = None;
+        match last {
+            Some((uid, line)) if self.tool == Tool::Split && self.view_tools.split_trim => self.wall_to_cut(uid, line),
+            _ => self.status = tr("Line done. Click to start another.").into(),
+        }
+    }
+
+    /// Buttons beside a line that's picked: a green wall (Delete, Make it a
+    /// cut), an angle line (Delete). Her choices shown, not hidden keys.
+    fn picked_line_buttons(&mut self, ctx: &egui::Context, rect: Rect) {
+        enum B {
+            DelWall(usize, (P, P)),
+            CutWall(usize, (P, P)),
+            DelRung((P, P)),
+            DelAuto(usize, usize, (P, P)),
+            DelRail(usize, (P, P)),
+        }
+        let view = self.view;
+        let to_s = |q: P| view.to_screen(rect, q);
+        let mut act: Option<B> = None;
+        let mut beside = |id: &str, line: (P, P), act: &mut Option<B>, make: &dyn Fn(&mut egui::Ui) -> Option<B>| {
+            let at = to_s((line.0 + line.1) * 0.5) + egui::vec2(14.0, 12.0);
+            egui::Area::new(egui::Id::new(id)).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if let Some(b) = make(ui) {
+                            *act = Some(b);
+                        }
+                    });
+                });
+            });
+        };
+        if let Some((uid, line)) = self.view_tools.split_pick {
+            beside("tq-wall-buttons", line, &mut act, &|ui: &mut egui::Ui| {
+                let mut b = None;
+                if ui.button(tr("Delete")).on_hover_text(tr("Take this wall away")).clicked() {
+                    b = Some(B::DelWall(uid, line));
+                }
+                if ui.button(tr("Make it a cut")).on_hover_text(tr("Cut the shape here into separate objects (as Shift+Y)")).clicked() {
+                    b = Some(B::CutWall(uid, line));
+                }
+                b
+            });
+        }
+        if let Some(r) = self.view_tools.rung_pick {
+            beside("tq-rung-buttons", r, &mut act, &|ui: &mut egui::Ui| {
+                ui.button(tr("Delete")).on_hover_text(tr("Take this angle line away")).clicked().then_some(B::DelRung(r))
+            });
+        }
+        if let Some((uid, c, r)) = self.view_tools.auto_rung_pick {
+            beside("tq-auto-rung-buttons", r, &mut act, &|ui: &mut egui::Ui| {
+                ui.button(tr("Delete")).on_hover_text(tr("Take this angle line away")).clicked().then_some(B::DelAuto(uid, c, r))
+            });
+        }
+        if let Some((uid, r)) = self.view_tools.rail_rung_pick {
+            beside("tq-rail-rung-buttons", r, &mut act, &|ui: &mut egui::Ui| {
+                ui.button(tr("Delete")).on_hover_text(tr("Take this angle line away")).clicked().then_some(B::DelRail(uid, r))
+            });
+        }
+        let at = |s: &Self, uid: usize| s.doc.shapes.iter().position(|x| x.uid == uid);
+        match act {
+            Some(B::DelWall(uid, line)) => {
+                self.view_tools.split_pick = None;
+                self.view_tools.split_hover = None;
+                if let Some(i) = at(self, uid) {
+                    match self.structural(|d| d.remove_splits(i, &[line])) {
+                        Ok(()) => self.status = tr("Wall taken away.").into(),
+                        Err(e) => self.status = format!("{e:#}"),
+                    }
+                }
+            }
+            Some(B::CutWall(uid, line)) => self.wall_to_cut(uid, line),
+            Some(B::DelRung(r)) => {
+                self.view_tools.rung_pick = None;
+                self.scratch_remove_rung(r);
+            }
+            Some(B::DelAuto(uid, c, r)) => {
+                self.view_tools.auto_rung_pick = None;
+                if let Some(i) = at(self, uid) {
+                    self.rung_remove_by_hand(i, c, r);
+                }
+            }
+            Some(B::DelRail(uid, r)) => {
+                self.view_tools.rail_rung_pick = None;
+                if let Some(i) = at(self, uid)
+                    && let Ok(mut path) = self.doc.edit_path(i)
+                    && let Some(s) = (0..path.len()).find(|&s| {
+                        let sp = &path[s];
+                        sp.anchors.len() >= 2
+                            && sp.anchors[0].p.dist(r.0) < 0.5
+                            && sp.anchors[sp.anchors.len() - 1].p.dist(r.1) < 0.5
+                    })
+                {
+                    path.remove(s);
+                    self.set_rails_path(i, path, tr("Angle line taken away."));
+                }
+            }
+            None => {}
         }
     }
 

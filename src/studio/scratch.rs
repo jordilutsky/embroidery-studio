@@ -900,7 +900,7 @@ impl Studio {
             }
         }
         self.view_tools.split_pick = None;
-        let alt = ui.input(|i| i.modifiers.alt);
+        let alt = ui.input(|i| i.modifiers.alt) || (close_only && self.view_tools.keep_going);
         self.scratch_click_alt(srcs, q, shift, alt);
     }
 
@@ -1049,6 +1049,9 @@ impl Studio {
                     // unless Option is held: then it goes on from here.
                     // (With Y, grab a wall's middle and drag to curve it.)
                     self.view_tools.close_from = alt.then_some(q);
+                    if alt {
+                        self.view_tools.last_wall = Some((self.doc.shapes[owner].uid, (a, q)));
+                    }
                     self.status = tr("Wall drawn. Click for the next one; click a wall then Delete to take it away; drag its middle to curve it.").into();
                 }
                 Err(e) => self.status = format!("{e:#}"),
@@ -1284,6 +1287,8 @@ impl Studio {
             Make(Kind),
             CarryOn(usize),
             Hollow(Vec<usize>),
+            KeepGoing(bool),
+            Finish,
         }
         let mut act: Option<Do> = None;
         // (Once a plan, not every frame: on a big file it's slow.)
@@ -1359,10 +1364,22 @@ impl Studio {
                         // (Y and Shift+Y work on any shape straight away: no
                         // question first.)
                         ui.label(if self.view_tools.split_trim {
-                            tr("Shift+Y: click two points across a shape: it's cut into separate objects, then the line lets go. Option keeps the line going; click its first point to close a shape and cut it out. Click a green wall: it becomes a cut.")
+                            tr("Shift+Y: click two points across a shape: it's cut into separate objects, then the line lets go. Click a green wall: it becomes a cut.")
                         } else {
-                            tr("Y: click two points: a wall (green), then it lets go. Option keeps it going. Click a wall to pick it: Delete takes it away, Shift+Y makes it a cut (Shift-click does too).")
+                            tr("Y: click two points: a wall (green), then it lets go. Click a wall: Delete or Make it a cut, beside it.")
                         });
+                        let mut keep = self.view_tools.keep_going;
+                        if ui
+                            .checkbox(&mut keep, tr("Keep the line going"))
+                            .on_hover_text(tr("Each click goes on from the last point (as holding Option): draw a shape point by point, then Finish line"))
+                            .changed()
+                        {
+                            act = Some(Do::KeepGoing(keep));
+                        }
+                        let drawing = self.view_tools.split_from.is_some() || self.view_tools.close_from.is_some();
+                        if drawing && ui.button(tr("Finish line")).on_hover_text(tr("End the line here (with Shift+Y: cut along it)")).clicked() {
+                            act = Some(Do::Finish);
+                        }
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
                         ui.horizontal(|ui| {
@@ -1436,6 +1453,10 @@ impl Studio {
                 }
                 self.set_selection(&keep);
             }
+            Some(Do::KeepGoing(on)) => {
+                self.view_tools.keep_going = on;
+            }
+            Some(Do::Finish) => self.finish_line(),
             Some(Do::CarryOn(m)) => {
                 self.carry_on_stroke(m);
             }

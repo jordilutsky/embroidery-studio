@@ -321,7 +321,7 @@ impl Studio {
                                     self.status = tr("Joined: one shape, sewn through with no cut.").into();
                                 }
                                 Err(err) => {
-                                    self.undo.pop();
+                                    // (A failed edit adds no undo step: nothing to take back.)
                                     self.status = format!("{}: {err:#}", tr("Couldn't join"));
                                 }
                             }
@@ -776,7 +776,7 @@ impl Studio {
             Err(_) => {
                 // They don't touch: no fusing them. The travel goes, and the
                 // thread is cut there instead (it stops, and starts again).
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
                 self.cut_instead_of_route(uid, Some(e1));
             }
         }
@@ -1132,7 +1132,7 @@ impl Studio {
                 self.status = tr("Fused: one satin now, sewn straight through. Z changes its angle lines.").into();
             }
             (Err(e), _) => {
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
                 // Not touching: one object's pieces sewn on into each other.
                 if one_object && let Ok(i) = find(&self.doc, picks[0].0) {
                     let mut steps = self.piece_steps(i);
@@ -1210,7 +1210,7 @@ impl Studio {
                 self.status = tr("Fused: one satin through there, sewn in one pass. Z changes its angle lines.").into();
                 return;
             }
-            self.undo.pop();
+            // (A failed edit adds no undo step: nothing to take back.)
             let n = merged.len();
             for (k, st) in merged.iter_mut().enumerate() {
                 if k + 1 < n {
@@ -1260,7 +1260,7 @@ impl Studio {
                 self.status = tr("Fused: one satin, sewn in one pass, its angle lines kept.").into();
                 return;
             }
-            self.undo.pop();
+            // (A failed edit adds no undo step: nothing to take back.)
         }
         // Pieces of different traced objects that touch end to end (a
         // stroke of the W in one, the next stroke in another): the two
@@ -1311,7 +1311,7 @@ impl Studio {
                 self.status = tr("Fused: all of those are one satin now, sewn straight through. Z changes its angle lines.").into();
                 return;
             }
-            self.undo.pop();
+            // (A failed edit adds no undo step: nothing to take back.)
         }
         if picked.len() == 2
             && let (Some(&ea), Some(&eb)) = (picked[0].entries.last(), picked[1].entries.first())
@@ -1345,7 +1345,7 @@ impl Studio {
                     self.status = tr("Fused: those two pieces are one satin now, sewn straight through. Z changes its angle lines.").into();
                     return;
                 }
-                self.undo.pop();
+                // (A failed edit adds no undo step: nothing to take back.)
             }
         }
         // Sections of different objects: each object sews straight on into
