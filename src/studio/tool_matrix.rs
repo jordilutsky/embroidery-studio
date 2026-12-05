@@ -444,3 +444,59 @@ fn the_satin_being_built_lights_up_in_layers() {
     h.state_mut().view_tools.scratch_made = Some(uid);
     assert!(h.state().layers_lit().contains(&j));
 }
+
+/// N: an angle line's end circle dragged moves it (the angle tilts) — on
+/// an automatic satin (Edit the automatic satin) and on one built by hand.
+#[test]
+fn with_n_an_angle_lines_end_circle_drags() {
+    for built in [false, true] {
+        let mut h = harness(&svg("bar_satin"));
+        let mut i = 0;
+        if built {
+            h.state_mut().structural(|d| {
+                i = d.manual_piece(0, 0)?;
+                Ok(())
+            }).unwrap();
+        }
+        h.state_mut().set_selection(&[i]);
+        h.run_steps(1);
+        h.key_press(Key::N);
+        h.run_steps(2);
+        let uid = h.state().doc.shapes[i].uid;
+        if !built {
+            h.state_mut().view_tools.edit_auto = Some(uid);
+        }
+        // (Planned first: the rails show once it is.)
+        let mut ends = None;
+        for _ in 0..200 {
+            h.run_steps(1);
+            ends = if built {
+                let path = h.state().doc.edit_path(i).unwrap();
+                let (ra, rb) = h.state().doc.shapes[i].params.rails.unwrap();
+                (0..path.len())
+                    .find(|&k| k != ra as usize - 1 && k != rb as usize - 1 && path[k].anchors.len() >= 2)
+                    .map(|k| (path[k].anchors[0].p, path[k].anchors[path[k].anchors.len() - 1].p))
+            } else {
+                h.state().satin_info_shown(i).and_then(|info| info.rungs.get(info.rungs.len() / 2).copied())
+            };
+            if ends.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (a, _) = ends.expect("angle lines shown");
+        let before = h.state().undo.len();
+        let from = screen(&h, a);
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        for k in 1..=4 {
+            h.hover_at(from + Vec2::new(0.0, 6.0 * k as f32));
+            h.run_steps(1);
+        }
+        h.drop_at(from + Vec2::new(0.0, 24.0));
+        h.run_steps(3);
+        assert!(h.state().undo.len() > before, "built {built}: the angle line moved: {}", h.state().status);
+    }
+}

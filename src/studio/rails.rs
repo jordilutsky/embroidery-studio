@@ -354,8 +354,8 @@ impl Studio {
             return;
         }
 
-        // Z: a rung's dot dragged along its rail.
-        if !n_tool && !cutting {
+        // N and Z: a rung's dot dragged along its rail.
+        if !cutting {
             if resp.drag_started()
                 && let Some((s, first)) = hot_end
             {
@@ -783,8 +783,8 @@ impl Studio {
                 painter.circle_filled(to_s(q), if lit { 5.5 } else { 4.0 }, ANGLE_DOT);
             }
         }
-        // Z: an end dragged along its rail.
-        if !n_tool {
+        // N and Z: an end dragged along its rail (the angle tilts).
+        {
             if resp.drag_started()
                 && let Some((k, first)) = hot
             {
@@ -1305,13 +1305,14 @@ impl Studio {
     /// thread trimmed there too with Shift+Y), the second selected.
     /// Whether one was.
     pub(crate) fn split_built_satin(&mut self, a: P, b: P, trim: bool) -> bool {
-        let cands: Vec<usize> = (0..self.doc.shapes.len())
-            .rev()
-            .filter(|&k| {
-                let s = &self.doc.shapes[k];
-                s.params.rails.is_some() && !s.params.hidden() && s.params.rail_line != Some(true)
-            })
-            .collect();
+        let built = |k: usize| {
+            let s = &self.doc.shapes[k];
+            s.params.rails.is_some() && !s.params.hidden() && s.params.rail_line != Some(true)
+        };
+        // The one selected, if it's one; else the topmost the line crosses
+        // (a satin built here, the shape it's built on selected).
+        let sel: Vec<usize> = self.sel_indices().into_iter().filter(|&k| built(k)).collect();
+        let cands: Vec<usize> = if !sel.is_empty() { sel } else { (0..self.doc.shapes.len()).rev().filter(|&k| built(k)).collect() };
         let mut made = None;
         let done = self.structural(|d| {
             for &k in &cands {
