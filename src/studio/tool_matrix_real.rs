@@ -466,3 +466,92 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
     assert!(tried > 0);
     assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// N on her design, as she uses it: each filled shape of digit-3 (the
+/// section she's building), selected, N, then two angle lines across it
+/// (two clicks each, on its edge): N builds on that shape, each line lets
+/// go after two clicks, and a satin is made between them. Also: the whole
+/// digit-3 group selected (as in her screenshot) — N builds on one shape
+/// of it, the one she then clicks on.
+#[test]
+fn n_on_every_shape_of_digit_3_in_her_design() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    let n = h.state().doc.shapes.len();
+    let mut problems: Vec<String> = Vec::new();
+    let mut tried = 0;
+    let only = std::env::var("DESIGN_ONLY").ok().filter(|o| !o.is_empty()).unwrap_or("digit-3".into());
+    for i in 0..n {
+        let name = h.state().names.get(i).cloned().unwrap_or_default();
+        if !only.split(',').any(|o| name.contains(o.trim())) || h.state().doc.shapes[i].params.hidden() {
+            continue;
+        }
+        let zigzag::svg::Geometry::Fill { rings, .. } = h.state().doc.shapes[i].geometry.clone() else { continue };
+        let (lo, hi) = crate::pieces::tests::bounds(h.state(), i);
+        if hi.x - lo.x < 20.0 || hi.y - lo.y < 20.0 {
+            continue;
+        }
+        // Across it at fx of its width: the first stretch inside, top to bottom.
+        let across = |fx: f64| -> Option<(P, P)> {
+            let x = lo.x + (hi.x - lo.x) * fx;
+            let mut ys: Vec<f64> = Vec::new();
+            for r in &rings {
+                let m = r.len();
+                for k in 0..m {
+                    let (a, b) = (r[k], r[(k + 1) % m]);
+                    if (a.x <= x) != (b.x <= x) {
+                        ys.push(a.y + (x - a.x) / (b.x - a.x) * (b.y - a.y));
+                    }
+                }
+            }
+            ys.sort_by(f64::total_cmp);
+            (ys.len() >= 2 && ys[1] - ys[0] > 5.0).then(|| (P::new(x, ys[0]), P::new(x, ys[1])))
+        };
+        let (Some((a1, b1)), Some((a2, b2))) = (across(0.35), across(0.65)) else { continue };
+        tried += 1;
+        let uid = h.state().doc.shapes[i].uid;
+        println!("[{i}/{n}] {name}");
+        {
+            let r = h.state().canvas_rect;
+            let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+            h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 * 1.3, (hi.y - lo.y) / 10.0 * 1.3);
+        }
+        h.state_mut().set_tool(Tool::Select);
+        h.run_steps(1);
+        h.state_mut().set_selection(&[i]);
+        h.run_steps(1);
+        h.key_press(Key::N);
+        h.run_steps(3);
+        let on = h.state().scratch_shapes();
+        let what = name.clone();
+        if !on.iter().any(|&k| h.state().doc.shapes.get(k).is_some_and(|s| s.uid == uid)) {
+            problems.push(format!("{what}: N isn't building on it (on {:?}) — {}", on.iter().map(|&k| h.state().names.get(k).cloned().unwrap_or_default()).collect::<Vec<_>>(), h.state().status));
+        } else {
+            click(&mut h, a1);
+            let first = h.state().view_tools.scratch_from.is_some();
+            click(&mut h, b1);
+            let one = h.state().view_tools.scratch_rungs.len();
+            let let_go = h.state().view_tools.scratch_from.is_none();
+            click(&mut h, a2);
+            click(&mut h, b2);
+            let two = h.state().view_tools.scratch_rungs.len();
+            let made = h.state().view_tools.scratch_made.is_some();
+            if !(first && one == 1 && let_go && two == 2 && made) {
+                problems.push(format!("{what}: first point {first}, lines after 2 clicks {one}, let go {let_go}, after 4 clicks {two}, satin made {made} — {}", h.state().status));
+            } else {
+                println!("    N: two lines, a satin between them");
+            }
+        }
+        for _ in 0..3 {
+            h.key_press(Key::Escape);
+            h.run_steps(1);
+        }
+        h = harness(&src);
+    }
+    println!("{tried} shapes tried, {} problems", problems.len());
+    assert!(tried > 0);
+    assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
+}
