@@ -92,6 +92,8 @@ pub struct ViewTools {
     pub stack_base: bool,
     /// The Vector view: the shapes in solid color, no stitches.
     pub vector_view: bool,
+    /// Outline view: every shape hollow, its outline in its thread color, no stitches.
+    pub outline_view: bool,
     /// What the Eyedropper copies: 0 colour + stitch, 1 colour, 2 stitch.
     pub eyedrop_mode: u8,
     /// N's Magic Wand: an area clicked inside (flooded to the outline and
@@ -239,6 +241,7 @@ impl Default for ViewTools {
             import_as: Default::default(),
             stack_base: true,
             vector_view: false,
+            outline_view: false,
             eyedrop_mode: 0,
             wand: None,
             wand_enter: false,

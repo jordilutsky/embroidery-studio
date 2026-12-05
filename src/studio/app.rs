@@ -1272,6 +1272,17 @@ impl Studio {
         slot: usize,
         generation: u64,
     ) -> Option<Pos2> {
+        // Outline view: every shape hollow, just its outline in its color.
+        if slot == 0 && self.view_tools.outline_view {
+            for s in &self.doc.shapes {
+                if s.params.hidden() {
+                    continue;
+                }
+                let c = Color32::from_rgb(s.color[0], s.color[1], s.color[2]);
+                canvas::draw_outline(painter, rect, &self.view, s, egui::Stroke::new(1.5, c));
+            }
+            return None;
+        }
         // Vector view: the shapes in solid color, no stitches.
         if slot == 0 && self.view_tools.vector_view {
             for s in &self.doc.shapes {

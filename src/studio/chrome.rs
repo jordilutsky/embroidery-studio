@@ -231,7 +231,7 @@ impl Studio {
     /// The vertical tool strip, Illustrator-style.
     pub fn tool_strip(&mut self, ui: &mut egui::Ui) {
         let p = pal_ui(ui);
-        // (Every tool in sight: on a short screen the strip scrolls.)
+        // (Every group in sight; similar tools share a slot with an arrow.)
         egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.add_space(8.0);
@@ -245,15 +245,15 @@ impl Studio {
                 // Point) and the shapes', each in one slot with a flyout.
                 match t {
                     Tool::Direct => {
-                        self.group_all(ui, crate::flyout::Group::Direct);
+                        self.group_button(ui, crate::flyout::Group::Direct);
                         continue;
                     }
                     Tool::Measure => {
-                        self.group_all(ui, crate::flyout::Group::Sample);
+                        self.group_button(ui, crate::flyout::Group::Sample);
                         continue;
                     }
                     Tool::Pen => {
-                        self.group_all(ui, crate::flyout::Group::Pen);
+                        self.group_button(ui, crate::flyout::Group::Pen);
                         continue;
                     }
                     Tool::Shape => {
@@ -277,11 +277,11 @@ impl Studio {
                         if r.double_clicked() {
                             self.open_rotate_dialog(None);
                         }
-                        self.group_all(ui, crate::flyout::Group::Build);
+                        self.group_button(ui, crate::flyout::Group::Build);
                         continue;
                     }
                     Tool::Brush => {
-                        self.group_all(ui, crate::flyout::Group::Brush);
+                        self.group_button(ui, crate::flyout::Group::Brush);
                         continue;
                     }
                     _ => {}
@@ -557,7 +557,9 @@ impl Studio {
             ui.add_space(8.0);
             use crate::canvas::StitchView;
             // Thread | Stitch Lines | Vector (the shapes in solid color).
-            let mut shown: u8 = if self.view_tools.vector_view {
+            let mut shown: u8 = if self.view_tools.outline_view {
+                3
+            } else if self.view_tools.vector_view {
                 2
             } else if self.view_tools.stitch_view == StitchView::Lines {
                 1
@@ -569,10 +571,11 @@ impl Studio {
                 ui,
                 "stitch-view",
                 &mut shown,
-                &[(0, tr("Thread")), (1, tr("Stitch Lines")), (2, tr("Vector"))],
+                &[(0, tr("Thread")), (1, tr("Stitch Lines")), (2, tr("Vector")), (3, tr("Outline"))],
             );
             if shown != was {
                 self.view_tools.vector_view = shown == 2;
+                self.view_tools.outline_view = shown == 3;
                 if shown < 2 {
                     self.view_tools.stitch_view = if shown == 1 { StitchView::Lines } else { StitchView::Thread };
                 }
