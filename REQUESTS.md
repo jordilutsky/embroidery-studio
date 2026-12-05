@@ -1,0 +1,80 @@
+
+### Dec 5 (later)
+- N: click back into an unfinished hand-built satin and carry on (click it with N; while building another, double-click). — built
+- N: a ring must close all the way round; stitches must stay inside the drawn path. — ring closes when you come back across the first angle line; newest line no longer jumps before the first (that folded the rails)
+- Automatic satins: Width / inset again (Stitch panel Width row; Offset window "This shape bigger / smaller"). — built
+- No crossings questions ever while building ("I'll do it manually"). — removed from N
+- Y simple: a wall; every line clickable, click + Delete; Escape lets go of the line (stay in Y), Escape twice leaves. Shift+Y just cuts, no conditions. — built
+- Y walls green, cut lines pink; Shift-click a green wall to make it a cut. — built
+- Hollow under a satin edge / fill a hollow: Cmd+X (Don't Stitch) makes a shape hollow; Magic Wand inside a closed outline, then Fill. — already exists, told her
+
+### Dec 5 — running list (everything said tonight)
+1. Shift+Y = a knife on ANY object (fill, traced satin, Don't Stitch, N satin): click point to point; splits exactly in two along the line the moment it goes across; no copy/overlay. Purpose: split a ring/dumbbell into halves so each half can be built/stitched on its own (e.g. N each half of the 0). — built (uses the existing Knife), testing
+2. Shift+Y line disappeared without cutting. — fixed (it only knew filled shapes)
+3. Y = wall, two clicks then release; every line clickable; click + Delete; Esc lets go (stay in tool), Esc twice leaves. — built
+4. Walls green, cuts pink; Shift-click a wall = cut there. — built
+5. Only Y walls bend; N never bends anything. — N wall-bending removed
+6. Curve smoother on N rails: she says it was fine — keep it. — exact-rail change reverted
+7. N: no crossings questions ever. — removed
+8. N: lines release after two clicks; click an angle line + Delete; Esc lets go of the stroke; nothing pinned when coming back. — built
+9. N: ring closes; lines pair in drawing order (the tie bug). — built, testing
+10. N: one stroke follows one shape (whole group selected pulled rails onto other outlines). — built
+11. N: click back into an unfinished satin to carry on. — built
+12. N "borders": Vector view drew an N satin's rails and angle lines as thick lines — fixed, now filled between the rails
+13. Rails −/+ on automatic satins too (no separate Width row). — built
+14. Offset/Inset window incl. "this shape bigger/smaller". — built
+15. Turn hoop portrait/landscape. — built
+16. Tool groups with arrows. — built
+17. Hollow view (bottom switch: Hollow). — built
+18. Y walls on every kind of shape + Separate at Walls. — built
+19. No stitch-choice pop-up while drawing with N: Return makes the pink area its own object; stitch picked in the right panel. — built
+20. Crossing suggestions kept but quiet: red dashed lines, no pop-ups; click + Delete removes, Return keeps as walls. — built
+21. Warn when something else is still sewn under the shape being built on ("Also sewn under this", one click Don't Stitch). — built
+22. Ungroup not working (Object › Ungroup / Cmd+Shift+G) — need to see what happens; not fixed yet
+23. Split the navy pump-jack shape: hill = satin, machine = fill (Shift+Y knife in new build; K Knife in current app)
+24. Crossings tool: 'Not a junction' button (wrongly spotted → its red lines go away), before and after setting. — built (lasts for the session)
+25. Purple angle lines: thin, small dots, ends on the rails, never curve, stay inside the rails. — built
+26. Option held while drawing a Y wall: it goes on point after point (green walls can bend; purple never). — built
+27. Two clicks make a line and let go — every line tool (N, Y, Shift+N, Shift+Y). — built (Shift+Y keeps going only until it splits)
+28. Curve smoother: left as it was. — kept
+29. Outline view at the bottom (Thread / Stitch Lines / Vector / Outlines). — built
+30. Width row for automatic satins too (− amount +), besides Rails ±. — built
+31. Saved canvas sizes: "Save this canvas size" under Custom; saved ones in the Hoop menu. — built
+32. Have it all ready by 6 am (Dec 5).
+
+33. Clicking an object on the canvas lights its row blue in Layers (group opens, list scrolls to it). — built, testing
+
+Dec 5 4:43 am: all tests green. Ring "issues" (sharp corners, out of order) were a bad test (clicked off the ring); with real clicks both pass at 0.5 mm.
+Still open:
+- Ungroup (item 22): still unknown.
+
+## Dec 5, morning (after build 56)
+34. N: green lines left on other objects couldn't be clicked/deleted. → any green line clickable, Delete removes it.
+35. Shift+Y must let go after two clicks (it chained like a pen). Shift+Y must show the points it can snap to (as Y does), or let her click on the outline lines.
+36. "Start from scratch" / "Edit the automatic satin" buttons: nothing happens, freezes.
+37. Y lines: light up on hover, easy to click (not just thin lines), and any Y (green) line can be switched to a Shift+Y (pink cut) line.
+38. Test every tool with real clicks on every shape type before saying it's done.
+39. Crossing suggestions: OFF entirely (she closes crossings herself).
+40. Shift+S Pink select: hover lights just the piece (cut-out square alone, ring alone); click selects. Her test: square cut out with Y walls→Shift+Y, and with Shift+Y; split in half Y then Shift+Y.
+41. Shift+Y must look/behave exactly like Y (same layout, points, panel), only pink + cuts.
+42. Y/Shift+Y must split an automatic satin she's selected (her "weird shape"); tools act on the selected shape only.
+43. Layers highlight not lighting for what she clicked (N: the satin being built isn't "selected").
+44. N: angle-line end circles must drag (they only dragged in Z).
+45. Start from scratch / Edit buttons froze (crossings computed for every satin in the file each change).
+
+46. (Dec 5, ~11:00) BUG, not a new request — this is what Shift+Y was always meant to do. "Shift Y made everything go soft and have anchors. That is not how it should work. I'm just drawing a straight line, and then it should just add a point… it shouldn't cause other points to go soft and free." → A Shift+Y cut keeps every existing point exactly (corners stay corners, curves stay the same); it only adds the points where the line meets the edge.
+    Her rule: Shift+Y works exactly like a Y line — a wall is added, nothing is redrawn; the two shapes just share that wall and are separate objects. Each piece keeps her original curves/corners exactly (split precisely where the wall meets the edge).
+
+47. (Dec 5, ~11:20) "Please do everything I've ever asked, including creating a rectangle or square cutout with the Y tool, seeing if it shows that it actually cuts that selected layer into different pieces." → Test as she works: shape selected on top of another layer, square drawn with Keep the line going (no Option), Make it a cut / Shift+Y → just that layer cut, square its own object, corners clean, both lit in Layers. (tool_matrix: a_square_cut_out_of_the_selected_layer_with_the_buttons)
+48. (Dec 5, ~11:25) "When I'm in the end tool, while I place the ends down, am I still able to angle them after I place one? … I was able to do that in a previous version for the Colorado Avalanche logo, and it worked great." → N: one angle line placed, drag its end dot to re-angle it before placing the next. Must keep working. (tested in n_from_scratch_…)
+
+49. (Dec 5, ~11:50) "Why are you only letting it apply to satin curves? All of these tools should apply to every single element… it's not restricted to a specific area. The tools work for everything." → Every tool works on every element: fill, satin (automatic and hand-built), Don't Stitch, lines/outlines, text, groups. Tests cover every element type; a tool that refuses one is a bug.
+50. (Dec 5, ~11:50) "Ideally, all I have to do is split Y something, and then I don't even need to go in with satin and do the end tool. I could just click it with my selection tool and then make it whatever fill I want it to be." → Her main workflow: Y/Shift+Y split → click the piece (V or Shift+S) → pick its stitch in the Stitch panel. Tested end to end.
+51. (Dec 5, ~12:30) "What do you mean keep the line going? Everything that has 2 clicks should stop a line. I don't need to make progressive lines. It should be a quick release after the 2nd click for everything." → "Keep the line going" checkbox and "Finish line" button removed. Every line: two clicks, let go. Option-click (already there) is the only way a line goes on (drawing a box). Y has no curve option — tell her if she asks.
+   (Dec 5, ~12:45) "If I hold down the Option key, I can keep the line going, right? … it can create a wall that curves." → Option HELD keeps the line going (restored). Without Option: two clicks, let go. A wall curves by dragging its middle.
+52. (Dec 5, ~12:50) "Why wouldn't you give me anchor points like any other Illustrator tool if you want to curve something? Or I press Option on it, and then it turns into 2 anchor points that I can move like in Adobe Illustrator." → Curving a wall must work like Illustrator: the wall's points are anchors; Option on a point pulls out its two handles, which she drags to curve it. Today a wall's middle dragged bends it into 8 little straight stretches with dots at each — wrong look, replace it. Needs walls stored as curves (not just straight stretches). NEXT BUILD, after today's install.
+53. (Dec 5, ~13:10) "Plain Y should just build a wall. Shift Y should separate — a wall that splits the joining parts in half. That was the main purpose… It doesn't need to build satin… I have other tools for that." + "Stop saying satin… What if I want this to be on a fill and do different fills? Think bigger picture." → Y = a wall, never separates anything, on any shape. Shift+Y = the object split there into separate objects sharing that wall, on any shape. Neither builds satin. Plain Y on a hand-built satin or a line no longer cuts it (it says Shift+Y does). Her workflow: Shift+Y split any shape, then give each piece any stitch (different fills etc.).
+54. (Dec 5, ~13:15) "Holding shift while drawing Y cuts. That is absolutely what I want. Ignore the 'where should this piece start' question. It's too complicated now… Just let me do more things manually… N has its own way of drawing walls. It's fine… I'm not asking you to manually split the pump jack for me. I'm asking you to give me the tools… my Y tool and then my quick selection tool." → Shift held with Y cuts: keep. The "Where should this piece start?" question after a cut: removed. N's walls: leave. Pump jack: nothing design-specific — her point is the tools are general and work on any art. Item 23 closed as covered by Y/Shift+Y + select, which are tested on generic shapes of every kind.
+55. (Dec 5, ~13:25) "There is no holding shift. Shift is a different mode. I press Y, and then if I press shift in that, just one press, it shifts to the pink Y tool. So all of those lines drawn after go to cut. And if I just click Y, I'm gone. And in the Y tool, I can click either pink or green lines, and I can switch them between pink and green." + "After 2 clicks, it releases, and then I can go to a different wall and draw it." → Shift HELD does nothing special in Y (removed). One Shift tap in Y toggles green ↔ pink mode. Y again leaves. Two clicks, let go, in both. Clicking a green wall: Delete / Make it a cut (in pink mode a click cuts it). Pink → green (a cut back to a wall, pieces joined): NOT YET — cuts aren't kept as clickable pink lines after cutting. Next build, with request 52.
+56. (Dec 5, evening) "I'm trying to split this shape in half along that point to the wall there. Doesn't work. Don't you dare send me this file without you testing if you can split this for me." + "The knife tool does it though… Why doesn't my Shift Y do what the knife tool should do?" → Shift+Y from a corner point (an inside corner of the arena) straight across to the edge must cut it, exactly (nothing rounded). Tested on her arena (satin_o=149) from every inside corner point, every way into the shape: tool_matrix_real::shift_y_from_a_corner_point_across_the_arena_cuts_it_exactly.
+57. (Dec 5, evening) "Now the knife tool isn't even doing it… it should be the super easiest interface that a 6-year-old can use." → The Knife must cut the same move too, and as exactly as Shift+Y (it now uses the same exact cut; the old area cut only as a fallback). Tested the same way: the_knife_from_a_corner_point_across_the_arena_cuts_it_exactly.

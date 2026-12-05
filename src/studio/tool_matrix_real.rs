@@ -316,3 +316,150 @@ fn corner_cuts(knife: bool) {
     assert!(tried > 0, "some corner points to cut from");
     assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
+    let Some(at) = h.query_all_by_label(label).map(|n| n.rect().center()).next() else {
+        return false;
+    };
+    h.hover_at(at);
+    h.run_steps(1);
+    h.drag_at(at);
+    h.run_steps(1);
+    h.drop_at(at);
+    h.run_steps(3);
+    true
+}
+
+/// Her move, on every shape of her design that has two inside corner
+/// points with a straight line between them through the shape (her
+/// bottom section: each dark stripe from the band under it): from one
+/// corner point to the other —
+///  * Shift+Y, two clicks: cut there;
+///  * Y, two clicks, click the wall, Make it a cut: cut there;
+/// each exactly: every point kept, nothing new off the old outline.
+#[test]
+fn corner_to_corner_cuts_on_every_shape_in_her_design() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    let n = h.state().doc.shapes.len();
+    let mut problems: Vec<String> = Vec::new();
+    let mut tried = 0;
+    for i in 0..n {
+        let s = &h.state().doc.shapes[i];
+        if s.params.hidden() {
+            continue;
+        }
+        let name = h.state().names.get(i).cloned().unwrap_or_default();
+        if let Ok(only) = std::env::var("DESIGN_ONLY")
+            && !only.is_empty()
+            && !only.split(',').any(|o| name.contains(o.trim()))
+        {
+            continue;
+        }
+        let zigzag::svg::Geometry::Fill { rings, rule } = s.geometry.clone() else { continue };
+        let uid = s.uid;
+        let corners: Vec<P> = zigzag::stitch::satin::components(&rings, rule)
+            .iter()
+            .flat_map(|c| zigzag::stitch::columns::inside_corner_points(c))
+            .collect();
+        // The shortest straight line between two of them through the shape.
+        let mut best: Option<(P, P)> = None;
+        for a in 0..corners.len() {
+            for b in a + 1..corners.len() {
+                let (p, q) = (corners[a], corners[b]);
+                let d = p.dist(q);
+                if d < 8.0 || best.is_some_and(|(x, y)| x.dist(y) <= d) {
+                    continue;
+                }
+                if (1..40).all(|k| zigzag::geom::point_inside(&rings, rule, p.lerp(q, k as f64 / 40.0))) {
+                    best = Some((p, q));
+                }
+            }
+        }
+        let Some((p, q)) = best else { continue };
+        tried += 1;
+        println!("[{i}/{n}] {name}: corner {:?} to corner {:?}", (p.x.round(), p.y.round()), (q.x.round(), q.y.round()));
+        let before_path = h.state().doc.edit_path(i).unwrap();
+        let before = outlines(&h);
+        let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>());
+        let walls_before = walls(&h);
+        let on_old = |r: P| {
+            before_path.iter().any(|sp| {
+                sp.segments().iter().any(|&(a, b)| {
+                    let c = sp.cubic(a, b);
+                    (0..=1000).any(|k| zigzag::bezier::cubic_at(&c, k as f64 / 1000.0).dist(r) < 0.6)
+                })
+            })
+        };
+        for how in ["Shift+Y", "Y + Make it a cut"] {
+            // Zoomed in on the line, as she would be.
+            {
+                let r = h.state().canvas_rect;
+                let c = (p + q) * 0.5;
+                let d = p.dist(q) / 10.0 * 3.0 + 2.0;
+                h.state_mut().view.fit(r, c, d, d);
+            }
+            h.state_mut().set_tool(Tool::Select);
+            h.run_steps(1);
+            let k = h.state().doc.shapes.iter().position(|x| x.uid == uid).unwrap();
+            h.state_mut().set_selection(&[k]);
+            h.run_steps(1);
+            if how == "Shift+Y" {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            click(&mut h, p);
+            click(&mut h, q);
+            let mut said = vec![h.state().status.clone()];
+            if how != "Shift+Y" {
+                click(&mut h, p.lerp(q, 0.4));
+                said.push(format!("wall picked {}: {}", h.state().view_tools.split_pick.is_some(), h.state().status));
+                if !press_button(&mut h, "Make it a cut") {
+                    said.push("no Make it a cut button".into());
+                }
+                said.push(h.state().status.clone());
+            }
+            let st = h.state();
+            let what = format!("{name} ({how})");
+            if st.doc.shapes.len() <= n {
+                problems.push(format!("{what}: not cut — {}", said.join(" | ")));
+            } else {
+                let made = st.sel_indices();
+                let all: Vec<P> = made
+                    .iter()
+                    .filter_map(|&k| st.doc.edit_path(k).ok())
+                    .flatten()
+                    .flat_map(|sp| sp.anchors.into_iter().map(|a| a.p))
+                    .collect();
+                let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
+                let stray = all.iter().filter(|&&r| !on_old(r)).count();
+                if lost > 0 || stray > 0 {
+                    problems.push(format!("{what}: cut, but not exactly: {lost} points lost, {stray} new points off the outline"));
+                } else {
+                    println!("    {how}: cut exactly into {}", made.len());
+                }
+            }
+            for _ in 0..4 {
+                if outlines(&h) == before && walls(&h) == walls_before {
+                    break;
+                }
+                undo(&mut h);
+            }
+            h.key_press(Key::Escape);
+            h.run_steps(1);
+            h.key_press(Key::Escape);
+            h.run_steps(1);
+            if outlines(&h) != before || walls(&h) != walls_before {
+                h = harness(&src);
+            }
+        }
+    }
+    println!("{tried} shapes tried, {} problems", problems.len());
+    assert!(tried > 0);
+    assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
+}
