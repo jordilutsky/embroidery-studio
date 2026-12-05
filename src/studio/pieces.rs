@@ -1005,6 +1005,7 @@ impl Studio {
             || v.rail_draw_from.is_some()
             || v.rung_drag.is_some()
             || v.split_from.is_some()
+            || !v.cut_pts.is_empty()
             || v.split_pick.is_some()
             || v.edge_first.is_some()
             || !v.walk.is_empty()
@@ -1041,6 +1042,7 @@ impl Studio {
         v.rung_drag = None;
         v.auto_rung = None;
         v.split_from = None;
+        v.cut_pts.clear();
         v.split_on = None;
         v.split_pick = None;
         v.rung_pick = None;

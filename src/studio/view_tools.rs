@@ -141,6 +141,8 @@ pub struct ViewTools {
     pub walk: Vec<zigzag::geom::P>,
     /// Y / Shift+N on a traced satin: the point the line starts at.
     pub split_from: Option<zigzag::geom::P>,
+    /// Shift+Y: the points of the cut line so far (pen point to pen point).
+    pub cut_pts: Vec<zigzag::geom::P>,
     /// Y / Shift+N: the shape (uid) the line is being drawn on.
     pub split_on: Option<usize>,
     /// A split line or wall clicked (Y) or pointed at (Y, N): its shape's
@@ -266,6 +268,7 @@ impl Default for ViewTools {
             edit_auto: None,
             rung_drag: None,
             walk: Vec::new(),
+            cut_pts: Vec::new(),
             split_from: None,
             split_on: None,
             split_pick: None,

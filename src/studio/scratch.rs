@@ -529,6 +529,8 @@ impl Studio {
             self.view_tools.wall_drag = Some((e, e));
             self.view_tools.wall_bend = None;
         } else if resp.drag_started()
+            // (Bending a wall is Y's, never N's: with N a wall stays straight.)
+            && self.tool == Tool::Split
             && self.view_tools.wall_drag.is_none()
             && let Some(pos) = resp.interact_pointer_pos()
             && let Some(&(a, b)) = closes.iter().find(|&&(a, b)| {
