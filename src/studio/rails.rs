@@ -1243,7 +1243,11 @@ impl Studio {
                 .flatten()
                 .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
                 .collect();
-            if let Some(line) = lines.into_iter().find(|&(a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH) {
+            // (Not on its end: a line starts there, or closes onto it.)
+            if let Some(line) = lines
+                .into_iter()
+                .find(|&(a, b)| seg_dist(at, to_s(a), to_s(b)) <= REACH && to_s(a).distance(at) > REACH && to_s(b).distance(at) > REACH)
+            {
                 let mut made = Vec::new();
                 match self.structural(|d| {
                     made = d.cut_at_wall(i, line)?;

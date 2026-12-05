@@ -802,8 +802,8 @@ fn a_beam_on_an_a_frame_split_up_and_each_piece_given_its_own_stitch() {
     h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
     h.run_steps(2);
     // Across the left leg, low down (it's cut off).
-    click(&mut h, at(35.0, 70.0));
-    click(&mut h, at(48.5, 70.0));
+    click(&mut h, at(37.2, 70.0));
+    click(&mut h, at(46.4, 70.0));
     assert_eq!(h.state().doc.shapes.len(), 2, "the leg cut: {}", h.state().status);
     // Across the beam near its left end.
     let beam = (0..2).min_by(|&a, &b| bounds(&h, a).0.y.total_cmp(&bounds(&h, b).0.y)).unwrap();
