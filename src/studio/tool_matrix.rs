@@ -137,10 +137,13 @@ fn esc(h: &mut Harness<'_, Studio>) {
 /// `shift_last`: three Y walls, then the last side with Shift+Y — closing
 /// the box cuts it out.
 fn draw_box(h: &mut Harness<'_, Studio>, c: &[P; 4], shift_last: bool) {
-    // (Y pressed again while in Y puts it down: only if it isn't in hand.)
-    if !(h.state().tool == Tool::Split && !h.state().view_tools.split_trim) {
+    // (Y pressed again while in Y puts it down: in pink Y, a tap of Shift
+    // goes green — her way.)
+    if h.state().tool != Tool::Split {
         h.key_press(Key::Y);
         h.run_steps(2);
+    } else if h.state().view_tools.split_trim {
+        tap_shift(h);
     }
     assert!(h.state().tool == Tool::Split && !h.state().view_tools.split_trim, "Y in hand");
     for k in 0..3 {
@@ -149,8 +152,8 @@ fn draw_box(h: &mut Harness<'_, Studio>, c: &[P; 4], shift_last: bool) {
         assert!(!line_half_drawn(h), "side {k}: two clicks, let go: {}", h.state().status);
     }
     if shift_last {
-        h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
-        h.run_steps(2);
+        tap_shift(h);
+        assert!(h.state().view_tools.split_trim, "Shift tapped: pink");
     }
     click(h, c[3]);
     click(h, c[0]);

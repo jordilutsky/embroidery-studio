@@ -34,6 +34,16 @@ jobs:
           shared-key: check
       - name: Compile everything, tests included
         run: cargo test --locked --features gui,ble --no-run
+      # Jordi's real design, for tests on her own art: kept as an encrypted
+      # secret, never in the repository or the logs.
+      - name: Her test design
+        env:
+          D1000: ${{ secrets.DESIGN_1000_GZ }}
+        run: |
+          if [ -n "$D1000" ]; then
+            printf '%s' "$D1000" | base64 -d | gunzip > "$RUNNER_TEMP/design_1000.svg"
+            echo "DESIGN_1000=$RUNNER_TEMP/design_1000.svg" >> "$GITHUB_ENV"
+          fi
       # New interface text has to be listed for translation (a test checks
       # po/zigzag.pot is current). This writes it, and each language's file.
       - name: Update the translation files

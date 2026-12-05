@@ -1018,12 +1018,14 @@ impl Studio {
                     // showing, and the point or segment pressed, as if it
                     // had been selected already (VectorCraft, Illustrator).
                     Some((path, Hit::Anchor(a))) => {
+                        self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                         self.set_selection(&[i]);
                         self.path_edit.points_of = Some(self.doc.shapes[i].uid);
                         self.path_edit.selected = vec![a];
                         self.begin_point_drag((*path).clone(), q, Grab::Anchors, Some(a));
                     }
                     Some((path, Hit::Segment(s, a, t))) => {
+                        self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                         self.set_selection(&[i]);
                         self.path_edit.points_of = Some(self.doc.shapes[i].uid);
                         self.path_edit.selected.clear();
@@ -1034,6 +1036,7 @@ impl Studio {
                     // drag on one of a selection moves the selection).
                     _ => {
                         if !self.sel_indices().contains(&i) {
+                            self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                             self.set_selection(&[i]);
                             self.path_edit.selected.clear();
                         }
@@ -1115,6 +1118,7 @@ impl Studio {
                         }
                         _ => Vec::new(),
                     };
+                    self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                     self.set_selection(&[i]);
                     self.path_edit.points_of = Some(self.doc.shapes[i].uid);
                     self.path_edit.selected = picked;
@@ -1241,6 +1245,7 @@ impl Studio {
                 }
                 Hit::Object(i) => {
                     if self.sel_index() != Some(i) {
+                        self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                         self.set_selection(&[i]);
                         self.path_edit.selected.clear();
                     }
@@ -1287,6 +1292,7 @@ impl Studio {
                     self.commit_path(path, tr("Took the handle in."));
                 }
                 Hit::Object(i) => {
+                    self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                     self.set_selection(&[i]);
                     self.path_edit.selected.clear();
                 }
@@ -1341,6 +1347,7 @@ impl Studio {
             let hit = crate::canvas::hit_test(&self.doc.shapes, q, tol).map(|i| self.shape_of(i));
             match hit {
                 Some(i) if self.sel_index() != Some(i) => {
+                    self.dock_ui.layers_seen.clear(); // (a click shows it in Layers again)
                     self.set_selection(&[i]);
                     self.path_edit.selected.clear();
                     path = self.editable_path();

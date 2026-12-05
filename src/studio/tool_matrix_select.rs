@@ -788,3 +788,45 @@ fn split_then_click_a_piece_and_pick_its_stitch() {
         }
     }
 }
+
+/// A machine-like outline (a beam across an A-frame, one object — the
+/// kind of shape she splits): Shift+Y across one leg, then across the
+/// beam; each piece then clicked with Shift+S and given its own stitch.
+/// Three pieces, each its own stitch; nothing else changed.
+#[test]
+fn a_beam_on_an_a_frame_split_up_and_each_piece_given_its_own_stitch() {
+    let d = "M10 30 L90 30 L90 36 L56 36 L64 80 L56 80 L50 46 L44 80 L36 80 L44 36 L10 36 Z";
+    let mut h = harness(&svg(&format!(r##"<path id="frame_fill" fill="#c00000" d="{d}"/>"##)));
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (hi.x - lo.x) * (x - 10.0) / 80.0, lo.y + (hi.y - lo.y) * (y - 30.0) / 50.0);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+    h.run_steps(2);
+    // Across the left leg, low down (it's cut off).
+    click(&mut h, at(35.0, 70.0));
+    click(&mut h, at(48.5, 70.0));
+    assert_eq!(h.state().doc.shapes.len(), 2, "the leg cut: {}", h.state().status);
+    // Across the beam near its left end.
+    let beam = (0..2).min_by(|&a, &b| bounds(&h, a).0.y.total_cmp(&bounds(&h, b).0.y)).unwrap();
+    let _ = beam;
+    click(&mut h, at(20.0, 26.0));
+    click(&mut h, at(20.0, 40.0));
+    assert_eq!(h.state().doc.shapes.len(), 3, "the beam cut: {}", h.state().status);
+    // Each piece: Shift+S, click it, a stitch.
+    h.key_press_modifiers(Modifiers::SHIFT, Key::S);
+    h.run_steps(2);
+    let foot = (0..3).max_by(|&a, &b| bounds(&h, a).1.y.total_cmp(&bounds(&h, b).1.y)).unwrap();
+    let end = (0..3).min_by(|&a, &b| bounds(&h, a).1.x.total_cmp(&bounds(&h, b).1.x)).unwrap();
+    assert_ne!(foot, end);
+    let rest = 3 - foot - end;
+    { let q = mid(&h, foot); click(&mut h, q); }
+    assert_eq!(sel(&h), vec![foot], "the foot picked: {}", h.state().status);
+    let t = tile(&h, "Satin");
+    click_px(&mut h, t);
+    { let q = mid(&h, end); click(&mut h, q); }
+    assert_eq!(sel(&h), vec![end], "the beam's end picked: {}", h.state().status);
+    let t = tile(&h, "Run");
+    click_px(&mut h, t);
+    assert_eq!(kind(&h, foot), Kind::Satin, "the foot is satin");
+    assert_eq!(kind(&h, end), Kind::Run, "the beam's end is run");
+    assert_eq!(kind(&h, rest), Kind::Fill, "the rest is still fill");
+}

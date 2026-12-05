@@ -265,6 +265,17 @@ impl Studio {
                 return None;
             }
             let at = resp.hover_pos().map(|q| self.view.to_design(rect, q))?;
+            // (A satin built by hand on top, under the pointer: that's
+            // the one — not the shape it was taken over from, beneath.)
+            let built_on_top = (0..self.doc.shapes.len()).rev().find(|&k| {
+                let s = &self.doc.shapes[k];
+                (s.params.rails.is_some() && !s.params.hidden() || traced(s))
+                    && zigzag::checks::satin_area(s)
+                        .is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at) || near_rings(&rings, at, reach))
+            });
+            if built_on_top.is_some_and(|k| self.doc.shapes[k].params.rails.is_some()) {
+                return None;
+            }
             (0..self.doc.shapes.len())
                 .rev()
                 .find(|&k| {

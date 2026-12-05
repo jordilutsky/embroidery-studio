@@ -65,6 +65,7 @@ mod tool_matrix;
 mod tool_matrix_cuts;
 mod tool_matrix_select;
 mod tool_matrix_draw;
+mod tool_matrix_real;
 mod pen;
 mod perf_bench;
 mod plan_keep;
