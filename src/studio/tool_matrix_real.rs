@@ -22,6 +22,9 @@ fn harness(src: &str) -> Harness<'static, Studio> {
         .with_size(Vec2::new(1400.0, 1000.0))
         .build_ui_state(|ui, s: &mut Studio| s.frame(ui), Studio::with_file(None, None));
     h.state_mut().dock.task_bar = false;
+    // (Stitches planned in the background, as in the app: a click takes
+    // as long as it would for her, not as long as replanning everything.)
+    h.state_mut().planner.timed = true;
     h.state_mut().set_document(doc);
     h.run_steps(3);
     h
