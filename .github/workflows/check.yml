@@ -105,7 +105,16 @@ jobs:
         if: always() && env.DESIGN_1000 != ''
         run: |
           set -o pipefail
-          perl -e 'alarm shift; exec @ARGV' 1200 cargo test --locked --features gui,ble --bin zigzag-studio tool_matrix_real -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
+          # (Its own process group, all of it stopped at the time limit:
+          # a test left running would keep the step going.)
+          perl -e '$t=shift; $p=fork; if(!$p){setpgrp(0,0); exec @ARGV} $SIG{ALRM}=sub{print "\nTIME LIMIT: stopped after $t s\n"; kill 9, -$p}; alarm $t; waitpid($p,0); exit($?>>8 || ($? & 127 ? 1 : 0))' 1200 cargo test --locked --features gui,ble --bin zigzag-studio tool_matrix_real -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
+      - name: Keep her design's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-output
+          path: real-output.txt
+          if-no-files-found: ignore
       - name: Summary of failures
         if: always()
         run: |
