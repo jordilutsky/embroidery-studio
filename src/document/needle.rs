@@ -411,9 +411,22 @@ impl Document {
         tick("exact cut didn't work: cut as areas");
         let mut only = self.shapes[i].params.clone();
         only.splits = Some(chain.iter().map(|&k| all[k]).collect());
-        let parts = crate::design::walled_parts(&only, &rings, rule)
-            .filter(|p| p.len() >= 2)
-            .ok_or_else(|| anyhow!("the wall has to cross the shape from one side to the other to cut it"))?;
+        let Some(parts) = crate::design::walled_parts(&only, &rings, rule).filter(|p| p.len() >= 2) else {
+            // Still cut — as the Knife cuts, along the wall reaching a
+            // hair past its ends: wherever the Knife would cut, Shift+Y does.
+            tick("areas didn't work: cut as the Knife does");
+            let Some((mut wall, false)) = wall_line(&lines) else {
+                bail!("the wall has to cross the shape from one side to the other to cut it");
+            };
+            let m = wall.len();
+            if m >= 2 {
+                let out = |from: P, to: P| to + (to - from) * (3.0 / (to - from).len().max(1e-9));
+                wall[0] = out(wall[1], wall[0]);
+                wall[m - 1] = out(wall[m - 2], wall[m - 1]);
+            }
+            self.shapes[i].params.splits = (!rest.is_empty()).then(|| rest.clone());
+            return self.knife(&[i], &wall);
+        };
         tick(&format!("areas: {}", parts.len()));
         let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
         let uid = self.shapes[i].uid;
