@@ -323,10 +323,20 @@ impl Studio {
     /// on. Whether it was.
     pub(crate) fn carry_on_click(&mut self, rect: egui::Rect, resp: &egui::Response) -> bool {
         let srcs = self.scratch_shapes();
-        if !srcs.is_empty() && !resp.double_clicked() {
-            return false;
-        }
         let pos = resp.interact_pointer_pos();
+        // (As in Wilcom: a click inside a satin already made goes back into
+        // it. A click on the outline — within a snap of it — is an angle
+        // line's end; while a line's being drawn, double-click.)
+        if !srcs.is_empty() && !resp.double_clicked() {
+            let on_outline = pos.is_some_and(|p| {
+                let q = self.view.to_design(rect, p);
+                let px = self.view.scale as f64 / 10.0;
+                nearest(&self.scratch_rings(&srcs), q).is_some_and(|n| n.1 * px <= 10.0)
+            });
+            if self.view_tools.scratch_from.is_some() || on_outline {
+                return false;
+            }
+        }
         let Some((uid, _)) = self.piece_at(rect, pos) else { return false };
         if self.view_tools.scratch_made == Some(uid) {
             return false;
@@ -630,6 +640,25 @@ impl Studio {
                 }
                 painter.circle_filled(to_s(e), 4.0, Color32::WHITE);
                 painter.circle_stroke(to_s(e), 4.0, Stroke::new(1.5, wall));
+            }
+        }
+        // The satin being built (or gone back into): lit, so it's plain
+        // which one new angle lines go into.
+        if let Some(m) = self.view_tools.scratch_made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
+            && let Ok(path) = self.doc.edit_path(m)
+            && let Some((ra, rb)) = self.doc.shapes[m].params.rails
+        {
+            for r in [ra, rb] {
+                if let Some(sp) = path.get(r as usize - 1) {
+                    let pts: Vec<Pos2> = sp
+                        .segments()
+                        .iter()
+                        .flat_map(|&(a, b)| zigzag::bezier::sample(&sp.cubic(a, b), 12))
+                        .map(&to_s)
+                        .collect();
+                    painter.add(egui::Shape::line(pts.clone(), Stroke::new(5.0, Color32::from_rgba_unmultiplied(255, 60, 170, 110))));
+                    painter.add(egui::Shape::line(pts, Stroke::new(1.5, PINK)));
+                }
             }
         }
         // The angle lines of the stroke being built.
