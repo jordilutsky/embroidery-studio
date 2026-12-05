@@ -424,7 +424,27 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 if d < 8.0 || best.is_some_and(|(x, y)| x.dist(y) <= d) {
                     continue;
                 }
-                if (1..40).all(|k| zigzag::geom::point_inside(&rings, rule, p.lerp(q, k as f64 / 40.0))) {
+                // A line that cuts: both corners on one outline (outside
+                // edge to a hole can't make two pieces), and through the
+                // shape, not along an edge it already has.
+                let ring_of = |x: P| rings.iter().position(|r| r.iter().any(|v| v.dist(x) < 0.6));
+                if ring_of(p).is_none() || ring_of(p) != ring_of(q) {
+                    continue;
+                }
+                let off_edges = |x: P| {
+                    rings.iter().all(|r| {
+                        (0..r.len()).all(|j| {
+                            let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                            let e = v - u;
+                            let l2 = e.x * e.x + e.y * e.y;
+                            let t = if l2 > 0.0 { (((x - u).x * e.x + (x - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                            u.lerp(v, t).dist(x) > 1.5
+                        })
+                    })
+                };
+                if (1..40).all(|k| zigzag::geom::point_inside(&rings, rule, p.lerp(q, k as f64 / 40.0)))
+                    && (4..37).all(|k| off_edges(p.lerp(q, k as f64 / 40.0)))
+                {
                     best = Some((p, q));
                 }
             }

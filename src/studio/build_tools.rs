@@ -375,6 +375,39 @@ impl Studio {
                 {
                     return;
                 }
+                // Two clicks snapped onto corner points (a line through
+                // points the slice can miss): cut there exactly, as
+                // Shift+Y does. A drag is never changed.
+                if let [a, b] = cut {
+                    let mid = a.lerp(*b, 0.5);
+                    let hit: Vec<usize> = targets
+                        .iter()
+                        .copied()
+                        .filter(|&i| matches!(&self.doc.shapes[i].geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid)))
+                        .map(|i| self.doc.shapes[i].uid)
+                        .collect();
+                    if !hit.is_empty() {
+                        let mut made = Vec::new();
+                        if self
+                            .structural(|d| {
+                                for uid in &hit {
+                                    if let Some(i) = d.shapes.iter().position(|s| s.uid == *uid) {
+                                        let got = d.cut_at_wall(i, (*a, *b))?;
+                                        made.extend(got.into_iter().map(|k| d.shapes[k].uid));
+                                    }
+                                }
+                                Ok(())
+                            })
+                            .is_ok()
+                            && !made.is_empty()
+                        {
+                            let ix: Vec<usize> = made.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
+                            self.status = trn!("Cut into {n} piece.", "Cut into {n} pieces.", n = ix.len());
+                            self.set_selection(&ix);
+                            return;
+                        }
+                    }
+                }
                 self.status = tr!("Nothing cut: {error}.", error = format!("{e:#}"));
             }
         }
