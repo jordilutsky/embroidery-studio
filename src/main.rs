@@ -119,11 +119,18 @@ struct TraceArgs {
     /// Solid shapes with the smaller ones on top (base layers).
     #[arg(long)]
     stack: bool,
+    /// Varsity only on shapes at least this big (mm²): borders and the
+    /// letters' bases sharp, small curved pieces left as they are.
+    #[arg(long)]
+    sharp_over: Option<f64>,
+    /// Auto-Digitize after: narrow pieces satin, wide ones fill.
+    #[arg(long)]
+    auto: bool,
 }
 
 impl TraceArgs {
     fn any(&self) -> bool {
-        self.colors.is_some() || self.keep_white || self.detail.is_some() || self.specks.is_some() || self.width.is_some() || self.sharp || self.stack
+        self.colors.is_some() || self.keep_white || self.detail.is_some() || self.specks.is_some() || self.width.is_some() || self.sharp || self.stack || self.sharp_over.is_some() || self.auto
     }
 
     /// The picture at `input` traced as asked.
@@ -151,6 +158,21 @@ impl TraceArgs {
             let all: Vec<usize> = (0..doc.shapes.len()).collect();
             let n = doc.stack_on_base(&all)?;
             eprintln!("base layers: {n} shapes made whole under others");
+        }
+        if let Some(min) = self.sharp_over {
+            let big: Vec<usize> = (0..doc.shapes.len())
+                .filter(|&i| {
+                    let b = zigzag::svg::shapes_bounds(std::slice::from_ref(&doc.shapes[i]));
+                    b.width() * b.height() / 100.0 >= min
+                })
+                .collect();
+            let n = doc.varsity(&big, 5.0)?;
+            eprintln!("varsity: {n} of {} big shapes sharpened", big.len());
+        }
+        if self.auto {
+            let all: Vec<usize> = (0..doc.shapes.len()).collect();
+            let n = doc.auto_digitize(&all)?;
+            eprintln!("auto-digitize: {n} shapes set");
         }
         eprintln!("traced {} colours, {} objects ({})", t.colors.len(), t.shapes + t.lines, t.method);
         Ok(doc)
