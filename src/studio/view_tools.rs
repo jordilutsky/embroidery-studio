@@ -1393,6 +1393,20 @@ mod tests {
         h.state_mut().replan();
         h.run_steps(3);
         assert_eq!(h.state().hoop_label(), "Custom · 160 × 155.5 mm");
+        // Turn: portrait <-> landscape in one click, the hoop keeps its name.
+        h.state_mut().hoop_custom = false;
+        h.state_mut().doc.settings.hoop = (130.0, 180.0);
+        h.state_mut().replan();
+        h.run_steps(3);
+        let before = h.state().hoop_label();
+        h.get_by_label("Turn the hoop to landscape (wide)").click();
+        h.run_steps(3);
+        assert_eq!(h.state().hoop_dims(), (180.0, 130.0));
+        assert_eq!(h.state().hoop_label(), format!("{before} · turned"));
+        h.get_by_label("Turn the hoop to portrait (tall)").click();
+        h.run_steps(3);
+        assert_eq!(h.state().hoop_dims(), (130.0, 180.0));
+        assert_eq!(h.state().hoop_label(), before);
         assert!(!h.state().design_over_hoop());
         let out = h.state().doc.to_svg().unwrap();
         assert!(out.contains("hoop=160x155.5"), "{out}");

@@ -1677,9 +1677,15 @@ impl Studio {
         let t = |s: &'static str| if shown { tr(s) } else { s };
         let (w, h) = self.doc.settings.hoop;
         let size = || crate::units::fmt_size(w * 10.0, h * 10.0);
+        // Turned on its side, a hoop keeps its name (and says it's turned).
+        let turned = || if shown { tr("turned") } else { "turned" };
         match (standard_hoop((w, h)), self.machine()) {
             (Some(x), _) => t(x.1).to_string(),
             (None, Some(p)) if p.has_hoop((w, h)) => format!("{} · {}", size(), p.name),
+            (None, _) if standard_hoop((h, w)).is_some() => {
+                format!("{} · {}", t(standard_hoop((h, w)).unwrap().1), turned())
+            }
+            (None, Some(p)) if p.has_hoop((h, w)) => format!("{} · {} · {}", size(), p.name, turned()),
             _ => format!("{} · {}", if shown { tr("Custom") } else { "Custom" }, size()),
         }
     }

@@ -227,6 +227,28 @@ impl Document {
         Ok(out.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
+    /// Filled shape `i` cut at its walls (the lines Y drew) into objects of
+    /// their own, any kind; the walls are used up. Returns them all.
+    pub fn separate_at_walls(&mut self, i: usize) -> Result<Vec<usize>> {
+        let (rings, rule) = self.fill_area(i)?;
+        let Some(parts) = crate::design::walled_parts(&self.shapes[i].params, &rings, rule) else {
+            bail!("draw a wall across it first (Y)");
+        };
+        let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+        let uid = self.shapes[i].uid;
+        self.shapes[i].params.splits = None;
+        self.shapes[i].params.pieces = None;
+        let mut made = vec![uid];
+        for part in &parts[1..] {
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let j = self.area_to_shape(like, part, kind)?;
+            made.push(self.shapes[j].uid);
+        }
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        self.set_paths(&[(i, fit(&parts[0], &[]))])?;
+        Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
+
     /// Filled shape `i`'s pieces that don't touch, each made an object of
     /// its own (the first keeps the object; the rest are copies with the
     /// same thread and stitch). Returns them all; one piece: just it.
@@ -661,6 +683,28 @@ mod tests {
         assert_eq!(gone, 2);
         let pts: Vec<P> = sp.anchors.iter().map(|a| a.p).collect();
         assert_eq!(pts, vec![P::new(0.0, 0.0), P::new(100.0, 0.0), P::new(100.0, 100.0), P::new(0.0, 100.0)]);
+    }
+
+    #[test]
+    fn walls_work_on_every_kind_and_separate_into_objects() {
+        for kind in ["fill", "skip", "satin"] {
+            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+                <rect id="sq {kind}" x="0" y="5" width="20" height="20" fill="#c00000"/>
+            </svg>"##);
+            let mut d = Document::from_svg(&svg, "t", None).unwrap();
+            let i = find(&d, "sq");
+            let (lo, hi) = xs(&d, i);
+            let mid = (lo + hi) / 2.0;
+            d.add_split(i, P::new(mid, -1000.0), P::new(mid, 1000.0)).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            assert_eq!(d.shapes.len(), 1, "{kind}: a wall keeps one object");
+            let made = d.separate_at_walls(i).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            assert_eq!(made.len(), 2, "{kind}");
+            for &k in &made {
+                let (a, b) = xs(&d, k);
+                assert!((b - a - (hi - lo) / 2.0).abs() < 1.5, "{kind}: each half wide: {a}..{b}");
+                assert!(d.shapes[k].params.splits.is_none(), "{kind}: walls used up");
+            }
+        }
     }
 
     #[test]

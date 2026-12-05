@@ -1259,6 +1259,18 @@ fn split_line(l: &[f64; 4]) -> Polyline {
     vec![a - u * 2.0, b + u * 2.0]
 }
 
+/// A filled shape's sections between its walls (the `splits` Y draws),
+/// each its own area; `None` without walls (or if they cut nothing).
+pub fn walled_parts(p: &Params, rings: &[Polyline], rule: FillRule) -> Option<Vec<Vec<Polyline>>> {
+    let lines = p.splits.as_ref().filter(|s| !s.is_empty())?;
+    let cuts: Vec<Polyline> = lines.iter().map(|l| split_line(l)).collect();
+    let parts: Vec<Vec<Polyline>> = crate::boolean::slice(rings, rule, &cuts)
+        .into_iter()
+        .filter(|p| p.iter().map(|r| crate::boolean::ring_area(r).abs()).sum::<f64>() > 4.0)
+        .collect();
+    (parts.len() > 1).then_some(parts)
+}
+
 /// [`satin_rails`], and where each column's stitches run on past its
 /// ends: one that ends against the side of another is sewn a little way
 /// under it (see [`laps`]). The columns themselves, which are what's
@@ -2730,10 +2742,12 @@ fn shape_runs(
                     p.fill_angle().to_radians(),
                 ));
             }
-            ShapeRuns::new(
-                fill_runs(rings, *rule, shape, opt),
-                Some((rings.clone(), *rule)),
-            )
+            // Walls (Y) cut it into sections, each filled on its own.
+            let runs = match walled_parts(p, rings, *rule) {
+                Some(parts) => parts.iter().flat_map(|part| fill_runs(part, FillRule::EvenOdd, shape, opt)).collect(),
+                None => fill_runs(rings, *rule, shape, opt),
+            };
+            ShapeRuns::new(runs, Some((rings.clone(), *rule)))
         }
         (Geometry::Fill { rings, rule }, Kind::Motif) => {
             let Some(m) = shape_motif(p) else {

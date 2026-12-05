@@ -7120,17 +7120,22 @@ impl Studio {
             // ones. Any other size is a custom hoop.
             let hoops = self.hoop_menu();
             let here = self.doc.settings.hoop;
-            let listed = hoops
-                .iter()
-                .position(|x| zigzag::machine::profile::same_hoop(x.0, here));
+            // (A hoop turned on its side is still that hoop: portrait or
+            // landscape, the Turn button beside the menu flips it.)
+            let turned_of = |x: (f64, f64)| (x.1, x.0);
+            let listed = hoops.iter().position(|x| {
+                zigzag::machine::profile::same_hoop(x.0, here)
+                    || zigzag::machine::profile::same_hoop(turned_of(x.0), here)
+            });
             let custom = self.hoop_custom || listed.is_none();
             fm.row(tr("Hoop"), |ui, lid| {
+                let turn_room = theme::PANEL_ICON + 12.0;
                 egui::ComboBox::from_id_salt("hoop")
                     .selected_text(match listed {
                         Some(k) if !self.hoop_custom => hoops[k].1.as_str(),
                         _ => trc("hoop", "Custom"),
                     })
-                    .width(ui.available_width().min(170.0))
+                    .width((ui.available_width() - turn_room).min(170.0))
                     .truncate()
                     .height(400.0)
                     .show_ui(ui, |ui| {
@@ -7140,7 +7145,10 @@ impl Studio {
                             }
                             let on = !custom && listed == Some(k);
                             if ui.selectable_label(on, name).clicked() {
-                                self.doc.settings.hoop = *size;
+                                // Kept the way it's turned (portrait or landscape).
+                                let (w, h) = *size;
+                                let landscape = here.0 > here.1;
+                                self.doc.settings.hoop = if (w > h) == landscape || w == h { (w, h) } else { (h, w) };
                                 self.hoop_custom = false;
                             }
                         }
@@ -7157,6 +7165,22 @@ impl Studio {
                     })
                     .response
                     .labelled_by(lid);
+                // Turn: portrait <-> landscape, one click (width and height swap).
+                let (w, h) = self.doc.settings.hoop;
+                let tip = if w > h {
+                    tr("Turn the hoop to portrait (tall)")
+                } else {
+                    tr("Turn the hoop to landscape (wide)")
+                };
+                if icon_button(ui, Icon::RotateRight, tip, false, theme::PANEL_ICON).clicked() {
+                    self.doc.settings.hoop = (h, w);
+                    self.replan();
+                    self.status = if h > w {
+                        tr("Hoop turned to landscape (wide).").into()
+                    } else {
+                        tr("Hoop turned to portrait (tall).").into()
+                    };
+                }
             });
             if custom {
                 // The sewing field of any other frame, width by height.

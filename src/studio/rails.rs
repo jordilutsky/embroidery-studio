@@ -1075,7 +1075,7 @@ impl Studio {
                         // a curve; the last point clicked again finishes.
                         self.view_tools.split_from = Some(q);
                         self.view_tools.split_on = Some(uid);
-                        self.status = tr("Split on your line (green). Keep clicking to carry it on round a curve; click the last point again to finish.").into();
+                        self.status = tr("Wall on your line. Keep clicking to carry it on round a curve; click the last point again to finish. Object › Separate at Walls makes the sections separate objects.").into();
                     }
                     Err(e) => self.status = format!("{}: {e}", tr("Couldn't split it")),
                 }

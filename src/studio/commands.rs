@@ -69,6 +69,7 @@ pub enum Action {
     /// Object › Separate Pieces: an object's pieces that don't touch, each
     /// an object of its own.
     SeparatePieces,
+    SeparateAtWalls,
     /// Object › Path › Clean Up Clusters: bunched-up points merged.
     CleanClusters,
     /// Object › Path › Varsity: sharp points and straight edges.
@@ -396,6 +397,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
                         Item(Action::OutlineStroke, "Outline Stroke", None),
                         Item(Action::ReleaseCompound, "Release Compound Path", None),
                         Item(Action::SeparatePieces, "Separate Pieces That Don't Touch", None),
+                        Item(Action::SeparateAtWalls, "Separate at Walls (Y lines)", None),
                         Item(Action::CleanClusters, "Clean Up Clusters", None),
                         Item(Action::Varsity, "Varsity (Sharp Corners)", None),
                         Item(Action::SimplifyPath, "Simplify…", None),
@@ -902,7 +904,7 @@ impl Studio {
             Action::UseAsMotif => ms.has_motif_pair,
             Action::EditRoute | Action::ClearRoute => ms.has_via,
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters | Action::Varsity => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::SeparateAtWalls | Action::CleanClusters | Action::Varsity => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
@@ -996,7 +998,7 @@ impl Studio {
                 .iter()
                 .any(|&i| self.doc.shapes[i].params.via.is_some()),
             Action::Paste | Action::PasteInFront | Action::PasteInBack => !self.layout.clipboard.is_empty(),
-            Action::AlignObjects(_) | Action::SeparatePieces | Action::CleanClusters | Action::Varsity => has_sel,
+            Action::AlignObjects(_) | Action::SeparatePieces | Action::SeparateAtWalls | Action::CleanClusters | Action::Varsity => has_sel,
             Action::AutoDigitize => !self.doc.shapes.is_empty(),
             Action::Uniform(_) => has_sel,
             Action::Deboss => has_sel,
@@ -1309,6 +1311,31 @@ impl Studio {
                         let idx: Vec<usize> = all.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
                         self.set_selection(&idx);
                         self.status = trn!("{n} object now.", "{n} objects now: each piece on its own.", n = idx.len());
+                    }
+                    Err(e) => self.status = tr!("Couldn't separate them: {error}", error = format!("{e:#}")),
+                }
+            }
+            Action::SeparateAtWalls => {
+                let uids: Vec<usize> = self.sel_indices().iter().map(|&i| self.doc.shapes[i].uid).collect();
+                let mut all: Vec<usize> = Vec::new();
+                match self.structural(|d| {
+                    for u in &uids {
+                        if let Some(i) = d.shapes.iter().position(|s| s.uid == *u)
+                            && d.shapes[i].params.splits.as_ref().is_some_and(|l| !l.is_empty())
+                        {
+                            let made = d.separate_at_walls(i)?;
+                            all.extend(made.iter().map(|&k| d.shapes[k].uid));
+                        }
+                    }
+                    if all.is_empty() {
+                        anyhow::bail!("draw a wall across it first (Y)");
+                    }
+                    Ok(())
+                }) {
+                    Ok(()) => {
+                        let idx: Vec<usize> = all.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).collect();
+                        self.set_selection(&idx);
+                        self.status = trn!("{n} object now.", "Separated at the walls: {n} objects now.", n = idx.len());
                     }
                     Err(e) => self.status = tr!("Couldn't separate them: {error}", error = format!("{e:#}")),
                 }

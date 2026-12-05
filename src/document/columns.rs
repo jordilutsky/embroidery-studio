@@ -444,8 +444,9 @@ impl Document {
 
     fn fuse_columns_in(&mut self, i: usize, steps: &[(usize, bool)]) -> Result<usize> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
-        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
-            bail!("select a filled shape sewn in satin");
+        // Any filled shape: satin, fill, Don't Stitch, every kind alike.
+        if !matches!(s.geometry, Geometry::Fill { .. }) {
+            bail!("select a filled shape");
         }
         if steps.len() < 2 {
             bail!("pick two pieces or more to fuse");
@@ -986,8 +987,9 @@ impl Document {
     /// columns, which a split changes: split first. One undo step.
     pub fn add_split(&mut self, i: usize, a: P, b: P) -> Result<()> {
         let s = self.shapes.get_mut(i).ok_or_else(|| anyhow!("no such object"))?;
-        if !matches!(s.geometry, Geometry::Fill { .. }) || s.params.kind != Some(Kind::Satin) {
-            bail!("select a filled shape sewn in satin");
+        // Any filled shape: satin, fill, Don't Stitch, every kind alike.
+        if !matches!(s.geometry, Geometry::Fill { .. }) {
+            bail!("select a filled shape");
         }
         if s.params.held.as_ref().is_some_and(|h| !h.is_empty()) {
             bail!("split it before taking pieces of it over by hand (O)");
