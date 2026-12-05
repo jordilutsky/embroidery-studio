@@ -720,6 +720,23 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             problems.push(format!("{name}: {} pieces after {} cuts", pieces.len(), chords.len()));
             continue;
         }
+        // (A picture of the pieces, each its own colour, for her to see:
+        // RESULT_OUT, locked before it leaves the machine.)
+        if let Ok(dir) = std::env::var("RESULT_OUT") {
+            let mut doc = h.state().doc.clone();
+            let colours = [[230, 25, 75], [60, 180, 75], [255, 225, 25], [0, 130, 200], [245, 130, 48], [145, 30, 180], [70, 240, 240], [240, 50, 230], [210, 245, 60], [250, 190, 212]];
+            for (n, u) in family.iter().enumerate() {
+                if let Some(k) = doc.shapes.iter().position(|x| x.uid == *u) {
+                    doc.shapes[k].color = colours[n % colours.len()];
+                }
+            }
+            if let Ok(svg) = doc.to_svg() {
+                let _ = std::fs::create_dir_all(&dir);
+                let file = format!("{dir}/shift_y_{}.svg", name.replace(|c: char| !c.is_ascii_alphanumeric(), "_"));
+                let _ = std::fs::write(&file, svg);
+                println!("    picture: {file}");
+            }
+        }
         // 2. The hill (the biggest piece): Satin, in the Stitch panel.
         let hill = pieces.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
         let hill_uid = h.state().doc.shapes[hill].uid;

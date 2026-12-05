@@ -113,6 +113,7 @@ jobs:
         if: always() && env.DESIGN_1000 != ''
         env:
           DESIGN_ONLY: ${{ inputs.design_only }}
+          RESULT_OUT: ${{ runner.temp }}/results
           TQ_TIME: '1'
           TL_PROFILE: ${{ inputs.design_only != '' && '1' || '' }}
         run: |
@@ -120,6 +121,28 @@ jobs:
           # (Its own process group, all of it stopped at the time limit:
           # a test left running would keep the step going.)
           perl -e '$t=shift; $p=fork; if(!$p){setpgrp(0,0); exec @ARGV} $SIG{ALRM}=sub{print "\nTIME LIMIT: stopped after $t s\n"; kill 9, -$p}; alarm $t; waitpid($p,0); exit($?>>8 || ($? & 127 ? 1 : 0))' 1200 cargo test --locked --features gui,ble --bin zigzag-studio -- ${{ inputs.real_only || 'tool_matrix_real' }} --nocapture --test-threads=1 2>&1 | tee real-output.txt
+      # Pictures of what the tools did to her design (RESULT_OUT): locked
+      # with the public key in .github/keys, so only Jordi's Mac (which
+      # holds the private key) can open them — her design is never public.
+      - name: Lock the pictures of her design
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/results" ] && [ -n "$(ls -A "$RUNNER_TEMP/results" 2>/dev/null)" ]; then
+            tar czf "$RUNNER_TEMP/results.tgz" -C "$RUNNER_TEMP/results" .
+            openssl rand -hex 32 > "$RUNNER_TEMP/k"
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/results.tgz" -out results.tgz.enc -pass file:"$RUNNER_TEMP/k"
+            openssl pkeyutl -encrypt -pubin -inkey .github/keys/result_pub.pem -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out results.key.enc
+            rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/results.tgz"
+          fi
+      - name: Keep the locked pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-locked
+          path: |
+            results.tgz.enc
+            results.key.enc
+          if-no-files-found: ignore
       - name: Keep her design's results
         if: always()
         uses: actions/upload-artifact@v4
