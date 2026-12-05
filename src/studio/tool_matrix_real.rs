@@ -1204,3 +1204,74 @@ fn ungroup_on_her_digit_3() {
     let k = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
     assert!(h.state().doc.shapes[k].groups.contains(&g), "Cmd+Z put the group back");
 }
+
+/// Layers, on her design: an object sewn in pieces, its row opened; click
+/// a piece row (not its eye or cut line) — that piece is its own object,
+/// selected, and the object no longer sews it; Cmd+Z puts it back.
+#[test]
+fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    for _ in 0..40 {
+        h.run_steps(5);
+        if !h.state().design.satin_columns.is_empty() {
+            break;
+        }
+    }
+    let mut many: Vec<usize> = Vec::new();
+    for &(i, _, _) in &h.state().design.satin_columns {
+        if !many.contains(&i) && h.state().design.satin_columns.iter().filter(|c| c.0 == i).count() >= 2 {
+            many.push(i);
+        }
+    }
+    println!("{} objects sewn in pieces", many.len());
+    let mut tried = 0;
+    let mut problems: Vec<String> = Vec::new();
+    for &i in many.iter().take(6) {
+        let uid = h.state().doc.shapes[i].uid;
+        let name = h.state().names.get(i).cloned().unwrap_or_default();
+        let n0 = h.state().doc.shapes.len();
+        h.state_mut().set_selection(&[i]);
+        h.state_mut().dock_ui.open_texts.insert(uid);
+        h.run_steps(6);
+        let panel_top = h.state().canvas_rect.top();
+        let row = h
+            .query_all_by_label("Piece 2")
+            .map(|n| n.rect())
+            .find(|r| r.top() > panel_top && r.bottom() < 990.0 && r.right() < h.state().canvas_rect.left() + 5.0 || r.left() > h.state().canvas_rect.right() - 5.0);
+        let Some(r) = row else {
+            println!("[{name}] its piece rows aren't on screen: skipped");
+            h.state_mut().dock_ui.open_texts.remove(&uid);
+            continue;
+        };
+        tried += 1;
+        // The middle of the row, clear of its eye and its cut line.
+        let at = egui::pos2(r.center().x + 20.0, r.center().y + 3.0);
+        h.hover_at(at);
+        h.run_steps(1);
+        h.drag_at(at);
+        h.run_steps(1);
+        h.drop_at(at);
+        h.run_steps(4);
+        let n1 = h.state().doc.shapes.len();
+        let k = h.state().doc.shapes.iter().position(|s| s.uid == uid);
+        let off = k.and_then(|k| h.state().doc.shapes[k].params.off.clone()).unwrap_or_default();
+        let sel = h.state().sel_indices();
+        if n1 != n0 + 1 || off.is_empty() || sel.len() != 1 || sel.first().map(|&j| h.state().doc.shapes[j].uid) == Some(uid) {
+            problems.push(format!("[{name}] piece row clicked: objects {n0} → {n1}, pieces off {off:?}, selected {sel:?} — {}", h.state().status));
+        } else {
+            println!("[{name}] piece 2 is its own object, selected; the object no longer sews it");
+        }
+        undo(&mut h);
+        if h.state().doc.shapes.len() != n0 {
+            problems.push(format!("[{name}] Cmd+Z didn't put the piece back"));
+        }
+        h.state_mut().dock_ui.open_texts.remove(&uid);
+        h.run_steps(2);
+    }
+    assert!(tried > 0 || many.is_empty(), "no piece rows could be clicked on her design");
+    assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
+}

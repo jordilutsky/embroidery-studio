@@ -3401,6 +3401,36 @@ impl Studio {
     /// the document as it was.)
     /// Piece `column` of satin `i` switched off (not sewn, not shown) or
     /// back on: its eye in the Layers list. One undo step.
+    /// Object `i`'s piece `column` (its outline `ring`) made an object of
+    /// its own, sewn as the object is, just after it; the object no longer
+    /// sews that piece. One undo step. The new object selected.
+    pub(crate) fn piece_apart(&mut self, i: usize, column: usize, ring: Vec<zigzag::geom::P>) {
+        let kind = self.doc.shapes.get(i).and_then(|s| s.params.kind).unwrap_or(zigzag::params::Kind::Satin);
+        let mut made = None;
+        let done = self.structural(|d| {
+            let j = d.area_to_shape(i, &[ring], kind)?;
+            let uid = d.shapes[j].uid;
+            let p = &mut d.shapes.get_mut(i).ok_or_else(|| anyhow::anyhow!("no such object"))?.params;
+            let mut list = p.off.take().unwrap_or_default();
+            if !list.contains(&column) {
+                list.push(column);
+                list.sort_unstable();
+            }
+            p.off = Some(list);
+            made = Some(uid);
+            Ok(())
+        });
+        match done {
+            Ok(()) => {
+                if let Some(j) = made.and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u)) {
+                    self.set_selection(&[j]);
+                }
+                self.status = tr("That piece is its own object now (Cmd+Z puts it back).").into();
+            }
+            Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't make the piece its own object")),
+        }
+    }
+
     pub(crate) fn set_piece_off(&mut self, i: usize, column: usize, off: bool) {
         let done = self.structural(|d| {
             let p = &mut d.shapes.get_mut(i).ok_or_else(|| anyhow::anyhow!("no such object"))?.params;
@@ -4146,6 +4176,9 @@ impl Studio {
         let mut uncut: Option<(usize, usize)> = None;
         // A piece's eye clicked: (object, column, switch it off).
         let mut piece_eye: Option<(usize, usize, bool)> = None;
+        // A piece row clicked (not its eye, not its cut): it's its own
+        // object (Wilcom's Break Apart, for one piece).
+        let mut piece_apart: Option<(usize, usize, Vec<zigzag::geom::P>)> = None;
         // A row's flip clicked (Sequence): that object from its other end.
         let mut flip_row: Option<usize> = None;
         let mut cut_clicked = false;
@@ -4736,6 +4769,12 @@ impl Studio {
                             // lit on the canvas.
                             if resp.clicked() {
                                 self.dock_ui.piece_lit = visit.outline.clone().or_else(|| visit.stitches.clone());
+                                if !on_eye
+                                    && !visit.off
+                                    && let Some(ring) = &visit.outline
+                                {
+                                    piece_apart = Some((i, visit.column, ring.as_ref().clone()));
+                                }
                             }
                             if resp.hovered()
                                 && let Some(ring) = visit.outline.as_ref().or(visit.stitches.as_ref())
@@ -4761,9 +4800,11 @@ impl Studio {
                             }
                             if k > 0 && visit.arrival == zigzag::design::Arrival::Cut && !self.dock_ui.hide_cuts {
                                 let y = rect.top() + 1.0;
+                                // (Just the line itself: the row under it
+                                // is still hers to click and select.)
                                 let line = Rect::from_min_max(
-                                    Pos2::new(rect.left() + indent + 24.0, y - 4.0),
-                                    Pos2::new(rect.right() - 6.0, y + 4.0),
+                                    Pos2::new(rect.left() + indent + 24.0, y - 1.5),
+                                    Pos2::new(rect.right() - 6.0, y + 1.5),
                                 );
                                 let cut = ui
                                     .interact(line, ui.scope_id().with(("cut before", uid, k)), Sense::click())
@@ -4772,7 +4813,7 @@ impl Studio {
                                     egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Cut before this section"))
                                 });
                                 let picked = self.dock_ui.cut_picked == Some((uid, k));
-                                let near = ui.rect_contains_pointer(line.expand2(Vec2::new(0.0, 6.0)));
+                                let near = ui.rect_contains_pointer(line.expand2(Vec2::new(0.0, 2.0)));
                                 painter.line_segment(
                                     [Pos2::new(line.left(), y), Pos2::new(line.right(), y)],
                                     Stroke::new(if picked || near { 2.5 } else { 1.5 }, p.error),
@@ -5467,6 +5508,11 @@ impl Studio {
         }
         // A piece's eye: hide it on the canvas (or show it again). One
         // switched off by an older version is switched back on.
+        if let Some((i, column, ring)) = piece_apart
+            && !cut_clicked
+        {
+            self.piece_apart(i, column, ring);
+        }
         if let Some((i, column, was_off)) = piece_eye {
             if was_off {
                 self.set_piece_off(i, column, false);
