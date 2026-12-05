@@ -333,6 +333,41 @@ impl Studio {
         self.carry_on_stroke(m)
     }
 
+    /// Other objects sewn under the shapes being built on: filled, stitched
+    /// (not Don't Stitch, not built with rails), most of their outline
+    /// inside them.
+    pub(crate) fn sewn_under(&self, srcs: &[usize]) -> Vec<usize> {
+        let areas: Vec<(Vec<Vec<P>>, zigzag::geom::FillRule)> = srcs
+            .iter()
+            .filter_map(|&i| match &self.doc.shapes[i].geometry {
+                zigzag::svg::Geometry::Fill { rings, rule } => Some((rings.clone(), *rule)),
+                _ => None,
+            })
+            .collect();
+        let made: Vec<usize> = self.view_tools.scratch_made.into_iter().collect();
+        (0..self.doc.shapes.len())
+            .filter(|k| !srcs.contains(k))
+            .filter(|&k| {
+                let s = &self.doc.shapes[k];
+                if s.params.hidden() || s.params.kind == Some(Kind::Skip) || s.params.rails.is_some() || made.contains(&s.uid) {
+                    return false;
+                }
+                let zigzag::svg::Geometry::Fill { rings, .. } = &s.geometry else { return false };
+                let pts: Vec<P> = rings.iter().flatten().step_by(3).copied().collect();
+                if pts.len() < 3 {
+                    return false;
+                }
+                let grow = |q: P| {
+                    areas.iter().any(|(r, rule)| {
+                        zigzag::geom::point_inside(r, *rule, q) || nearest(r, q).is_some_and(|n| n.1 < 8.0)
+                    })
+                };
+                let inside = pts.iter().filter(|&&q| grow(q)).count();
+                inside * 10 >= pts.len() * 8
+            })
+            .collect()
+    }
+
     fn scratch_rings(&self, srcs: &[usize]) -> Vec<Vec<P>> {
         srcs.iter()
             .flat_map(|&i| match &self.doc.shapes[i].geometry {
@@ -1071,6 +1106,7 @@ impl Studio {
             Make(Kind),
             DropWand,
             CarryOn(usize),
+            Hollow(Vec<usize>),
         }
         let mut act: Option<Do> = None;
         egui::Window::new("tq-tool-popup")
@@ -1107,6 +1143,21 @@ impl Studio {
                                 act = Some(Do::DropWand);
                             }
                         });
+                        ui.separator();
+                    }
+                    // Anything else sewn under the shape being built on
+                    // (an old fill or traced satin of the same area): said
+                    // plainly, one click makes it Don't Stitch.
+                    let under = self.sewn_under(&scratch);
+                    if !under.is_empty() {
+                        let names: Vec<String> = under.iter().map(|&k| self.doc.name_of(k)).collect();
+                        ui.label(
+                            egui::RichText::new(format!("{} {}", tr("Also sewn under this:"), names.join(", ")))
+                                .color(crate::theme::pal(ui.ctx()).error),
+                        );
+                        if ui.button(tr("Don't stitch those")).on_hover_text(tr("Only your satin is sewn here")).clicked() {
+                            act = Some(Do::Hollow(under));
+                        }
                         ui.separator();
                     }
                     if !scratch.is_empty() {
@@ -1184,6 +1235,22 @@ impl Studio {
                 }
             }
             Some(Do::DropWand) => self.view_tools.wand = None,
+            Some(Do::Hollow(ks)) => {
+                let uids: Vec<usize> = ks.iter().filter_map(|&k| self.doc.shapes.get(k).map(|s| s.uid)).collect();
+                let keep = self.sel_indices();
+                match self.structural(|d| {
+                    for u in &uids {
+                        if let Some(k) = d.shapes.iter().position(|s| s.uid == *u) {
+                            d.shapes[k].params.kind = Some(Kind::Skip);
+                        }
+                    }
+                    d.sync()
+                }) {
+                    Ok(()) => self.status = tr("Those are Don't Stitch now: only what you build here is sewn.").into(),
+                    Err(e) => self.status = format!("{e:#}"),
+                }
+                self.set_selection(&keep);
+            }
             Some(Do::CarryOn(m)) => {
                 self.carry_on_stroke(m);
             }
