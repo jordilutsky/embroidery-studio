@@ -799,3 +799,39 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
     assert!(jobs > 0, "a shape with legs on a hill in {only}");
     assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// Ungroup (Cmd+Shift+G, as Illustrator) on her digit-3: the group a click
+/// picks comes apart one level — its objects no longer in it — and a
+/// click then picks less than before; Cmd+Z puts the group back.
+#[test]
+fn ungroup_on_her_digit_3() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    let i = (0..h.state().doc.shapes.len())
+        .find(|&i| h.state().names.get(i).is_some_and(|n| n.contains("digit-3")) && h.state().click_group(i).is_some())
+        .expect("a grouped object in digit-3");
+    let g = h.state().click_group(i).unwrap();
+    let uid = h.state().doc.shapes[i].uid;
+    h.state_mut().click_select(i, false, false);
+    h.run_steps(1);
+    let picked = h.state().sel_indices().len();
+    let c = h.state().canvas_rect.center();
+    h.hover_at(c);
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::G);
+    h.run_steps(3);
+    let k = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
+    let still = h.state().doc.shapes[k].groups.contains(&g);
+    assert!(!still, "Cmd+Shift+G took it out of its group \"{g}\": {}", h.state().status);
+    h.state_mut().click_select(k, false, false);
+    h.run_steps(1);
+    let now = h.state().sel_indices().len();
+    println!("group of {picked} → a click now picks {now}");
+    assert!(now < picked, "a click picks less after Ungroup ({picked} → {now})");
+    undo(&mut h);
+    let k = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
+    assert!(h.state().doc.shapes[k].groups.contains(&g), "Cmd+Z put the group back");
+}
