@@ -425,7 +425,7 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 })
             })
         };
-        for how in ["Shift+Y", "Y + Make it a cut"] {
+        for how in ["Shift+Y", "Y + Make it a cut", "Knife clicks"] {
             // Zoomed in on the line, as she would be.
             {
                 let r = h.state().canvas_rect;
@@ -440,6 +440,8 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
             h.run_steps(1);
             if how == "Shift+Y" {
                 h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else if how == "Knife clicks" {
+                h.key_press(Key::K);
             } else {
                 h.key_press(Key::Y);
             }
@@ -447,7 +449,7 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
             click(&mut h, p);
             click(&mut h, q);
             let mut said = vec![h.state().status.clone()];
-            if how != "Shift+Y" {
+            if how == "Y + Make it a cut" {
                 click(&mut h, p.lerp(q, 0.4));
                 said.push(format!("wall picked {}: {}", h.state().view_tools.split_pick.is_some(), h.state().status));
                 if !press_button(&mut h, "Make it a cut") {
@@ -469,7 +471,9 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                     .collect();
                 let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
                 let stray = all.iter().filter(|&&r| !on_old(r)).count();
-                if lost > 0 || stray > 0 {
+                if how == "Knife clicks" {
+                    println!("    Knife clicks: cut into {} ({lost} points lost, {stray} new off the outline)", made.len());
+                } else if lost > 0 || stray > 0 {
                     problems.push(format!("{what}: cut, but not exactly: {lost} points lost, {stray} new points off the outline"));
                 } else {
                     println!("    {how}: cut exactly into {}", made.len());
@@ -787,6 +791,64 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                     problems.push(format!("{name}: leg {li}: N: {lines} angle lines, satin made {made} — {}", h.state().status));
                 } else {
                     println!("    leg {li}: N satin");
+                    let m_uid = h.state().view_tools.scratch_made.unwrap();
+                    for _ in 0..3 {
+                        h.key_press(Key::Escape);
+                        h.run_steps(1);
+                    }
+                    // The satin's angle lines: its two-point subpaths that
+                    // aren't its rails.
+                    let lines_of = |h: &Harness<'_, Studio>| -> usize {
+                        let Some(m) = h.state().doc.shapes.iter().position(|x| x.uid == m_uid) else { return 0 };
+                        let Some((ra, rb)) = h.state().doc.shapes[m].params.rails else { return 0 };
+                        h.state().doc.edit_path(m).map_or(0, |p| {
+                            p.iter().enumerate().filter(|(k, sp)| *k + 1 != ra as usize && *k + 1 != rb as usize && sp.anchors.len() == 2).count()
+                        })
+                    };
+                    let before = lines_of(&h);
+                    // Z: click its rail between the two lines: a line more.
+                    let rail_mid = a1.lerp(a2, 0.5);
+                    h.state_mut().set_tool(Tool::Select);
+                    h.run_steps(1);
+                    h.state_mut().set_selection(&[]);
+                    h.run_steps(1);
+                    h.key_press(Key::Z);
+                    h.run_steps(3);
+                    click(&mut h, rail_mid);
+                    let after_z = lines_of(&h);
+                    if after_z <= before {
+                        problems.push(format!("{name}: leg {li}: Z click on its rail added no angle line ({before} → {after_z}) — {}", h.state().status));
+                    } else {
+                        println!("    leg {li}: Z added an angle line");
+                    }
+                    for _ in 0..2 {
+                        h.key_press(Key::Escape);
+                        h.run_steps(1);
+                    }
+                    // N: click the satin, go back into it, a line more.
+                    h.state_mut().set_tool(Tool::Select);
+                    h.run_steps(1);
+                    h.state_mut().set_selection(&[]);
+                    h.run_steps(1);
+                    h.key_press(Key::N);
+                    h.run_steps(3);
+                    let c1 = a1.lerp(b1, 0.5).lerp(a2.lerp(b2, 0.5), 0.75);
+                    click(&mut h, c1);
+                    let carrying = h.state().view_tools.scratch_made == Some(m_uid);
+                    if !carrying {
+                        problems.push(format!("{name}: leg {li}: N click on the satin didn't go back into it — {}", h.state().status));
+                    } else {
+                        let n0 = h.state().view_tools.scratch_rungs.len();
+                        let (p3, q3) = (a1.lerp(a2, 0.8), b1.lerp(b2, 0.8));
+                        click(&mut h, p3);
+                        click(&mut h, q3);
+                        let n1 = h.state().view_tools.scratch_rungs.len();
+                        if n1 <= n0 {
+                            problems.push(format!("{name}: leg {li}: back in with N, no line added ({n0} → {n1}) — {}", h.state().status));
+                        } else {
+                            println!("    leg {li}: N back in, a line added");
+                        }
+                    }
                 }
             }
             for _ in 0..3 {

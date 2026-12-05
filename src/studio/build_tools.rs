@@ -46,6 +46,9 @@ pub struct BuildTools {
     pub blob_smooth: f64,
     /// The Shape Builder's faces, as last found.
     faces: Option<FaceMap>,
+    /// The Knife, clicked as a pen: its first point (snapped onto an
+    /// outline), waiting for the second.
+    pub knife_from: Option<P>,
 }
 
 /// The Shape Builder's faces: the document revision and the selection
@@ -62,13 +65,14 @@ impl Default for BuildTools {
             blob_mm: 4.0,
             blob_smooth: 40.0,
             faces: None,
+            knife_from: None,
         }
     }
 }
 
 impl BuildTools {
     pub fn dragging(&self) -> bool {
-        !self.samples.is_empty()
+        !self.samples.is_empty() || self.knife_from.is_some()
     }
 
     /// Let go of a drag in hand, with nothing done.
@@ -210,6 +214,7 @@ impl Studio {
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
             self.view_tools.build.samples.clear();
+            self.view_tools.build.knife_from = None;
             return true;
         }
         if self.tool == Tool::Blob {
@@ -248,10 +253,46 @@ impl Studio {
             .map(|&p| self.view.to_screen(rect, p))
             .collect();
         dashed(painter, &line, BLUE);
+        // As a pen: click a point (it snaps onto an outline — a corner
+        // point first, else the edge), click a second (snapped too): cut
+        // along the line between them. Dragging cuts as it always did.
+        let hover_snap = resp.hover_pos().map(|h| self.knife_snap(rect, h));
+        if let Some((q, on)) = hover_snap {
+            let at = self.view.to_screen(rect, q);
+            if on {
+                painter.circle_filled(at, 5.0, Color32::WHITE);
+                painter.circle_stroke(at, 5.0, egui::Stroke::new(2.0, BLUE));
+            }
+            if let Some(a) = self.view_tools.build.knife_from {
+                let from = self.view.to_screen(rect, a);
+                painter.line_segment([from, at], egui::Stroke::new(2.0, BLUE));
+                painter.circle_filled(from, 4.5, BLUE);
+            }
+        }
         if let Some(cut) = done {
-            let length: f64 = cut.windows(2).map(|w| w[0].dist(w[1])).sum();
-            if cut.len() >= 2 && length * px >= 2.0 {
-                self.finish_knife(&cut);
+            if cut.len() == 1 {
+                // A click.
+                let (q, _) = resp.interact_pointer_pos().map_or((cut[0], false), |h| self.knife_snap(rect, h));
+                match self.view_tools.build.knife_from.take() {
+                    None => {
+                        self.view_tools.build.knife_from = Some(q);
+                        self.status = tr("Knife: click the second point (it snaps onto the line). Escape lets go.").into();
+                    }
+                    Some(a) if a.dist(q) * px >= 2.0 => {
+                        // (Each end reaching a hair past the outline it's on.)
+                        let d = q - a;
+                        let l = d.len().max(1e-9);
+                        let reach = d * (3.0 / l);
+                        self.finish_knife(&[a - reach, q + reach]);
+                    }
+                    Some(_) => {}
+                }
+            } else {
+                self.view_tools.build.knife_from = None;
+                let length: f64 = cut.windows(2).map(|w| w[0].dist(w[1])).sum();
+                if cut.len() >= 2 && length * px >= 2.0 {
+                    self.finish_knife(&cut);
+                }
             }
         }
         self.hud(
@@ -263,6 +304,48 @@ impl Studio {
                 tr("Draw a cut right across the selected shapes · Alt for a straight cut (Shift: 45° steps)")
             },
         );
+    }
+
+    /// The Knife's point under the pointer `at`: onto the nearest outline
+    /// within reach (a corner point first, else the nearest spot on an
+    /// edge) of the shapes it would cut; and whether it snapped.
+    fn knife_snap(&self, rect: Rect, at: Pos2) -> (P, bool) {
+        const REACH: f32 = 10.0;
+        let q = self.view.to_design(rect, at);
+        let sel = self.sel_indices();
+        let cands: Vec<usize> = if sel.is_empty() {
+            (0..self.doc.shapes.len()).filter(|&i| !self.doc.shapes[i].params.hidden()).collect()
+        } else {
+            sel
+        };
+        let to_s = |p: P| self.view.to_screen(rect, p);
+        let mut corner: Option<(f32, P)> = None;
+        let mut edge: Option<(f32, P)> = None;
+        for i in cands {
+            let Ok(path) = self.doc.edit_path(i) else { continue };
+            for sp in &path {
+                for a in &sp.anchors {
+                    let d = to_s(a.p).distance(at);
+                    if d <= REACH && corner.is_none_or(|c| d < c.0) {
+                        corner = Some((d, a.p));
+                    }
+                }
+                for (a, b) in sp.segments() {
+                    let c = sp.cubic(a, b);
+                    for k in 0..=48 {
+                        let p = zigzag::bezier::cubic_at(&c, k as f64 / 48.0);
+                        let d = to_s(p).distance(at);
+                        if d <= REACH && edge.is_none_or(|e| d < e.0) {
+                            edge = Some((d, p));
+                        }
+                    }
+                }
+            }
+        }
+        match corner.or(edge) {
+            Some((_, p)) => (p, true),
+            None => (q, false),
+        }
     }
 
     /// Cut along the line drawn: the selected shapes, or with nothing
@@ -285,7 +368,15 @@ impl Studio {
                 self.set_selection(&pieces);
                 self.status = trn!("Cut into {n} piece.", "Cut into {n} pieces.", n = pieces.len());
             }
-            Err(e) => self.status = tr!("Nothing cut: {error}.", error = format!("{e:#}")),
+            Err(e) => {
+                // A satin built by hand (N): cut across it as Shift+Y does.
+                if let (Some(&a), Some(&b)) = (cut.first(), cut.last())
+                    && self.split_built_satin(a, b, true)
+                {
+                    return;
+                }
+                self.status = tr!("Nothing cut: {error}.", error = format!("{e:#}"));
+            }
         }
     }
 
