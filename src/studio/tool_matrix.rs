@@ -67,6 +67,22 @@ fn click_px(h: &mut Harness<'_, Studio>, at: egui::Pos2) {
     h.run_steps(1);
     h.drop_at(at);
     h.run_steps(2);
+    // (What the click did, shown when a test fails.)
+    let s = h.state();
+    let v = &s.view_tools;
+    println!(
+        "click at {at:?} (canvas {:?}): tool {:?} trim {} | from {:?} on {:?} close {:?} | walls {} shapes {} sel {:?} | {}",
+        s.canvas_rect,
+        s.tool,
+        v.split_trim,
+        v.split_from,
+        v.split_on,
+        v.close_from,
+        s.doc.shapes.iter().map(|x| x.params.splits.as_ref().map_or(0, Vec::len)).sum::<usize>(),
+        s.doc.shapes.len(),
+        s.sel_indices(),
+        s.status
+    );
 }
 
 fn click(h: &mut Harness<'_, Studio>, q: P) {

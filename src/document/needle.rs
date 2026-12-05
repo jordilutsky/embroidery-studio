@@ -765,10 +765,18 @@ mod tests {
                     })
                 }) || { let _ = d; false }
             };
+            // (Where the shape is: the design sits centred, so from its own
+            // corner — the top-left of its square part.)
+            let o = {
+                let d = Document::from_svg(&svg, "t", None).unwrap();
+                let path = d.edit_path(0).unwrap();
+                path.iter().flat_map(|sp| sp.anchors.iter()).fold(P::new(f64::MAX, f64::MAX), |m, a| P::new(m.x.min(a.p.x), m.y.min(a.p.y)))
+            };
+            let at = |x: f64, y: f64| o + P::new(x, y);
             for (what, wall, loop_) in [
-                ("straight through", vec![P::new(200.0, -20.0), P::new(200.0, 420.0)], false),
-                ("through the curve", vec![P::new(-20.0, 200.0), P::new(560.0, 200.0)], false),
-                ("a square inside", vec![P::new(100.0, 100.0), P::new(200.0, 100.0), P::new(200.0, 200.0), P::new(100.0, 200.0)], true),
+                ("straight through", vec![at(200.0, -20.0), at(200.0, 420.0)], false),
+                ("through the curve", vec![at(-20.0, 200.0), at(560.0, 200.0)], false),
+                ("a square inside", vec![at(100.0, 100.0), at(200.0, 100.0), at(200.0, 200.0), at(100.0, 200.0)], true),
             ] {
                 let mut d = Document::from_svg(&svg, "t", None).unwrap();
                 let i = 0;
