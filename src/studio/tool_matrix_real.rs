@@ -752,6 +752,39 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             problems.push(format!("{name}: the hill isn't satin ({:?}) — {}", h.state().doc.shapes[hk].params.kind, h.state().status));
         } else {
             println!("    hill: satin");
+            // Rails +: wider, the same shape — every point still there, a
+            // corner still a corner.
+            let before = h.state().doc.edit_path(hk).unwrap();
+            let corners = before.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !a.has_handles()).count();
+            h.run_steps(2);
+            let rows: Vec<egui::Rect> = h.query_all_by_label("Rails").map(|n| n.rect()).collect();
+            let plus = h
+                .query_all_by_label("+")
+                .map(|n| n.rect())
+                .filter(|r| rows.iter().any(|l| (r.center().y - l.center().y).abs() < 8.0 && r.left() > l.left()))
+                .min_by(|a, b| a.left().total_cmp(&b.left()))
+                .map(|r| r.center());
+            match plus {
+                None => problems.push(format!("{name}: no Rails + on the satin hill")),
+                Some(at) => {
+                    h.hover_at(at);
+                    h.run_steps(1);
+                    h.drag_at(at);
+                    h.run_steps(1);
+                    h.drop_at(at);
+                    h.run_steps(3);
+                    let hk = h.state().doc.shapes.iter().position(|x| x.uid == hill_uid).unwrap();
+                    let after = h.state().doc.edit_path(hk).unwrap();
+                    let n0: usize = before.iter().map(|sp| sp.anchors.len()).sum();
+                    let n1: usize = after.iter().map(|sp| sp.anchors.len()).sum();
+                    let c1 = after.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !a.has_handles()).count();
+                    if n1 != n0 || c1 != corners {
+                        problems.push(format!("{name}: Rails + changed the hill's shape: {n0} → {n1} points, {corners} → {c1} corners — {}", h.state().status));
+                    } else {
+                        println!("    hill: Rails + wider, same {n0} points, {corners} corners");
+                    }
+                }
+            }
         }
         // 3. N on each leg.
         let legs: Vec<usize> = family.iter().filter(|&&u| u != hill_uid).copied().collect();

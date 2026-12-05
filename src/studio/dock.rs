@@ -6511,7 +6511,9 @@ impl Studio {
                 });
                 }
 
-                if !filled || pr.is_border() {
+                // (A satin built with N: its width is its rails' — the Width
+                // row below; a stroke's width means nothing for it.)
+                if (!filled || pr.is_border()) && rail_w.is_none() {
                     value_row(
                         fm,
                         tr("Width"),
@@ -6524,7 +6526,8 @@ impl Studio {
                     );
                 }
                 if let Some(w) = rail_w {
-                    fm.row(tr("Rails"), |ui, _| {
+                    // Width: both borders out (or in) evenly, the shape kept.
+                    fm.row(tr("Width"), |ui, _| {
                         let mut v = w;
                         let r = ui.add(
                             egui::DragValue::new(&mut v)

@@ -893,7 +893,7 @@ fn rails_plus_and_minus_widen_an_automatic_satin() {
     assert!((w(&h) - w0).abs() < 0.6, "back: {} for {w0}", w(&h));
 }
 
-/// Rails + on a satin built by hand (selected): its rails 0.2 mm apart more.
+/// Width + on a satin built by hand (selected): its rails 0.2 mm apart more.
 #[test]
 fn rails_plus_widens_a_hand_built_satin() {
     let mut h = harness_sized(&bar("bar_satin"), Vec2::new(1400.0, 1500.0));
@@ -905,7 +905,7 @@ fn rails_plus_widens_a_hand_built_satin() {
         hi.x - lo.x
     };
     let w0 = rw(&h, j);
-    let plus = row_button(&h, "Rails", "+");
+    let plus = row_button(&h, "Width", "+");
     click_px(&mut h, plus);
     h.run_steps(2);
     let j = h.state().sel_index().unwrap_or(j);
