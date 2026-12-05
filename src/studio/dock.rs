@@ -6459,24 +6459,16 @@ impl Studio {
                     });
                 }
                 if filled && rail_w.is_none() && !pr.is_border() {
-                    fm.row(tr("Width"), |ui, _| {
-                        let id = egui::Id::new("grow-by");
-                        let mut step: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(0.2);
-                        if ui.small_button("−").on_hover_text(tr("Narrower: every edge moves in")).clicked() {
-                            grow_by = Some(-step);
+                    // Rails in / out on any satin (her ± rails), automatic
+                    // ones too: both sides move evenly, 0.2 mm a click.
+                    fm.row(tr("Rails"), |ui, _| {
+                        if ui.small_button("−").on_hover_text(tr("Rails in: 0.2 mm narrower (0.1 mm each side)")).clicked() {
+                            grow_by = Some(-0.2);
                         }
-                        ui.add(
-                            egui::DragValue::new(&mut step)
-                                .range(0.05..=10.0)
-                                .speed(0.05)
-                                .fixed_decimals(2)
-                                .suffix(" mm"),
-                        )
-                        .on_hover_text(tr("How much wider or narrower each click makes it (half on each side). Object › Offset / Inset… for a new shape around it."));
-                        if ui.small_button("+").on_hover_text(tr("Wider: every edge moves out")).clicked() {
-                            grow_by = Some(step);
+                        if ui.small_button("+").on_hover_text(tr("Rails out: 0.2 mm wider (0.1 mm each side)")).clicked() {
+                            grow_by = Some(0.2);
                         }
-                        ui.data_mut(|d| d.insert_temp(id, step));
+                        caption(ui, tr("in / out"));
                     });
                 }
                 value_row(
@@ -6889,9 +6881,9 @@ impl Studio {
             match self.structural(|d| d.grow_in_place(&idx, by * 10.0 / 2.0, false)) {
                 Ok(()) => {
                     self.status = if by > 0.0 {
-                        tr!("{mm} mm wider (edges moved out).", mm = format!("{by:.2}"))
+                        tr!("Rails {mm} mm wider.", mm = format!("{by:.1}"))
                     } else {
-                        tr!("{mm} mm narrower (edges moved in).", mm = format!("{:.2}", -by))
+                        tr!("Rails {mm} mm narrower.", mm = format!("{:.1}", -by))
                     };
                 }
                 Err(e) => self.status = tr!("Couldn't change the width: {error}", error = format!("{e:#}")),
