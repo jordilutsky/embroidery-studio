@@ -583,3 +583,195 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
     assert!(tried > 0);
     assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// Her whole job on the pump jack (digit-3's shapes with legs standing on
+/// a hill), with her tools and real clicks: Shift+Y along each line from
+/// corner point to corner point (each leg cut off the hill), the hill
+/// made satin with the Stitch panel's Satin button, then N on each leg:
+/// Start from scratch, two angle lines across, a satin between them.
+#[test]
+fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let only = std::env::var("DESIGN_ONLY").ok().filter(|o| !o.is_empty()).unwrap_or("digit-3".into());
+    let base = harness(&src);
+    let n0 = base.state().doc.shapes.len();
+    let mut problems: Vec<String> = Vec::new();
+    let mut jobs = 0;
+    for i in 0..n0 {
+        let s = &base.state().doc.shapes[i];
+        let name = base.state().names.get(i).cloned().unwrap_or_default();
+        if !only.split(',').any(|o| name.contains(o.trim())) || s.params.hidden() {
+            continue;
+        }
+        let zigzag::svg::Geometry::Fill { rings, rule } = s.geometry.clone() else { continue };
+        let (lo, hi) = crate::pieces::tests::bounds(base.state(), i);
+        let diag = lo.dist(hi);
+        let corners: Vec<P> = zigzag::stitch::satin::components(&rings, rule)
+            .iter()
+            .flat_map(|c| zigzag::stitch::columns::inside_corner_points(c))
+            .collect();
+        // Her lines: short corner-to-corner chords through the shape, no
+        // corner used twice, shortest first.
+        let mut chords: Vec<(P, P)> = Vec::new();
+        for a in 0..corners.len() {
+            for b in a + 1..corners.len() {
+                let (p, q) = (corners[a], corners[b]);
+                let d = p.dist(q);
+                if d > 8.0 && d < diag * 0.3 && (1..40).all(|k| zigzag::geom::point_inside(&rings, rule, p.lerp(q, k as f64 / 40.0))) {
+                    chords.push((p, q));
+                }
+            }
+        }
+        chords.sort_by(|x, y| x.0.dist(x.1).total_cmp(&y.0.dist(y.1)));
+        let mut used: Vec<P> = Vec::new();
+        chords.retain(|&(p, q)| {
+            let free = !used.iter().any(|u| u.dist(p) < 0.5 || u.dist(q) < 0.5);
+            if free {
+                used.push(p);
+                used.push(q);
+            }
+            free
+        });
+        if chords.len() < 2 {
+            continue;
+        }
+        jobs += 1;
+        let uid0 = s.uid;
+        println!("[{i}] {name}: {} lines to cut along", chords.len());
+        let mut h = harness(&src);
+        let mut family = vec![uid0];
+        // 1. Shift+Y along each line.
+        for (ci, &(p, q)) in chords.iter().enumerate() {
+            let mid = p.lerp(q, 0.5);
+            let Some(k) = h.state().doc.shapes.iter().position(|x| {
+                family.contains(&x.uid) && matches!(&x.geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid))
+            }) else {
+                problems.push(format!("{name}: line {ci}: no piece under it"));
+                continue;
+            };
+            {
+                let r = h.state().canvas_rect;
+                let d = p.dist(q) / 10.0 * 3.0 + 2.0;
+                h.state_mut().view.fit(r, mid, d, d);
+            }
+            h.state_mut().set_tool(Tool::Select);
+            h.run_steps(1);
+            h.state_mut().set_selection(&[k]);
+            h.run_steps(1);
+            h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            h.run_steps(2);
+            let before = h.state().doc.shapes.len();
+            click(&mut h, p);
+            click(&mut h, q);
+            if h.state().doc.shapes.len() <= before {
+                problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
+            } else {
+                for k in h.state().sel_indices() {
+                    let u = h.state().doc.shapes[k].uid;
+                    if !family.contains(&u) {
+                        family.push(u);
+                    }
+                }
+            }
+            h.key_press(Key::Escape);
+            h.run_steps(1);
+        }
+        let pieces: Vec<(usize, f64)> = family
+            .iter()
+            .filter_map(|u| h.state().doc.shapes.iter().position(|x| x.uid == *u))
+            .map(|k| {
+                let (a, b) = crate::pieces::tests::bounds(h.state(), k);
+                (k, (b.x - a.x) * (b.y - a.y))
+            })
+            .collect();
+        println!("    cut into {} pieces", pieces.len());
+        if pieces.len() < chords.len() + 1 {
+            problems.push(format!("{name}: {} pieces after {} cuts", pieces.len(), chords.len()));
+            continue;
+        }
+        // 2. The hill (the biggest piece): Satin, in the Stitch panel.
+        let hill = pieces.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
+        let hill_uid = h.state().doc.shapes[hill].uid;
+        h.state_mut().set_tool(Tool::Select);
+        h.run_steps(1);
+        h.state_mut().set_selection(&[hill]);
+        h.run_steps(2);
+        if !press_button(&mut h, "Satin") {
+            problems.push(format!("{name}: no Satin button for the hill"));
+        }
+        let hk = h.state().doc.shapes.iter().position(|x| x.uid == hill_uid).unwrap();
+        if h.state().doc.shapes[hk].params.kind != Some(zigzag::params::Kind::Satin) {
+            problems.push(format!("{name}: the hill isn't satin ({:?}) — {}", h.state().doc.shapes[hk].params.kind, h.state().status));
+        } else {
+            println!("    hill: satin");
+        }
+        // 3. N on each leg.
+        let legs: Vec<usize> = family.iter().filter(|&&u| u != hill_uid).copied().collect();
+        for (li, leg) in legs.iter().enumerate() {
+            let Some(k) = h.state().doc.shapes.iter().position(|x| x.uid == *leg) else { continue };
+            let zigzag::svg::Geometry::Fill { rings, .. } = h.state().doc.shapes[k].geometry.clone() else { continue };
+            let (a, b) = crate::pieces::tests::bounds(h.state(), k);
+            let tall = b.y - a.y >= b.x - a.x;
+            // Across the leg at f of its length: the first stretch inside.
+            let across = |f: f64| -> Option<(P, P)> {
+                let v = if tall { a.y + (b.y - a.y) * f } else { a.x + (b.x - a.x) * f };
+                let mut xs: Vec<f64> = Vec::new();
+                for r in &rings {
+                    let m = r.len();
+                    for j in 0..m {
+                        let (p, q) = (r[j], r[(j + 1) % m]);
+                        let (pv, qv, pu, qu) = if tall { (p.y, q.y, p.x, q.x) } else { (p.x, q.x, p.y, q.y) };
+                        if (pv <= v) != (qv <= v) {
+                            xs.push(pu + (v - pv) / (qv - pv) * (qu - pu));
+                        }
+                    }
+                }
+                xs.sort_by(f64::total_cmp);
+                (xs.len() >= 2 && xs[1] - xs[0] > 3.0).then(|| if tall { (P::new(xs[0], v), P::new(xs[1], v)) } else { (P::new(v, xs[0]), P::new(v, xs[1])) })
+            };
+            let (Some((a1, b1)), Some((a2, b2))) = (across(0.3), across(0.7)) else {
+                println!("    leg {li}: too small to cross, skipped");
+                continue;
+            };
+            {
+                let r = h.state().canvas_rect;
+                let c = P::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                h.state_mut().view.fit(r, c, (b.x - a.x) / 10.0 * 1.4 + 1.0, (b.y - a.y) / 10.0 * 1.4 + 1.0);
+            }
+            h.state_mut().set_tool(Tool::Select);
+            h.run_steps(1);
+            h.state_mut().set_selection(&[k]);
+            h.run_steps(1);
+            h.key_press(Key::N);
+            h.run_steps(3);
+            if h.state().scratch_shapes().is_empty() {
+                press_button(&mut h, "Start from scratch");
+            }
+            if !h.state().scratch_shapes().iter().any(|&j| h.state().doc.shapes[j].uid == *leg) {
+                problems.push(format!("{name}: leg {li}: N not on it — {}", h.state().status));
+            } else {
+                click(&mut h, a1);
+                click(&mut h, b1);
+                click(&mut h, a2);
+                click(&mut h, b2);
+                let made = h.state().view_tools.scratch_made.is_some();
+                let lines = h.state().view_tools.scratch_rungs.len();
+                if !made || lines != 2 {
+                    problems.push(format!("{name}: leg {li}: N: {lines} angle lines, satin made {made} — {}", h.state().status));
+                } else {
+                    println!("    leg {li}: N satin");
+                }
+            }
+            for _ in 0..3 {
+                h.key_press(Key::Escape);
+                h.run_steps(1);
+            }
+        }
+    }
+    println!("{jobs} pump-jack jobs done, {} problems", problems.len());
+    assert!(jobs > 0, "a shape with legs on a hill in {only}");
+    assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
+}
