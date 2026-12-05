@@ -1216,6 +1216,8 @@ fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
         h.run_steps(2);
         assert_eq!(walls(&h), 0, "{what}: Delete takes the whole curved wall: {}", h.state().status);
         assert!(!line_half_drawn(&h), "{what}: nothing half-drawn");
+    }
+}
 
 /// After a cut, the cut stays as a pink line on both pieces. In Y (green
 /// or pink) a click on it picks it, with Make it a wall beside it: the two

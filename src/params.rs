@@ -939,6 +939,7 @@ impl Params {
                     })
                     .collect();
                 self.bends = said.filter(|s| !s.is_empty());
+            }
             "cuts" => {
                 let said: Option<Vec<[f64; 4]>> = v
                     .split('+')
@@ -1034,6 +1035,7 @@ impl Params {
                 .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
                 .collect();
             t.push(format!("bends={}", words.join("+")));
+        }
         if let Some(lines) = self.cuts.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = lines
                 .iter()
