@@ -88,3 +88,7 @@ Still open:
 65. (Dec 5, ~4:10 pm) "The end tool is designed so that I can select whatever the hell fill I want." → An N-built satin takes any stitch type (Fill, Contour, Meander, Motif…), like Wilcom changing object type: same outline, new stitch.
 66. (Dec 5) Goal restated: build Wilcom inside Threadquarters — Wilcom has no Mac version. Better for her ADHD brain, her shortcut keys. Tell her what Wilcom does when it helps; suggest better.
 67. (Dec 5, ~4:15 pm) "Fix every tool at once and test all of them together" — one build with everything above (56–65) tested on her file, not pieces.
+68. (Dec 5, ~4:30 pm) "Why is my end tool going out of the bounds?" → An N satin's edges must stay exactly on her outline (they bulged into a dome over a flat top with 45° corners). Tested: every N satin on her digit-3 inside its shape.
+69. (Dec 5, ~4:35 pm) "J… makes them go all haywire. It should stay within the rails." + "It wouldn't let me go all the way around the inside of the O. It created a gap." → N round an O closes into a ring; J joining two N strokes round an O makes one ring, every stitch between the rails.
+70. (Dec 5, ~4:40 pm) "There should be a button that says closing a loop… I do want to make a loop. Start to end." → "Close the loop" button in N's panel.
+71. (Dec 5, ~4:40 pm) "I don't think the O tool is useful to me… You can use O for whatever you want." → In N, O = Close the loop. (Outside N, O still opens Manual until she says otherwise.)
