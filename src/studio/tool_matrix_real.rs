@@ -248,6 +248,8 @@ fn corner_cuts(knife: bool) {
         })
     };
     println!("arena: {} corner points", corners.len());
+    let mut h = base;
+    let snap = snapshot(&h);
     let mut problems = Vec::new();
     let mut tried = 0;
     for (ci, &c) in corners.iter().enumerate() {
@@ -258,7 +260,7 @@ fn corner_cuts(knife: bool) {
             }
             tried += 1;
             let to = P::new(c.x + dx * far, c.y + dy * far);
-            let mut h = harness(&src);
+            restore(&mut h, &src, &snap);
             {
                 let r = h.state().canvas_rect;
                 let mid = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
@@ -319,6 +321,31 @@ fn corner_cuts(knife: bool) {
     }
     assert!(tried > 0, "some corner points to cut from");
     assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
+}
+
+/// Back to her design as it was (`before`: its outlines and walls): Cmd+Z
+/// until it is, and only if that can't, loaded again.
+fn restore(h: &mut Harness<'static, Studio>, src: &str, before: &(Vec<(usize, String)>, String)) {
+    let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>());
+    for _ in 0..3 {
+        h.key_press(Key::Escape);
+        h.run_steps(1);
+    }
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(1);
+    for _ in 0..8 {
+        if outlines(h) == before.0 && walls(h) == before.1 {
+            return;
+        }
+        undo(h);
+    }
+    if outlines(h) != before.0 || walls(h) != before.1 {
+        *h = harness(src);
+    }
+}
+
+fn snapshot(h: &Harness<'_, Studio>) -> (Vec<(usize, String)>, String) {
+    (outlines(h), format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>()))
 }
 
 fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
@@ -485,6 +512,7 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
     let mut problems: Vec<String> = Vec::new();
     let mut tried = 0;
     let only = std::env::var("DESIGN_ONLY").ok().filter(|o| !o.is_empty()).unwrap_or("digit-3".into());
+    let snap = snapshot(&h);
     for i in 0..n {
         let name = h.state().names.get(i).cloned().unwrap_or_default();
         if !only.split(',').any(|o| name.contains(o.trim())) || h.state().doc.shapes[i].params.hidden() {
@@ -550,11 +578,7 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
                 println!("    N: two lines, a satin between them");
             }
         }
-        for _ in 0..3 {
-            h.key_press(Key::Escape);
-            h.run_steps(1);
-        }
-        h = harness(&src);
+        restore(&mut h, &src, &snap);
         // As in her screenshot: the whole group selected (a plain click),
         // N, then a click on this shape: N works on this one.
         {
@@ -577,7 +601,7 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
         } else {
             println!("    group of {group} selected, clicked: N on it");
         }
-        h = harness(&src);
+        restore(&mut h, &src, &snap);
     }
     println!("{tried} shapes tried, {} problems", problems.len());
     assert!(tried > 0);
