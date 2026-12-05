@@ -666,7 +666,11 @@ impl Document {
             next.delete(k)?;
         }
         let i = next.shapes.iter().position(|s| s.uid == src).ok_or_else(|| anyhow!("the shape went away"))?;
-        let mut path = vec![rail(rail_a), rail(rail_b)];
+        // The rails exactly along the outline they were clicked on: its own
+        // points, straight lines straight and corners corners. (No curve
+        // fitted through them: a fitted curve bulged off the outline coming
+        // out of a corner, and the satin with it.)
+        let mut path = vec![exact_rail(rail_a), exact_rail(rail_b)];
         for &(a, b) in rungs {
             let over = (b - a) * RUNG_OVER;
             path.push(open(&[a - over, b + over]));
@@ -1485,6 +1489,34 @@ fn rail(pts: &[P]) -> SubPath {
     crate::bezier::fit_outline(pts, false, super::paths::RESULT_TOL, 40.0)
         .filter(|sp| sp.anchors.len() >= 2)
         .unwrap_or_else(|| open(pts))
+}
+
+/// A rail through exactly these points: repeats dropped, and points in a
+/// straight run between two others (within 0.03 mm) left out.
+fn exact_rail(pts: &[P]) -> SubPath {
+    let mut v: Vec<P> = Vec::new();
+    for &p in pts {
+        if v.last().is_none_or(|q: &P| q.dist(p) > 0.05) {
+            v.push(p);
+        }
+    }
+    let mut k = 1;
+    while k + 1 < v.len() {
+        let (a, b, c) = (v[k - 1], v[k], v[k + 1]);
+        let ac = c - a;
+        let len = a.dist(c);
+        let off = if len < 1e-9 { a.dist(b) } else { ((b.x - a.x) * ac.y - (b.y - a.y) * ac.x).abs() / len };
+        let between = (b - a).x * ac.x + (b - a).y * ac.y > 0.0 && (b - c).x * (-ac.x) + (b - c).y * (-ac.y) > 0.0;
+        if off < 0.3 && between {
+            v.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    if v.len() < 2 {
+        return open(pts);
+    }
+    open(&v)
 }
 
 fn open(pts: &[P]) -> SubPath {
