@@ -1016,6 +1016,10 @@ impl Studio {
                     dx.total_cmp(&dy)
                 })
                 .unwrap_or(srcs[0]);
+            // Y, Shift+Y across a satin built here: that satin is split.
+            if self.tool == Tool::Split && !alt && self.split_built_satin(a, q, self.view_tools.split_trim) {
+                return;
+            }
             // Shift+Y: drawn as Y draws a wall; when it lets go, a cut.
             if self.tool == Tool::Split && self.view_tools.split_trim && !alt {
                 let mut made = Vec::new();

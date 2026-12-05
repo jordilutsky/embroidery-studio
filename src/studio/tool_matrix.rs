@@ -349,3 +349,66 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
         assert!((maxy - y).abs() < 2.0, "{kind}: just the top half lit: down to {maxy} (wall at {y})");
     }
 }
+
+/// A satin built by hand (taken over, O / built with N): Y and Shift+Y
+/// across it split it in two satins — selected or not, alone or lying on
+/// a Don't Stitch shape being built on (N from scratch).
+#[test]
+fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
+    const ON_BASE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="base_skip" fill="#654321" d="M10 10 L50 10 L50 80 L10 80 Z"/>
+      <path id="bar_satin" fill="#123456" d="M20 20 L40 20 L40 70 L20 70 Z"/>
+    </svg>"##;
+    for shift in [false, true] {
+        for setup in ["alone", "alone, selected", "on a base being built on"] {
+            let src = if setup.starts_with("alone") { svg("bar_satin") } else { ON_BASE.to_string() };
+            let mut h = harness(&src);
+            let bar = h.state().doc.shapes.len() - 1;
+            let mut j = 0;
+            h.state_mut().structural(|d| {
+                j = d.manual_piece(bar, 0)?;
+                Ok(())
+            }).unwrap();
+            assert!(h.state().doc.shapes[j].params.rails.is_some(), "built by hand");
+            let (lo, hi) = bounds(&h, j);
+            match setup {
+                "alone, selected" => h.state_mut().set_selection(&[j]),
+                "on a base being built on" => h.state_mut().set_selection(&[0]),
+                _ => h.state_mut().set_selection(&[]),
+            }
+            h.run_steps(1);
+            if shift {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            } else {
+                h.key_press(Key::Y);
+            }
+            h.run_steps(2);
+            let built = |h: &Harness<'_, Studio>| h.state().doc.shapes.iter().filter(|s| s.params.rails.is_some()).count();
+            let before = built(&h);
+            let y = (lo.y + hi.y) / 2.0;
+            click(&mut h, P::new(lo.x - 3.0, y));
+            click(&mut h, P::new(hi.x + 3.0, y));
+            assert_eq!(built(&h), before + 1, "shift {shift} / {setup}: split in two satins: {}", h.state().status);
+            assert!(!line_half_drawn(&h) && h.state().view_tools.rail_from.is_none(), "shift {shift} / {setup}: let go");
+            if shift {
+                assert!(h.state().doc.shapes.iter().any(|s| s.params.trim_before == Some(true)), "shift {shift} / {setup}: trimmed at the line");
+            }
+        }
+    }
+}
+
+/// The satin being built with N (not selected: the shape it's built on
+/// is) lights up in Layers too.
+#[test]
+fn the_satin_being_built_lights_up_in_layers() {
+    let mut h = harness(&svg("bar_satin"));
+    let mut j = 0;
+    h.state_mut().structural(|d| {
+        j = d.manual_piece(0, 0)?;
+        Ok(())
+    }).unwrap();
+    h.state_mut().set_selection(&[]);
+    let uid = h.state().doc.shapes[j].uid;
+    h.state_mut().view_tools.scratch_made = Some(uid);
+    assert!(h.state().layers_lit().contains(&j));
+}

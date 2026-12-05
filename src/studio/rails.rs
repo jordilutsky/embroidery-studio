@@ -179,6 +179,23 @@ impl Studio {
             // (Whatever's selected: the satin under the pointer, so its
             // split lines light up and Delete takes them away.)
             .or(under);
+        // Y over a satin built by hand, with nothing else under the
+        // pointer: that satin taken up, and this click is its line's first
+        // point.
+        if self.tool == Tool::Split
+            && cut_on.is_none()
+            && self.railed().is_none()
+            && resp.clicked()
+            && let Some(at) = resp.interact_pointer_pos().map(|q| self.view.to_design(rect, q))
+            && let Some(k) = (0..self.doc.shapes.len()).rev().find(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some()
+                    && !s.params.hidden()
+                    && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+            })
+        {
+            self.select_index(Some(k));
+        }
         if cutting
             && self.railed().is_none()
             && let Some(i) = cut_on
@@ -1136,6 +1153,16 @@ impl Studio {
             self.status = tr("Line done. Click to start another.").into();
             return;
         }
+        // A satin built by hand under the line: that's what's split (Y and
+        // Shift+Y alike), not the shape underneath.
+        if let Some(a) = self.view_tools.split_from
+            && a.dist(q) > 1.0
+            && self.tool == Tool::Split
+            && !ui.input(|k| k.modifiers.alt)
+            && self.split_built_satin(a, q, self.view_tools.split_trim)
+        {
+            return;
+        }
         match self.view_tools.split_from.take() {
             Some(a) if a.dist(q) > 1.0 && self.tool == Tool::Split && !self.view_tools.split_trim => {
                 // Y: exactly the line drawn, kept where it is (orange): the
@@ -1249,6 +1276,54 @@ impl Studio {
                 self.view_tools.split_from = Some(q);
                 self.status = tr("Now click the point the line goes to.").into();
             }
+        }
+    }
+
+    /// Y and Shift+Y across a satin built by hand (N), the topmost the line
+    /// crosses: it's split there, two satins each ending on the line (the
+    /// thread trimmed there too with Shift+Y), the second selected.
+    /// Whether one was.
+    pub(crate) fn split_built_satin(&mut self, a: P, b: P, trim: bool) -> bool {
+        let cands: Vec<usize> = (0..self.doc.shapes.len())
+            .rev()
+            .filter(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some() && !s.params.hidden() && s.params.rail_line != Some(true)
+            })
+            .collect();
+        let mut made = None;
+        let done = self.structural(|d| {
+            for &k in &cands {
+                if let Ok((x, y)) = d.cut_satin(k, a, b) {
+                    if trim {
+                        d.shapes[y].params.trim_before = Some(true);
+                    }
+                    made = Some((x, y));
+                    return Ok(());
+                }
+            }
+            anyhow::bail!("no satin built by hand under the line")
+        });
+        match (done, made) {
+            (Ok(()), Some((_, second))) => {
+                self.view_tools.split_from = None;
+                self.view_tools.split_on = None;
+                self.view_tools.close_from = None;
+                self.view_tools.rail_from = None;
+                self.view_tools.scratch_rungs.clear();
+                self.view_tools.scratch_made = None;
+                self.view_tools.scratch_label = None;
+                self.view_tools.scratch_from = None;
+                self.view_tools.cut_flash = Some(((a, b), std::time::Instant::now()));
+                self.select_index(Some(second));
+                self.status = if trim {
+                    tr("Split and trimmed: two satins, each ending on your line, the thread cut there.").into()
+                } else {
+                    tr("Split: two satins, each ending on your line. J fuses them back into one.").into()
+                };
+                true
+            }
+            _ => false,
         }
     }
 

@@ -4043,8 +4043,23 @@ impl Studio {
     /// Something new was selected (on the canvas or anywhere): its Layers
     /// row lights up. A group only partly selected opens, so the selected
     /// object's own row shows, and the list scrolls to it.
+    /// The objects lit in Layers: those selected, and the one a tool has in
+    /// hand (the satin being built with N, picked with Pink select).
+    pub(crate) fn layers_lit(&self) -> Vec<usize> {
+        let mut out = self.sel_indices();
+        let v = &self.view_tools;
+        for uid in [v.scratch_made, v.split_pick.map(|p| p.0), v.wand.as_ref().map(|w| w.0)].into_iter().flatten() {
+            if let Some(k) = self.doc.shapes.iter().position(|s| s.uid == uid)
+                && !out.contains(&k)
+            {
+                out.push(k);
+            }
+        }
+        out
+    }
+
     fn reveal_selection_in_layers(&mut self) {
-        let sel = self.sel_indices();
+        let sel = self.layers_lit();
         let uids: Vec<usize> = sel.iter().filter_map(|&i| self.doc.shapes.get(i)).map(|s| s.uid).collect();
         if uids == self.dock_ui.layers_seen {
             return;
@@ -4136,6 +4151,7 @@ impl Studio {
         };
         let sel = self.sel_index();
         let all_sel: std::collections::HashSet<usize> = self.sel_indices().into_iter().collect();
+        let lit: std::collections::HashSet<usize> = self.layers_lit().into_iter().collect();
         // Objects with a warning, found once rather than per row.
         let warned: std::collections::HashSet<usize> = self
             .issues
@@ -4262,9 +4278,9 @@ impl Studio {
         let mut jump_to: Option<f32> = None;
         if std::mem::take(&mut self.dock_ui.layers_reveal) {
             let at = rows.iter().position(|r| match r {
-                ObjRow::Item { i, .. } => all_sel.contains(i),
+                ObjRow::Item { i, .. } => lit.contains(i),
                 ObjRow::Group { part, open: false, .. } => {
-                    !part.is_empty() && part.iter().all(|m| all_sel.contains(m))
+                    !part.is_empty() && part.iter().all(|m| lit.contains(m))
                 }
                 _ => false,
             });
@@ -4877,7 +4893,7 @@ impl Studio {
                         Sense::click_and_drag(),
                     );
                     let label = self.names.get(i).cloned().unwrap_or_default();
-                    let selected = all_sel.contains(&i);
+                    let selected = lit.contains(&i);
                     // Dragged over: above this layer, or below it.
                     if let Some(q) = over.filter(|q| rect.contains(*q)) {
                         let (above, below) = match drop_at {
