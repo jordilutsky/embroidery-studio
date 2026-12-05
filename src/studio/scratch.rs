@@ -1501,7 +1501,9 @@ mod tests {
         for &q in &pts {
             let r = reach(q);
             assert!(r <= 300.0 + 5.0, "a stitch outside the ring at {q:?} ({r:.1})");
-            assert!(r >= 240.0 - 5.0, "a stitch in the counter at {q:?} ({r:.1})");
+            // (Inside: up to 1 mm — the curve smoother rounds the counter's
+            // sharp octagon corners a little, and pull comp adds to that.)
+            assert!(r >= 240.0 - 10.0, "a stitch in the counter at {q:?} ({r:.1})");
         }
         // All the way round: stitches between the last line and the first.
         let gap = pts.iter().any(|&q| {
@@ -1527,10 +1529,21 @@ mod tests {
             let t = (45.0 * k as f64).to_radians();
             P::new(t.cos(), t.sin())
         };
+        let mut said = String::new();
         for k in [6, 7, 5, 0, 1, 4, 2, 3] {
             let srcs = s.scratch_shapes();
             s.scratch_click(&srcs, c + dir(k) * 300.0, false);
             s.scratch_click(&srcs, c + dir(k) * 240.0, false);
+            // (What each order would make the rails, for a failure to say.)
+            let r = |k: usize| (c + dir(k) * 300.0, c + dir(k) * 240.0);
+            if k == 5 {
+                for seq in [[5, 6, 7], [6, 5, 7], [6, 7, 5]] {
+                    let rs: Vec<(P, P)> = seq.iter().map(|&k| r(k)).collect();
+                    let len = s.scratch_rails(&srcs, &rs).map(|x| x.3);
+                    said += &format!(" {seq:?}={len:?}");
+                }
+                said += &format!(" srcs={srcs:?} rungs={}", s.view_tools.scratch_rungs.len());
+            }
         }
         // In order round the ring, each next to the one before.
         let ks: Vec<usize> = s
@@ -1540,7 +1553,7 @@ mod tests {
             .map(|&(a, _)| ((a.y - c.y).atan2(a.x - c.x).to_degrees().rem_euclid(360.0) / 45.0).round() as usize % 8)
             .collect();
         for w in ks.windows(2) {
-            assert!((w[0] + 1) % 8 == w[1] || (w[1] + 1) % 8 == w[0], "out of order round the ring: {ks:?}");
+            assert!((w[0] + 1) % 8 == w[1] || (w[1] + 1) % 8 == w[0], "out of order round the ring: {ks:?};{said}");
         }
         s.replan();
         let pts: Vec<P> = s.design.blocks.iter().flat_map(|b| b.runs.iter()).flat_map(|r| r.pts.iter().copied()).collect();

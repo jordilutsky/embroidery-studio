@@ -1168,7 +1168,16 @@ pub fn check(
 /// old fill or traced satin left under a satin rebuilt by hand). Fully
 /// covered fills aren't sewn at all and are said elsewhere.
 fn stacked(shapes: &[Shape], design: &Design) -> Vec<Issue> {
-    let sewn = |s: &Shape| !s.params.hidden() && s.params.kind.unwrap_or(Kind::Fill) != Kind::Skip && s.params.rail_line != Some(true);
+    // Only objects that cover their area with stitches (a fill or a
+    // satin), not outlines, runs or edges, which sew just their line.
+    let sewn = |s: &Shape| {
+        !s.params.hidden()
+            && s.params.rail_line != Some(true)
+            && matches!(
+                s.params.kind.unwrap_or(Kind::Fill),
+                Kind::Fill | Kind::Satin | Kind::Contour | Kind::Meander
+            )
+    };
     let area: Vec<Option<(Vec<Polyline>, crate::geom::FillRule, Bounds)>> = shapes
         .iter()
         .map(|s| {
