@@ -223,13 +223,27 @@ impl Document {
             let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
             let uid = self.shapes[i].uid;
             let mut made = vec![uid];
-            for piece in &pieces[1..] {
-                let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-                let j = self.path_to_shape(like, piece.clone(), kind)?;
-                made.push(self.shapes[j].uid);
+            // (Every piece at once — copied together, every outline written
+            // in one go: one at a time, the whole design was read back in
+            // twice for each piece, which took a long time with many.)
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let one = self.copy(&[like])?;
+            let many: Vec<super::Fragment> = (1..pieces.len()).flat_map(|_| one.iter().cloned()).collect();
+            let new = self.paste(&many, P::new(0.0, 0.0))?;
+            if new.len() != pieces.len() - 1 {
+                bail!("couldn't make the pieces");
             }
+            made.extend(new.iter().map(|&j| self.shapes[j].uid));
             let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            self.set_paths(&[(i, pieces[0].clone())])?;
+            for &j in &new {
+                let s = &mut self.shapes[j];
+                s.params.kind = Some(kind);
+                (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
+            }
+            let mut edits = vec![(i, pieces[0].clone())];
+            edits.extend(new.iter().zip(&pieces[1..]).map(|(&j, p)| (j, p.clone())));
+            self.set_paths(&edits)?;
+            self.sync()?;
             return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
         }
         // (A little past each end, so a line drawn edge to edge cuts.)
@@ -346,13 +360,24 @@ impl Document {
             self.shapes[i].params.splits = None;
             self.shapes[i].params.pieces = None;
             let mut made = vec![uid];
-            for piece in &pieces[1..] {
-                let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-                let j = self.path_to_shape(like, piece.clone(), kind)?;
-                made.push(self.shapes[j].uid);
+            // (Every piece at once, as in cut_shape_along: much faster with many.)
+            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+            let one = self.copy(&[like])?;
+            let many: Vec<super::Fragment> = (1..pieces.len()).flat_map(|_| one.iter().cloned()).collect();
+            let new = self.paste(&many, P::new(0.0, 0.0))?;
+            if new.len() != pieces.len() - 1 {
+                bail!("couldn't make the pieces");
+            }
+            made.extend(new.iter().map(|&j| self.shapes[j].uid));
+            for &j in &new {
+                let s = &mut self.shapes[j];
+                s.params.kind = Some(kind);
+                (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
             }
             let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            self.set_paths(&[(i, pieces[0].clone())])?;
+            let mut edits = vec![(i, pieces[0].clone())];
+            edits.extend(new.iter().zip(&pieces[1..]).map(|(&j, p)| (j, p.clone())));
+            self.set_paths(&edits)?;
             // The other walls: back on whichever piece holds their middle.
             for (n, piece) in pieces.iter().enumerate() {
                 let flat: Vec<Polyline> = piece
