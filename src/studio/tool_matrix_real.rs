@@ -183,3 +183,136 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
     let _ = egui::Pos2::ZERO;
     assert!(problems.is_empty(), "{} problems on her design:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// Her move on the arena in her 1000 design (satin_o=149): Shift+Y from
+/// one of its corner points (the red squares) straight across to past its
+/// edge — two clicks — cuts it there, as the knife does, but exactly:
+/// every point it had kept, every new point on the old outline or on her
+/// line (nothing rounded). From every corner point, every way across.
+#[test]
+fn shift_y_from_a_corner_point_across_the_arena_cuts_it_exactly() {
+    corner_cuts(false);
+}
+
+/// The same with the Knife: a straight (Alt) drag from the corner point
+/// across. It must cut too; and as exactly.
+#[test]
+fn the_knife_from_a_corner_point_across_the_arena_cuts_it_exactly() {
+    corner_cuts(true);
+}
+
+fn drag(h: &mut Harness<'_, Studio>, from: P, to: P) {
+    let (a, b) = {
+        let s = h.state();
+        (s.view.to_screen(s.canvas_rect, from), s.view.to_screen(s.canvas_rect, to))
+    };
+    h.hover_at(a);
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::ALT));
+    h.event(egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT });
+    h.run_steps(1);
+    for k in 1..=8 {
+        h.hover_at(a + (b - a) * (k as f32 / 8.0));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton { pos: b, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::ALT });
+    h.run_steps(1);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(2);
+}
+
+fn corner_cuts(knife: bool) {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let base = harness(&src);
+    let Some(arena) = base.state().doc.shapes.iter().position(|s| s.id.contains("satin_o=149")) else {
+        panic!("the arena (satin_o=149) is in her design");
+    };
+    let zigzag::svg::Geometry::Fill { rings, rule } = base.state().doc.shapes[arena].geometry.clone() else { panic!("filled") };
+    let corners: Vec<P> = zigzag::stitch::satin::components(&rings, rule)
+        .iter()
+        .flat_map(|c| zigzag::stitch::columns::inside_corner_points(c))
+        .collect();
+    let (lo, hi) = crate::pieces::tests::bounds(base.state(), arena);
+    let far = (hi.x - lo.x) + (hi.y - lo.y) + 50.0;
+    let before_path = base.state().doc.edit_path(arena).unwrap();
+    let on_old = |q: P| {
+        before_path.iter().any(|sp| {
+            sp.segments().iter().any(|&(a, b)| {
+                let c = sp.cubic(a, b);
+                (0..=2000).any(|k| zigzag::bezier::cubic_at(&c, k as f64 / 2000.0).dist(q) < 0.6)
+            })
+        })
+    };
+    println!("arena: {} corner points", corners.len());
+    let mut problems = Vec::new();
+    let mut tried = 0;
+    for (ci, &c) in corners.iter().enumerate() {
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7071, -0.7071), (0.7071, 0.7071), (-0.7071, -0.7071), (-0.7071, 0.7071)] {
+            // Only ways that go into the arena from the corner.
+            if !zigzag::geom::point_inside(&rings, rule, P::new(c.x + dx * 3.0, c.y + dy * 3.0)) {
+                continue;
+            }
+            tried += 1;
+            let to = P::new(c.x + dx * far, c.y + dy * far);
+            let mut h = harness(&src);
+            {
+                let r = h.state().canvas_rect;
+                let mid = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+                h.state_mut().view.fit(r, mid, (hi.x - lo.x) / 10.0 * 1.6, (hi.y - lo.y) / 10.0 * 1.6);
+            }
+            h.state_mut().set_selection(&[arena]);
+            h.run_steps(1);
+            if knife {
+                h.key_press(Key::K);
+            } else {
+                h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+            }
+            h.run_steps(2);
+            let n = h.state().doc.shapes.len();
+            // (The far end on screen: as far as the canvas goes that way.)
+            let r = h.state().canvas_rect.shrink(4.0);
+            let mut end = to;
+            for k in 0..200 {
+                let q = c.lerp(to, 1.0 - k as f64 / 200.0);
+                if r.contains(h.state().view.to_screen(h.state().canvas_rect, q)) {
+                    end = q;
+                    break;
+                }
+            }
+            if knife {
+                drag(&mut h, c, end);
+            } else {
+                click(&mut h, c);
+                click(&mut h, end);
+            }
+            let what = format!("{} corner {ci} at {:?}, way ({dx},{dy})", if knife { "Knife" } else { "Shift+Y" }, (c.x.round(), c.y.round()));
+            let st = h.state();
+            if st.doc.shapes.len() <= n {
+                problems.push(format!("{what}: not cut: {}", st.status));
+                continue;
+            }
+            // Exactly: every point it had, still there; nothing new off
+            // the old outline or her line.
+            let made: Vec<usize> = st.sel_indices();
+            let pieces: Vec<zigzag::bezier::BezPath> = made.iter().filter_map(|&k| st.doc.edit_path(k).ok()).collect();
+            let all: Vec<P> = pieces.iter().flatten().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect();
+            let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
+            let on_line = |q: P| {
+                let ab = end - c;
+                let t = ((q - c).dot(ab) / ab.dot(ab)).clamp(-0.05, 1.05);
+                (c + ab * t).dist(q) < 0.6
+            };
+            let stray = all.iter().filter(|&&q| !on_old(q) && !on_line(q)).count();
+            if lost > 0 || stray > 0 {
+                problems.push(format!("{what}: cut, but not exactly: {lost} points lost, {stray} new points off the outline and the line"));
+            } else {
+                println!("{what}: cut exactly into {}", made.len());
+            }
+        }
+    }
+    assert!(tried > 0, "some corner points to cut from");
+    assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
+}
