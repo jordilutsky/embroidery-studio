@@ -508,6 +508,32 @@ impl Document {
             .map(|&i| self.shapes[i].uid)
             .collect();
         self.sync()?;
+        // Exactly first, as Shift+Y cuts: the outline kept as it was —
+        // its own points and curves — split right where the cut meets it,
+        // the cut the edge the pieces share. (Redrawn from the area only
+        // where that can't be done.)
+        let mut exact: Vec<usize> = Vec::new();
+        let mut left: Vec<usize> = Vec::new();
+        for &uid in &uids {
+            let Some(i) = self.shapes.iter().position(|s| s.uid == uid) else { continue };
+            let (_, rule) = self.area(i);
+            // (One with an outline of its own round it: cut as areas, the
+            // outline with it.)
+            let pieces = (self.with_outlines(&[i]).len() == 1)
+                .then(|| self.edit_path(i).ok())
+                .flatten()
+                .and_then(|path| super::exact_cut::cut(&path, cut, false, rule));
+            match pieces {
+                Some(pieces) if pieces.len() >= 2 => {
+                    let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+                    self.shapes[i].params.splits = None;
+                    self.shapes[i].params.pieces = None;
+                    exact.extend(self.pieces_at_once(uid, pieces, kind)?);
+                }
+                _ => left.push(uid),
+            }
+        }
+        let uids = left;
         let line = [cut.to_vec()];
         let mut made = Vec::new();
         let mut gone = Vec::new();
@@ -578,12 +604,18 @@ impl Document {
                 made.truncate(before);
             }
         }
+        let exact_at = |d: &Self| -> Vec<usize> { exact.iter().filter_map(|u| d.shapes.iter().position(|s| s.uid == *u)).collect() };
         if made.is_empty() {
+            if !exact.is_empty() {
+                return Ok(exact_at(self));
+            }
             bail!("the cut has to go right across a filled shape");
         }
         // (With their outlines: those ran round the shapes as they were.)
         let gone = self.with_outlines(&gone);
-        self.insert_shapes(made, &gone)
+        let mut out = self.insert_shapes(made, &gone)?;
+        out.extend(exact_at(self));
+        Ok(out)
     }
 
     /// The fills a Blob Brush stroke of `color` covering `region` joins,
