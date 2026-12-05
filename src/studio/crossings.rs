@@ -29,13 +29,21 @@ enum Answer {
 impl Studio {
     /// The crossings, worked out once a plan.
     pub(crate) fn junctions_now(&mut self) -> Vec<Junction> {
-        if let Some((at, found)) = &self.view_tools.crossings
+        self.junctions_now_of(None)
+    }
+
+    /// The crossings of only the objects `only` (all: None), worked out
+    /// once a plan (and once for each set of objects asked about).
+    pub(crate) fn junctions_now_of(&mut self, only: Option<&[usize]>) -> Vec<Junction> {
+        let key: Option<Vec<usize>> = only.map(|o| o.to_vec());
+        if let Some((at, k, found)) = &self.view_tools.crossings
             && *at == self.replans
+            && *k == key
         {
             return found.clone();
         }
-        let found = self.doc.junctions();
-        self.view_tools.crossings = Some((self.replans, found.clone()));
+        let found = self.doc.junctions_of(only);
+        self.view_tools.crossings = Some((self.replans, key, found.clone()));
         found
     }
 

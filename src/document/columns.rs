@@ -1109,8 +1109,18 @@ impl Document {
     /// sews now suggested, and which way, if either, is set (its lines are
     /// among the shape's `splits`).
     pub fn junctions(&self) -> Vec<Junction> {
+        self.junctions_of(None)
+    }
+
+    /// [`Self::junctions`] of only the objects `only` (all of them: None).
+    /// (Working out a big traced satin's columns is slow: only the ones
+    /// being worked on, so the window doesn't stop.)
+    pub fn junctions_of(&self, only: Option<&[usize]>) -> Vec<Junction> {
         let mut out = Vec::new();
         for (i, s) in self.shapes.iter().enumerate() {
+            if only.is_some_and(|o| !o.contains(&i)) {
+                continue;
+            }
             let Geometry::Fill { rings, rule } = &s.geometry else { continue };
             // (A shape being built from scratch is Don't Stitch: its
             // crossings are asked about too, before strokes go over them.)

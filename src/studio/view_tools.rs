@@ -168,7 +168,9 @@ pub struct ViewTools {
     /// Shift+N with no satin: the rail line's first point.
     pub rail_draw_from: Option<zigzag::geom::P>,
     /// Crossings: those found, and the plan they're of.
-    pub crossings: Option<(u64, Vec<zigzag::document::Junction>)>,
+    pub crossings: Option<(u64, Option<Vec<usize>>, Vec<zigzag::document::Junction>)>,
+    /// What's sewn under the shapes being built on, worked out once a plan.
+    pub sewn_under_memo: Option<(u64, Vec<usize>, Vec<usize>)>,
     /// Crossing suggestions (red, N) deleted: their centres.
     pub crossing_gone: Vec<zigzag::geom::P>,
     /// The crossing suggestion clicked: its centre (Delete / Return).
@@ -286,6 +288,7 @@ impl Default for ViewTools {
             rail_draw_from: None,
             crossing_gone: Vec::new(),
             crossing_pick: None,
+            sewn_under_memo: None,
             crossings: None,
             points: false,
             gpu_stitches: true,

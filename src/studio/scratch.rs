@@ -357,7 +357,7 @@ impl Studio {
     /// Return keeps it (two green walls). Whether the click was taken.
     fn crossing_hints(&mut self, resp: &egui::Response, painter: &egui::Painter, rect: Rect, srcs: &[usize]) -> bool {
         let found: Vec<zigzag::document::Junction> = self
-            .junctions_now()
+            .junctions_now_of(Some(srcs))
             .into_iter()
             .filter(|j| srcs.contains(&j.shape) && j.set.is_none())
             .filter(|j| !self.view_tools.crossing_gone.iter().any(|c| c.dist(j.center) < 2.0))
@@ -1281,6 +1281,15 @@ impl Studio {
             Hollow(Vec<usize>),
         }
         let mut act: Option<Do> = None;
+        // (Once a plan, not every frame: on a big file it's slow.)
+        let under_now: Vec<usize> = match &self.view_tools.sewn_under_memo {
+            Some((at, k, found)) if *at == self.replans && *k == scratch => found.clone(),
+            _ => {
+                let found = self.sewn_under(&scratch);
+                self.view_tools.sewn_under_memo = Some((self.replans, scratch.clone(), found.clone()));
+                found
+            }
+        };
         egui::Window::new("tq-tool-popup")
             .title_bar(false)
             .resizable(false)
@@ -1312,7 +1321,7 @@ impl Studio {
                     // Anything else sewn under the shape being built on
                     // (an old fill or traced satin of the same area): said
                     // plainly, one click makes it Don't Stitch.
-                    let under = self.sewn_under(&scratch);
+                    let under = under_now.clone();
                     if !under.is_empty() {
                         let names: Vec<String> = under.iter().map(|&k| self.doc.name_of(k)).collect();
                         ui.label(
