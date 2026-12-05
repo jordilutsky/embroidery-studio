@@ -44,6 +44,8 @@ enum Cmd {
         #[arg(long, value_name = "FILE[@X,Y]", value_parser = parse_place)]
         place: Vec<(PathBuf, Option<(f64, f64)>)>,
         #[command(flatten)]
+        trace: TraceArgs,
+        #[command(flatten)]
         settings: SettingsArgs,
     },
     /// Print stitch statistics and design checks for an SVG.
@@ -93,6 +95,68 @@ enum Cmd {
     },
 }
 
+/// How a picture is traced (only for a picture), as Trace's settings.
+#[derive(clap::Args, Debug, Default)]
+struct TraceArgs {
+    /// Thread colours to trace to, 2–10 (default: found).
+    #[arg(long)]
+    colors: Option<u32>,
+    /// Keep white areas (an outline, say) instead of leaving them out.
+    #[arg(long)]
+    keep_white: bool,
+    /// How closely outlines follow the picture, 0–100.
+    #[arg(long)]
+    detail: Option<f64>,
+    /// Areas smaller than this across are dropped (mm).
+    #[arg(long)]
+    specks: Option<f64>,
+    /// Width of the traced artwork (mm).
+    #[arg(long)]
+    width: Option<f64>,
+    /// Varsity: sharp corners, straight edges.
+    #[arg(long)]
+    sharp: bool,
+    /// Solid shapes with the smaller ones on top (base layers).
+    #[arg(long)]
+    stack: bool,
+}
+
+impl TraceArgs {
+    fn any(&self) -> bool {
+        self.colors.is_some() || self.keep_white || self.detail.is_some() || self.specks.is_some() || self.width.is_some() || self.sharp || self.stack
+    }
+
+    /// The picture at `input` traced as asked.
+    fn open(&self, input: &Path) -> Result<Document> {
+        let bytes = std::fs::read(input).with_context(|| format!("reading {}", input.display()))?;
+        let mut o = zigzag::trace::TraceOptions::default();
+        if let Some(c) = self.colors {
+            o.colors = c;
+        }
+        o.remove_background = !self.keep_white;
+        if let Some(d) = self.detail {
+            o.detail = d;
+        }
+        if let Some(m) = self.specks {
+            o.speckle_mm = m;
+        }
+        if let Some(w) = self.width {
+            o.width_mm = w;
+        }
+        o.sharp = self.sharp;
+        let t = zigzag::trace::trace_bytes(&bytes, &o)?;
+        let name = input.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let mut doc = Document::from_svg(&t.svg, &name, None)?;
+        if self.stack {
+            let all: Vec<usize> = (0..doc.shapes.len()).collect();
+            let n = doc.stack_on_base(&all)?;
+            eprintln!("base layers: {n} shapes made whole under others");
+        }
+        eprintln!("traced {} colours, {} objects ({})", t.colors.len(), t.shapes + t.lines, t.method);
+        Ok(doc)
+    }
+}
+
 /// Override settings saved in the file.
 #[derive(clap::Args)]
 struct SettingsArgs {
@@ -139,6 +203,12 @@ struct SettingsArgs {
 impl SettingsArgs {
     fn open(&self, input: &Path) -> Result<Document> {
         let mut doc = Document::open(input)?;
+        self.apply(&mut doc)?;
+        Ok(doc)
+    }
+
+    /// These settings on `doc`.
+    fn apply(&self, doc: &mut Document) -> Result<()> {
         if let Some(f) = &self.fabric {
             if zigzag::params::Fabric::by_id(f).is_none() {
                 bail!("unknown fabric '{f}' (see `zigzag fabrics`)");
@@ -195,7 +265,7 @@ impl SettingsArgs {
                 shape.params = base.merged(&shape.params);
             }
         }
-        Ok(doc)
+        Ok(())
     }
 }
 
@@ -279,10 +349,21 @@ fn main() -> Result<()> {
             hoop,
             objects,
             place,
+            trace,
             settings,
         } => {
             let t0 = Instant::now();
-            let mut doc = settings.open(&input)?;
+            let is_pic = input
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(zigzag::trace::is_image);
+            let mut doc = if is_pic && trace.any() {
+                let mut d = trace.open(&input)?;
+                settings.apply(&mut d)?;
+                d
+            } else {
+                settings.open(&input)?
+            };
             for (file, at) in &place {
                 let at = zigzag::document::Placement {
                     center_mm: *at,
