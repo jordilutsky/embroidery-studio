@@ -376,6 +376,10 @@ pub struct Params {
     /// a crossing the front stroke's two edges, where the back stroke stops
     /// and starts again. Each part ends on the line. `splits=X:Y:X:Y+…`.
     pub splits: Option<Vec<[f64; 4]>>,
+    /// Where this object was cut from the one it shared it with (Shift+Y,
+    /// or a wall made a cut): the pink line, mm, as `splits`. Clicked in Y
+    /// it can go back to a green wall — the two joined again. `cuts=…`.
+    pub cuts: Option<Vec<[f64; 4]>>,
     /// A walking path (W): running stitches the needle walks along, uncut,
     /// to where the next stroke starts, sewn just before the satin it ends
     /// under (which covers it). `walk` in an id.
@@ -733,6 +737,7 @@ impl Params {
             ripple_under: child.ripple_under.or(self.ripple_under),
             stamp: child.stamp.clone().or_else(|| self.stamp.clone()),
             splits: child.splits.clone(),
+            cuts: child.cuts.clone(),
             // (A walking path is a line: its stroke part keeps it one.)
             walk: child.walk.or(self.walk),
             rail_line: child.rail_line,
@@ -919,6 +924,16 @@ impl Params {
                     .collect();
                 self.splits = said.filter(|s| !s.is_empty());
             }
+            "cuts" => {
+                let said: Option<Vec<[f64; 4]>> = v
+                    .split('+')
+                    .map(|w| {
+                        let n: Vec<f64> = w.split(':').filter_map(|x| x.parse().ok()).filter(|x: &f64| x.is_finite()).collect();
+                        (n.len() == 4).then(|| [n[0], n[1], n[2], n[3]])
+                    })
+                    .collect();
+                self.cuts = said.filter(|s| !s.is_empty());
+            }
             "held" => {
                 let said: Option<Vec<usize>> = v.split('+').map(|w| w.parse().ok()).collect();
                 self.held = said.filter(|s| !s.is_empty());
@@ -997,6 +1012,13 @@ impl Params {
                 .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
                 .collect();
             t.push(format!("splits={}", words.join("+")));
+        }
+        if let Some(lines) = self.cuts.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> = lines
+                .iter()
+                .map(|l| l.iter().map(|v| format!("{}", (v * 100.0).round() / 100.0)).collect::<Vec<_>>().join(":"))
+                .collect();
+            t.push(format!("cuts={}", words.join("+")));
         }
         if let Some(held) = self.held.as_ref().filter(|s| !s.is_empty()) {
             let words: Vec<String> = held.iter().map(|c| c.to_string()).collect();

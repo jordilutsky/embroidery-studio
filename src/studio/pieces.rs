@@ -1007,6 +1007,7 @@ impl Studio {
             || v.split_from.is_some()
             || !v.cut_pts.is_empty()
             || v.split_pick.is_some()
+            || v.cut_pick.is_some()
             || v.edge_first.is_some()
             || !v.walk.is_empty()
             || !v.fit_area.is_empty()
@@ -1047,6 +1048,8 @@ impl Studio {
         v.cut_pts.clear();
         v.split_on = None;
         v.split_pick = None;
+        v.cut_pick = None;
+        v.cut_hover = None;
         v.rung_pick = None;
         v.auto_rung_pick = None;
         v.rail_rung_pick = None;

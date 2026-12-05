@@ -1557,6 +1557,7 @@ impl Studio {
             DelRung((P, P)),
             DelAuto(usize, usize, (P, P)),
             DelRail(usize, (P, P)),
+            JoinCut(usize, (P, P)),
         }
         let view = self.view;
         let to_s = |q: P| view.to_screen(rect, q);
@@ -1583,6 +1584,14 @@ impl Studio {
                     b = Some(B::CutWall(uid, line));
                 }
                 b
+            });
+        }
+        if let Some((uid, line)) = self.view_tools.cut_pick {
+            beside("tq-cut-buttons", line, &mut act, &|ui: &mut egui::Ui| {
+                ui.button(tr("Make it a wall"))
+                    .on_hover_text(tr("Join the two pieces again, with a green wall here"))
+                    .clicked()
+                    .then_some(B::JoinCut(uid, line))
             });
         }
         if let Some(r) = self.view_tools.rung_pick {
@@ -1619,6 +1628,25 @@ impl Studio {
                 }
             }
             Some(B::CutWall(uid, line)) => self.wall_to_cut(uid, line),
+            Some(B::JoinCut(uid, line)) => {
+                self.view_tools.cut_pick = None;
+                self.view_tools.cut_hover = None;
+                if let Some(i) = at(self, uid) {
+                    let mut joined = None;
+                    match self.structural(|d| {
+                        joined = Some(d.join_at_cut(i, line)?);
+                        Ok(())
+                    }) {
+                        Ok(()) => {
+                            if let Some(j) = joined {
+                                self.set_selection(&[j]);
+                            }
+                            self.status = tr("Joined again: one object, a green wall where the cut was.").into();
+                        }
+                        Err(e) => self.status = format!("{}: {e:#}", tr("Couldn't join them")),
+                    }
+                }
+            }
             Some(B::DelRung(r)) => {
                 self.view_tools.rung_pick = None;
                 self.scratch_remove_rung(r);
@@ -1731,11 +1759,42 @@ impl Studio {
             }
             best.map(|x| (x.1, x.2))
         };
+        // (Pink lines too: where an object was cut from its neighbour.)
+        let hit_cut = |pos: Pos2| -> Option<(usize, (P, P))> {
+            let mut best: Option<(f32, usize, (P, P))> = None;
+            for s in &self.doc.shapes {
+                if s.params.hidden() {
+                    continue;
+                }
+                for l in s.params.cuts.iter().flatten() {
+                    let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    if to_s(a).distance(pos) <= 6.0 || to_s(b).distance(pos) <= 6.0 {
+                        continue;
+                    }
+                    let d = seg_dist(pos, to_s(a), to_s(b));
+                    if d <= WALL_REACH && best.is_none_or(|x| d < x.0) {
+                        best = Some((d, s.uid, (a, b)));
+                    }
+                }
+            }
+            best.map(|x| (x.1, x.2))
+        };
         let hov = if idle { resp.hover_pos().and_then(hit) } else { None };
         self.view_tools.split_hover = hov;
+        let hov_cut = if idle && hov.is_none() { resp.hover_pos().and_then(hit_cut) } else { None };
+        self.view_tools.cut_hover = hov_cut;
         if !(idle && resp.clicked()) {
             return false;
         }
+        if resp.interact_pointer_pos().and_then(hit).is_none()
+            && let Some((uid, line)) = resp.interact_pointer_pos().and_then(hit_cut)
+        {
+            self.view_tools.split_pick = None;
+            self.view_tools.cut_pick = Some((uid, line));
+            self.status = tr("Cut picked: Make it a wall (beside it) joins the two again. Escape lets go.").into();
+            return true;
+        }
+        self.view_tools.cut_pick = None;
         let Some((uid, line)) = resp.interact_pointer_pos().and_then(hit) else { return false };
         if self.view_tools.split_trim {
             self.wall_to_cut(uid, line);
@@ -1838,6 +1897,19 @@ impl Studio {
                     painter.line_segment(ends, Stroke::new(4.5, SPLIT));
                 } else {
                     painter.line_segment(ends, Stroke::new(2.5, SPLIT));
+                }
+            }
+            // Where it was cut from its neighbour: pink, clickable (Make it
+            // a wall joins the two again).
+            for l in s.params.cuts.iter().flatten() {
+                let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                let ends = [self.view.to_screen(rect, a), self.view.to_screen(rect, b)];
+                let same = |x: Option<(usize, (P, P))>| x.is_some_and(|(u, (p, q))| u == s.uid && p.dist(a) < 1.0 && q.dist(b) < 1.0);
+                if same(self.view_tools.cut_pick) || same(self.view_tools.cut_hover) {
+                    painter.line_segment(ends, Stroke::new(7.0, Color32::WHITE));
+                    painter.line_segment(ends, Stroke::new(4.5, CUT));
+                } else {
+                    painter.line_segment(ends, Stroke::new(2.5, CUT));
                 }
             }
         }

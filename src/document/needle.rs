@@ -264,6 +264,48 @@ impl Document {
     /// round a curve), become a cut — the shape separated there into
     /// objects of their own. Its other walls stay, each on the piece it's
     /// in. Returns the pieces.
+    /// A pink line (where object `i` was cut from its neighbour) clicked
+    /// in Y to go green: the two joined back into one, exactly as they
+    /// were, with a wall where the cut was. The joined object's index.
+    pub fn join_at_cut(&mut self, i: usize, line: (P, P)) -> Result<usize> {
+        let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+        let same = |l: &[f64; 4], m: (P, P)| {
+            let (p, q) = ends(l);
+            (p.dist(m.0) < 2.0 && q.dist(m.1) < 2.0) || (p.dist(m.1) < 2.0 && q.dist(m.0) < 2.0)
+        };
+        let mine: Vec<[f64; 4]> = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.cuts.clone().unwrap_or_default();
+        if !mine.iter().any(|l| same(l, line)) {
+            bail!("click on a cut (a pink line)");
+        }
+        // Its neighbour: the other object cut along the same line.
+        let j = (0..self.shapes.len())
+            .find(|&k| k != i && self.shapes[k].params.cuts.as_ref().is_some_and(|c| c.iter().any(|l| same(l, line))))
+            .ok_or_else(|| anyhow!("the piece on the other side of this cut isn't here any more"))?;
+        let theirs: Vec<[f64; 4]> = self.shapes[j].params.cuts.clone().unwrap_or_default();
+        // Every stretch of the cut the two share.
+        let shared: Vec<[f64; 4]> = mine.iter().copied().filter(|l| theirs.iter().any(|m| same(m, ends(l)))).collect();
+        let wall: Vec<(P, P)> = shared.iter().map(ends).collect();
+        let (pa, pb) = (self.edit_path(i)?, self.edit_path(j)?);
+        let joined = super::exact_cut::join(&pa, &pb, &wall).ok_or_else(|| anyhow!("these two don't meet along that line, so they can't be joined"))?;
+        let (ui, uj) = (self.shapes[i].uid, self.shapes[j].uid);
+        let other_walls = self.shapes[j].params.splits.clone().unwrap_or_default();
+        self.set_paths(&[(i, joined)])?;
+        let i = self.shapes.iter().position(|s| s.uid == ui).ok_or_else(|| anyhow!("lost"))?;
+        {
+            let p = &mut self.shapes[i].params;
+            let mut walls = p.splits.take().unwrap_or_default();
+            walls.extend(other_walls);
+            walls.extend(shared.iter().copied());
+            p.splits = Some(walls);
+            let left: Vec<[f64; 4]> = mine.iter().copied().filter(|l| !shared.contains(l)).collect();
+            p.cuts = (!left.is_empty()).then_some(left);
+            p.pieces = None;
+        }
+        self.delete_elements(&[uj])?;
+        self.sync()?;
+        self.shapes.iter().position(|s| s.uid == ui).ok_or_else(|| anyhow!("lost"))
+    }
+
     pub fn cut_at_wall(&mut self, i: usize, line: (P, P)) -> Result<Vec<usize>> {
         let all: Vec<[f64; 4]> = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.splits.clone().unwrap_or_default();
         let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
@@ -320,6 +362,14 @@ impl Document {
                 if let Some(j) = self.shapes.iter().position(|s| s.uid == made[n]) {
                     self.shapes[j].params.splits = (!keep.is_empty()).then_some(keep);
                     self.shapes[j].params.pieces = None;
+                    // The pink line: where it was cut from its neighbour
+                    // (clicked in Y, it goes back to a green wall).
+                    let c = self.shapes[j].params.cuts.get_or_insert_with(Vec::new);
+                    for &k in &chain {
+                        if !c.contains(&all[k]) {
+                            c.push(all[k]);
+                        }
+                    }
                 }
             }
             self.sync()?;
