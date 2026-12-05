@@ -260,6 +260,11 @@ pub(super) fn cut(path: &BezPath, wall: &[P], closed: bool, rule: FillRule) -> O
 /// if the wall doesn't go cleanly across (starts or ends inside, or just
 /// touches an edge), for the caller to cut it another way.
 fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> {
+    let why = |r: &str| {
+        if std::env::var_os("TQ_TIME").is_some() {
+            eprintln!("        exact cut, many crossings: no — {r}");
+        }
+    };
     let rings: Vec<Polyline> = path.iter().map(flat).collect();
     let inside = |q: P| point_inside(&rings, rule, q);
     // Every ring the same way round, the shape on the same side of each:
@@ -286,7 +291,8 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
     let mut hs = hits(&path, &w);
     hs.sort_by(|x, y| x.along.total_cmp(&y.along));
     if hs.len() < 2 || hs.len() % 2 != 0 {
-        return None;
+        if std::env::var_os("TQ_TIME").is_some() { eprintln!("        crossings: {}", hs.len()); }
+        { why("crossings: odd or fewer than two"); return None; }
     }
     // Clean across: its ends outside, each stretch between a crossing and
     // the next inside then outside by turns.
@@ -295,11 +301,11 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
         w[k].lerp(w[k + 1], x - k as f64)
     };
     if inside(w[0]) || inside(w[w.len() - 1]) {
-        return None;
+        { why("an end of the wall is inside"); return None; }
     }
     for k in 0..hs.len() - 1 {
         if inside(at_along((hs[k].along + hs[k + 1].along) / 2.0)) != (k % 2 == 0) {
-            return None;
+            { why("not inside/outside by turns"); return None; }
         }
     }
     // Each ring split where it's crossed (later points first, so earlier
@@ -329,7 +335,11 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             .enumerate()
             .min_by(|x, y| x.1.p.dist(h.p).total_cmp(&y.1.p.dist(h.p)))
             .filter(|(_, a)| a.p.dist(h.p) < ONE * 2.0)
-            .map(|(k, _)| k)?;
+            .map(|(k, _)| k);
+        let Some(k) = k else {
+            why("a crossing point not found on its ring");
+            return None;
+        };
         idx.push(k);
     }
     // The next crossing round the same ring (each ring crossed at least twice).
@@ -340,12 +350,12 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             continue;
         }
         if on.len() < 2 {
-            return None;
+            { why("a ring crossed only once"); return None; }
         }
         on.sort_by_key(|&k| idx[k]);
         for j in 0..on.len() {
             if idx[on[j]] == idx[on[(j + 1) % on.len()]] {
-                return None;
+                { why("two crossings at one point"); return None; }
             }
             next[on[j]] = on[(j + 1) % on.len()];
         }
@@ -395,12 +405,12 @@ fn cut_many(path: &BezPath, wall: &[P], rule: FillRule) -> Option<Vec<BezPath>> 
             }
         }
         if cur != start || ring.len() < 3 {
-            return None;
+            { why("a piece did not close"); return None; }
         }
         pieces.push(vec![SubPath { anchors: ring, closed: true }]);
     }
     if pieces.len() < 2 {
-        return None;
+        { why("only one piece"); return None; }
     }
     // The biggest keeps the object.
     pieces.sort_by(|a, b| area(&flat(&b[0])).abs().total_cmp(&area(&flat(&a[0])).abs()));
