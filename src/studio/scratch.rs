@@ -1317,6 +1317,47 @@ mod tests {
     }
 
     #[test]
+    fn angle_lines_round_a_ring_out_of_order_still_pair_up_and_stay_inside() {
+        // As by hand: a few along the top, then the far side, then back.
+        let mut s = studio_with(RING);
+        s.structural(|d| {
+            d.shapes[0].params.kind = Some(Kind::Skip);
+            Ok(())
+        })
+        .unwrap();
+        s.replan();
+        s.select_index(Some(0));
+        let c = P::new(500.0, 500.0);
+        let dir = |k: usize| {
+            let t = (45.0 * k as f64).to_radians();
+            P::new(t.cos(), t.sin())
+        };
+        for k in [6, 7, 5, 0, 1, 4, 2, 3] {
+            let srcs = s.scratch_shapes();
+            s.scratch_click(&srcs, c + dir(k) * 300.0, false);
+            s.scratch_click(&srcs, c + dir(k) * 240.0, false);
+        }
+        // In order round the ring, each next to the one before.
+        let ks: Vec<usize> = s
+            .view_tools
+            .scratch_rungs
+            .iter()
+            .map(|&(a, _)| ((a.y - c.y).atan2(a.x - c.x).to_degrees().rem_euclid(360.0) / 45.0).round() as usize % 8)
+            .collect();
+        for w in ks.windows(2) {
+            assert!((w[0] + 1) % 8 == w[1] || (w[1] + 1) % 8 == w[0], "out of order round the ring: {ks:?}");
+        }
+        s.replan();
+        let pts: Vec<P> = s.design.blocks.iter().flat_map(|b| b.runs.iter()).flat_map(|r| r.pts.iter().copied()).collect();
+        assert!(pts.len() > 100, "sewn: {}", pts.len());
+        let reach = |q: P| (0..8).map(|k| { let v = q - c; v.x * dir(k).x + v.y * dir(k).y }).fold(f64::MIN, f64::max);
+        for &q in &pts {
+            let r = reach(q);
+            assert!((240.0 - 5.0..=300.0 + 5.0).contains(&r), "a stitch off the ring at {q:?} ({r:.1}): {ks:?}");
+        }
+    }
+
+    #[test]
     fn y_across_a_satin_made_from_scratch_cuts_it_into_two_objects() {
         let (mut s, lo, hi) = scratch_bar();
         for y in [lo.y + 50.0, hi.y - 50.0] {
