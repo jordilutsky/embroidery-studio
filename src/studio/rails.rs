@@ -147,6 +147,23 @@ impl Studio {
         if n_tool && (resp.double_clicked() || resp.clicked()) && self.carry_on_click(rect, resp) {
             return;
         }
+        // N with a group selected (several objects), nothing built yet: a
+        // click on a filled shape of it takes just that one (as Cmd+click,
+        // as Illustrator's Direct Selection), so N works on the shape she
+        // points at — never another one hiding in the group.
+        if n_tool
+            && resp.clicked()
+            && self.sel_indices().len() > 1
+            && self.view_tools.scratch_from.is_none()
+            && self.view_tools.scratch_rungs.is_empty()
+            && let Some(h) = self.hovered
+            && !self.scratch_shapes().contains(&h)
+            && self.doc.shapes.get(h).is_some_and(|s| matches!(s.geometry, zigzag::svg::Geometry::Fill { .. }))
+        {
+            self.click_select(h, false, true);
+            self.status = tr("This shape picked: N works on it.").into();
+            return;
+        }
         // Y, Shift+Y: any green wall lights up under the pointer and is
         // easy to click (picked for Delete; with Shift+Y or Shift, a cut).
         if self.tool == Tool::Split && self.wall_click(ui, resp, rect) {

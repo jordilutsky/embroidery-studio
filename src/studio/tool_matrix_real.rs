@@ -526,6 +526,10 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
         h.run_steps(1);
         h.key_press(Key::N);
         h.run_steps(3);
+        // (A shape that's sewn: N asks; she picks Start from scratch.)
+        if h.state().scratch_shapes().is_empty() {
+            press_button(&mut h, "Start from scratch");
+        }
         let on = h.state().scratch_shapes();
         let what = name.clone();
         if !on.iter().any(|&k| h.state().doc.shapes.get(k).is_some_and(|s| s.uid == uid)) {
@@ -549,6 +553,29 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
         for _ in 0..3 {
             h.key_press(Key::Escape);
             h.run_steps(1);
+        }
+        h = harness(&src);
+        // As in her screenshot: the whole group selected (a plain click),
+        // N, then a click on this shape: N works on this one.
+        {
+            let r = h.state().canvas_rect;
+            let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+            h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 * 1.3, (hi.y - lo.y) / 10.0 * 1.3);
+        }
+        h.state_mut().click_select(i, false, false);
+        h.run_steps(1);
+        let group = h.state().sel_indices().len();
+        h.key_press(Key::N);
+        h.run_steps(3);
+        click(&mut h, a1.lerp(b1, 0.5));
+        if !h.state().scratch_shapes().iter().any(|&k| h.state().doc.shapes[k].uid == uid) {
+            press_button(&mut h, "Start from scratch");
+        }
+        if !h.state().scratch_shapes().iter().any(|&k| h.state().doc.shapes[k].uid == uid) {
+            let on: Vec<String> = h.state().scratch_shapes().iter().map(|&k| h.state().names.get(k).cloned().unwrap_or_default()).collect();
+            problems.push(format!("{what} (group of {group} selected, then clicked): N isn't on it (on {on:?}) — {}", h.state().status));
+        } else {
+            println!("    group of {group} selected, clicked: N on it");
         }
         h = harness(&src);
     }

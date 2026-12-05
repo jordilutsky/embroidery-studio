@@ -736,10 +736,10 @@ mod tests {
         assert!(kept_all(&path, &pieces));
         let with_hole = pieces.iter().filter(|p| p.len() == 2).count();
         assert_eq!(with_hole, 1, "the hole went with its piece");
-        // A line that ends inside the second: the first cut, the second
-        // left whole.
+        // A line that ends inside the second: the first cut in two, the
+        // second left whole (with the piece the object keeps).
         let pieces = cut(&path, &[P::new(-10.0, 60.0), P::new(250.0, 60.0)], false, FillRule::EvenOdd).expect("cut");
-        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces.len(), 2);
         assert!(kept_all(&path, &pieces));
     }
 

@@ -119,7 +119,7 @@ jobs:
           set -o pipefail
           # (Its own process group, all of it stopped at the time limit:
           # a test left running would keep the step going.)
-          perl -e '$t=shift; $p=fork; if(!$p){setpgrp(0,0); exec @ARGV} $SIG{ALRM}=sub{print "\nTIME LIMIT: stopped after $t s\n"; kill 9, -$p}; alarm $t; waitpid($p,0); exit($?>>8 || ($? & 127 ? 1 : 0))' 1200 cargo test --locked --features gui,ble --bin zigzag-studio ${{ inputs.real_only || 'tool_matrix_real' }} -- --nocapture --test-threads=1 2>&1 | tee real-output.txt
+          perl -e '$t=shift; $p=fork; if(!$p){setpgrp(0,0); exec @ARGV} $SIG{ALRM}=sub{print "\nTIME LIMIT: stopped after $t s\n"; kill 9, -$p}; alarm $t; waitpid($p,0); exit($?>>8 || ($? & 127 ? 1 : 0))' 1200 cargo test --locked --features gui,ble --bin zigzag-studio -- ${{ inputs.real_only || 'tool_matrix_real' }} --nocapture --test-threads=1 2>&1 | tee real-output.txt
       - name: Keep her design's results
         if: always()
         uses: actions/upload-artifact@v4
