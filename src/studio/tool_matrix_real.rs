@@ -116,7 +116,9 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             for q in [P::new(lo.x - 1.0, y), P::new(hi.x + 1.0, y)] {
                 let at = h.state().view.to_screen(h.state().canvas_rect, q);
                 let on = h.state().canvas_rect.contains(at);
+                let t = std::time::Instant::now();
                 click(&mut h, q);
+                println!("      {} click: {:.1} s", if pink { "Shift+Y" } else { "Y" }, t.elapsed().as_secs_f32());
                 let v = &h.state().view_tools;
                 said.push(format!(
                     "click on canvas {on}, layer {:?}: from {:?} close {:?} pick {:?} wand {} | {}",
@@ -156,7 +158,9 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
                     problems.push(format!("{name} (Y): no wall{why}"));
                 }
             }
+            let t = std::time::Instant::now();
             undo(&mut h);
+            println!("      Cmd+Z: {:.1} s", t.elapsed().as_secs_f32());
             if outlines(&h) != before {
                 problems.push(format!("{name} ({}): Cmd+Z didn't put it back", if pink { "Shift+Y" } else { "Y" }));
                 // Start again from her design, so one problem isn't many.
