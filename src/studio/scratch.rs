@@ -783,10 +783,15 @@ impl Studio {
             self.rung_to_cut(m, a, b);
             return;
         }
-        // A wall under the pointer: lit; Delete takes it away.
+        // A wall under the pointer: lit; Delete takes it away. Any green
+        // line on the canvas, whichever object it's on (every one is drawn).
         self.view_tools.split_hover = resp.hover_pos().and_then(|h| {
-            srcs.iter().find_map(|&k| {
+            let order: Vec<usize> = srcs.iter().copied().chain((0..self.doc.shapes.len()).filter(|k| !srcs.contains(k))).collect();
+            order.into_iter().find_map(|k| {
                 let s = &self.doc.shapes[k];
+                if s.params.hidden() {
+                    return None;
+                }
                 s.params.splits.iter().flatten().find_map(|l| {
                     let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
                     let (sa, sb) = (to_s(a), to_s(b));
@@ -826,6 +831,18 @@ impl Studio {
         }
         if !resp.clicked() {
             return;
+        }
+        // A click on a green line that isn't one of these shapes' own walls
+        // (left on another object), with no line being drawn: it's picked
+        // (lit), and Delete takes it away.
+        if self.view_tools.scratch_from.is_none() && self.view_tools.close_from.is_none() {
+            let src_uids: Vec<usize> = srcs.iter().map(|&k| self.doc.shapes[k].uid).collect();
+            if let Some(h) = self.view_tools.split_hover.filter(|h| close_only || !src_uids.contains(&h.0)) {
+                self.view_tools.split_pick = Some(h);
+                self.view_tools.wand = None;
+                self.status = tr("Wall picked: Delete takes it away. Escape lets go.").into();
+                return;
+            }
         }
         let Some(q) = snap else {
             // Inside, away from the outline: the Magic Wand — the area
@@ -1452,6 +1469,47 @@ mod tests {
         h.run_steps(2);
         assert!(h.state().doc.shapes[0].params.splits.as_ref().is_none_or(|v| v.is_empty()), "{}", h.state().status);
         assert_eq!(h.state().doc.shapes.len(), 1, "the shape itself stays");
+    }
+
+    /// N on one shape: a green line left on another object is still
+    /// clicked (picked, lit) and goes with Delete.
+    #[test]
+    fn with_n_a_green_line_on_another_object_is_clicked_and_goes_with_delete() {
+        use egui_kittest::Harness;
+        const TWO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+          <path id="a_skip" fill="#123456" d="M10 10 L40 10 L40 40 L10 40 Z"/>
+          <path id="b_skip" fill="#654321" d="M60 10 L90 10 L90 40 L60 40 Z"/>
+        </svg>"##;
+        let doc = zigzag::document::Document::from_svg(TWO, "t", None).unwrap();
+        let mut h = Harness::builder()
+            .with_size(eframe::egui::Vec2::new(1200.0, 800.0))
+            .build_ui_state(|ui, s: &mut crate::app::Studio| s.frame(ui), crate::app::Studio::with_file(None, None));
+        h.state_mut().set_document(doc);
+        h.run_steps(2);
+        let (lo, hi) = bounds(h.state(), 1);
+        let (a, b) = (P::new((lo.x + hi.x) / 2.0, lo.y), P::new((lo.x + hi.x) / 2.0, hi.y));
+        h.state_mut().structural(|d| d.add_closing_line(1, a, b)).unwrap();
+        let line = h.state().doc.shapes[1].params.splits.clone().unwrap()[0];
+        let (a, b) = (P::new(line[0] * 10.0, line[1] * 10.0), P::new(line[2] * 10.0, line[3] * 10.0));
+        h.state_mut().set_selection(&[0]);
+        h.state_mut().set_tool(crate::app::Tool::Rails);
+        h.run_steps(3);
+        assert_eq!(h.state().scratch_shapes(), vec![0], "N is on the first shape");
+        let at = h.state().view.to_screen(h.state().canvas_rect, a.lerp(b, 0.4));
+        h.hover_at(at);
+        h.run_steps(1);
+        h.drag_at(at);
+        h.run_steps(1);
+        h.drop_at(at);
+        h.run_steps(2);
+        let uid = h.state().doc.shapes[1].uid;
+        assert_eq!(h.state().view_tools.split_pick.map(|p| p.0), Some(uid), "{}", h.state().status);
+        h.hover_at(h.state().canvas_rect.left_top() + eframe::egui::Vec2::new(5.0, 5.0));
+        h.run_steps(1);
+        h.key_press(eframe::egui::Key::Delete);
+        h.run_steps(2);
+        assert!(h.state().doc.shapes[1].params.splits.as_ref().is_none_or(|v| v.is_empty()), "{}", h.state().status);
+        assert_eq!(h.state().doc.shapes.len(), 2);
     }
 
     fn made(s: &crate::app::Studio) -> Vec<usize> {
