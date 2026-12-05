@@ -91,6 +91,14 @@ jobs:
             --skip new_interface_text_is_translatable \
             --skip tool_matrix_real \
             2>&1 | tee test-output.txt
+      # (The results downloadable at once, while her design still runs.)
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: test-output.txt
+          if-no-files-found: ignore
       # Her design, on its own: each object printed as it's done (so a slow
       # or stuck one shows), and stopped after 20 minutes whatever happens.
       - name: Tools on her design
