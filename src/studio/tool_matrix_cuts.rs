@@ -1205,3 +1205,32 @@ fn junction_walls_made_cuts_one_by_one_separate_on_the_last() {
     let made = h.state_mut().doc.wall_to_cut_or_wait(0, line2).unwrap().expect("the last one parts it");
     assert_eq!(made.len(), 3, "two legs and the ground");
 }
+
+/// Width typed in (her 6:29 pm hand test: 4.5 + Return did nothing): the
+/// satin goes to that width.
+#[test]
+fn width_typed_into_the_box_sets_an_automatic_satin_width() {
+    let mut h = harness_sized(&bar("bar_satin"), Vec2::new(1400.0, 1500.0));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(4);
+    let w = |h: &Harness<'_, Studio>| {
+        let (lo, hi) = bounds(h, 0);
+        hi.x - lo.x
+    };
+    let w0 = w(&h);
+    // The box: the Width row's value (between its − and +).
+    let rows: Vec<egui::Rect> = h.query_all_by_label("Width").map(|n| n.rect()).collect();
+    let row = *rows.first().expect("a Width row");
+    let minus = row_button(&h, "Width", "\u{2212}");
+    let plus = row_button(&h, "Width", "+");
+    let box_at = egui::pos2((minus.x + plus.x) / 2.0, row.center().y);
+    click_px(&mut h, box_at);
+    h.run_steps(2);
+    // (A click opens the box with its number picked: typing replaces it.)
+    let target_mm = w0 / 10.0 + 1.0;
+    h.event(egui::Event::Text(format!("{target_mm:.1}")));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert!((w(&h) - w0 - 10.0).abs() < 2.0, "1 mm wider when typed: {} for {w0}: {}", w(&h), h.state().status);
+}

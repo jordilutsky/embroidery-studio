@@ -6596,7 +6596,7 @@ impl Studio {
                             tr("Only the points picked move in or out.")
                         };
                         let r = r.on_hover_text(tip);
-                        if (r.drag_stopped() || r.lost_focus()) && (v - w).abs() > 0.01 {
+                        if r.changed() && !r.dragged() && (v - w).abs() > 0.01 {
                             rail_by = Some(v - w);
                         }
                         if ui.small_button("−").on_hover_text(tr("0.2 mm narrower")).clicked() {
@@ -6633,7 +6633,7 @@ impl Studio {
                         let r = ui
                             .add(egui::DragValue::new(&mut v).range(0.3..=30.0).speed(0.05).fixed_decimals(1).suffix(" mm"))
                             .on_hover_text(tr("How wide the satin is, rail to rail. Change it and both rails move evenly in or out; the shape and its corners are kept."));
-                        if (r.drag_stopped() || r.lost_focus()) && (v - satin_width).abs() > 0.01 {
+                        if r.changed() && !r.dragged() && (v - satin_width).abs() > 0.01 {
                             grow_by = Some(v - satin_width);
                         }
                         if ui.small_button("+").on_hover_text(tr("0.2 mm wider")).clicked() {
