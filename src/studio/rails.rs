@@ -1429,21 +1429,37 @@ impl Studio {
                 let alt = going;
                 let mut made = Vec::new();
                 let done = self.structural(|d| {
-                    let before = (!alt).then(|| d.clone());
-                    d.add_split(i, a, q)?;
-                    if !alt {
-                        match d.cut_at_wall(i, (a, q)) {
-                            Ok(m) => made = m,
-                            Err(e) => {
-                                // Point to point, an end short of the edge
-                                // (an inside corner): carried on to the
-                                // edge, then cut.
-                                let Some(snap) = before else { return Err(e) };
-                                *d = snap;
-                                let Some((a2, q2)) = d.reach_to_outline(i, a, q) else { return Err(e) };
-                                d.add_split(i, a2, q2)?;
-                                made = d.cut_at_wall(i, (a2, q2)).map_err(|_| e)?;
+                    if alt {
+                        return d.add_split(i, a, q);
+                    }
+                    let before = d.clone();
+                    let first = d.add_split(i, a, q).and_then(|()| d.cut_at_wall(i, (a, q)));
+                    match first {
+                        Ok(m) => made = m,
+                        Err(e) => {
+                            // Point to point, an end short of the edge (an
+                            // inside corner): carried on to the edge, then cut.
+                            *d = before.clone();
+                            let Some((a2, q2)) = d.reach_to_outline(i, a, q) else { return Err(e) };
+                            // (Through a corner point exactly, the cut can
+                            // read as only touching there: a hair to one side
+                            // of it then — 0.05 mm, nothing to see.)
+                            let l = a2.dist(q2).max(1e-9);
+                            let n = P::new(-(q2.y - a2.y) / l, (q2.x - a2.x) / l);
+                            let mut got = None;
+                            for off in [0.0, 0.5, -0.5] {
+                                *d = before.clone();
+                                let (x, y) = (a2 + n * off, q2 + n * off);
+                                if let Ok(m) = d.add_split(i, x, y).and_then(|()| d.cut_at_wall(i, (x, y))) {
+                                    got = Some(m);
+                                    break;
+                                }
                             }
+                            let Some(m) = got else {
+                                *d = before;
+                                return Err(e);
+                            };
+                            made = m;
                         }
                     }
                     Ok(())
@@ -1766,11 +1782,15 @@ impl Studio {
         // (a satin built here, the shape it's built on selected).
         let picked = self.sel_indices();
         let sel: Vec<usize> = picked.iter().copied().filter(|&k| built(k)).collect();
-        // Something else selected (a filled shape): that's what's cut, not
-        // a satin elsewhere — never reach past her selection.
-        if sel.is_empty() && !picked.is_empty() {
-            return false;
-        }
+        // Something else selected (a filled shape): only a satin built on
+        // it counts (lying over it), never one elsewhere in the design.
+        let on_picked = |k: usize| -> bool {
+            let Some(r) = zigzag::design::satin_rails(&self.doc.shapes[k]).into_iter().find_map(|r| r.ok()) else {
+                return false;
+            };
+            let mid = (r.a[r.a.len() / 2] + r.b[r.b.len() / 2]) * 0.5;
+            picked.iter().any(|&p| matches!(&self.doc.shapes[p].geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid)))
+        };
         // Only a satin the line really crosses: over both its rails.
         let crosses = |k: usize| -> bool {
             let Some(r) = zigzag::design::satin_rails(&self.doc.shapes[k]).into_iter().find_map(|r| r.ok()) else {
@@ -1791,6 +1811,8 @@ impl Studio {
         };
         let cands: Vec<usize> = if !sel.is_empty() {
             sel.into_iter().filter(|&k| crosses(k)).collect()
+        } else if !picked.is_empty() {
+            (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k) && on_picked(k)).collect()
         } else {
             (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k)).collect()
         };
