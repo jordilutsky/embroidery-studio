@@ -6622,19 +6622,23 @@ impl Studio {
                         }
                         caption(ui, tr("in / out"));
                     });
-                    // Width: the same, by an amount you set.
+                    // Width: the satin's real width across (rail to rail, on
+                    // average), as Hatch/Wilcom show it. Type a new one and
+                    // both rails move evenly; − / + step it 0.2 mm.
                     fm.row(tr("Width"), |ui, _| {
-                        let id = egui::Id::new("grow-by");
-                        let mut step: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(0.5);
-                        if ui.small_button("−").on_hover_text(tr("Narrower by this much")).clicked() {
-                            grow_by = Some(-step);
+                        if ui.small_button("\u{2212}").on_hover_text(tr("0.2 mm narrower")).clicked() {
+                            grow_by = Some(-0.2);
                         }
-                        ui.add(egui::DragValue::new(&mut step).range(0.05..=10.0).speed(0.05).fixed_decimals(2).suffix(" mm"))
-                            .on_hover_text(tr("How much wider or narrower each click makes it (half on each side)"));
-                        if ui.small_button("+").on_hover_text(tr("Wider by this much")).clicked() {
-                            grow_by = Some(step);
+                        let mut v = satin_width;
+                        let r = ui
+                            .add(egui::DragValue::new(&mut v).range(0.3..=30.0).speed(0.05).fixed_decimals(1).suffix(" mm"))
+                            .on_hover_text(tr("How wide the satin is, rail to rail. Change it and both rails move evenly in or out; the shape and its corners are kept."));
+                        if (r.drag_stopped() || r.lost_focus()) && (v - satin_width).abs() > 0.01 {
+                            grow_by = Some(v - satin_width);
                         }
-                        ui.data_mut(|d| d.insert_temp(id, step));
+                        if ui.small_button("+").on_hover_text(tr("0.2 mm wider")).clicked() {
+                            grow_by = Some(0.2);
+                        }
                     });
                 }
                 value_row(

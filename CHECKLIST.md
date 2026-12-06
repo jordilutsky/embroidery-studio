@@ -50,3 +50,14 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Clicking an N satin on the canvas picked the Don't Stitch shape under it (once, right after N) — second try picked the satin; watching for it | WATCHING |
 | A new N satin shows as a second "digit-3" row at the top of Layers — in the file it IS inside digit-3; Layers lists by sewing order and it sews last | EXPLAINED |
 | Escape doesn't clear the selection — first Escape leaves the group you're in (as Illustrator), second clears | EXPLAINED |
+
+## Her asks 5:20–5:30 pm, in order (Claude runs them by hand, in Claude 1000 then Claude's copy)
+| # | What she asked | Status |
+|---|---|---|
+| a | Split the white arena section in the last 0 like her copy (tip of the blue line → counter edge), with Shift+Y | DONE by hand (Cut into 2) |
+| b | Split the pump-jack head with Shift+Y (Claude 1000, then her satin in Claude's copy) | IN PROGRESS |
+| c | Widen the middle 0 / an inner white 0 with Width and show her how it looks | Hand test on build 76: rails DID widen (ring 0.826→0.885 in) but the Width box showed the click step (0.50 mm), not the satin width — confusing |
+| c2 | (77, mandatory) Width box = the satin's real width rail to rail, like Hatch; typing a new width moves the rails; −/+ = 0.2 mm | BUILT — test added, build next |
+| d | Use Shift+Y point to point like the pen (no overshooting past the edge) | ALWAYS from now |
+| e | Every ask tested by hand, then a rundown: worked / didn't; didn't → fix it automatically | ALWAYS |
+| f | Can she grant Threadquarters access permanently? | TO ANSWER in the rundown |

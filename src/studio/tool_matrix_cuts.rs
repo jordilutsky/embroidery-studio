@@ -893,6 +893,28 @@ fn rails_plus_and_minus_widen_an_automatic_satin() {
     assert!((w(&h) - w0).abs() < 0.6, "back: {} for {w0}", w(&h));
 }
 
+/// Width on an automatic satin (her 5:35 pm ask): the box is the satin's
+/// real width rail to rail (not a step amount); + moves the rails 0.2 mm.
+#[test]
+fn width_plus_on_an_automatic_satin_moves_its_rails() {
+    let mut h = harness_sized(&bar("bar_satin"), Vec2::new(1400.0, 1500.0));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(4);
+    let w = |h: &Harness<'_, Studio>| {
+        let (lo, hi) = bounds(h, 0);
+        hi.x - lo.x
+    };
+    let w0 = w(&h);
+    let plus = row_button(&h, "Width", "+");
+    click_px(&mut h, plus);
+    h.run_steps(2);
+    assert!((w(&h) - w0 - 2.0).abs() < 0.6, "0.2 mm wider: {} for {w0}: {}", w(&h), h.state().status);
+    let minus = row_button(&h, "Width", "\u{2212}");
+    click_px(&mut h, minus);
+    h.run_steps(2);
+    assert!((w(&h) - w0).abs() < 0.6, "back: {} for {w0}", w(&h));
+}
+
 /// Width + on a satin built by hand (selected): its rails 0.2 mm apart more.
 #[test]
 fn rails_plus_widens_a_hand_built_satin() {
