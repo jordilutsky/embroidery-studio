@@ -272,6 +272,7 @@ fn corner_cuts(knife: bool) {
     let snap = snapshot(&h);
     let mut problems = Vec::new();
     let mut tried = 0;
+    let mut waits = 0;
     for (ci, &c) in corners.iter().enumerate() {
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7071, -0.7071), (0.7071, 0.7071), (-0.7071, -0.7071), (-0.7071, 0.7071)] {
             // Only ways that go into the arena from the corner.
@@ -329,6 +330,12 @@ fn corner_cuts(knife: bool) {
             let what = format!("{} corner {ci}, way ({dx},{dy})", if knife { "Knife" } else { "Shift+Y" });
             let st = h.state();
             if st.doc.shapes.len() <= n {
+                // (Across one side of the ring, Shift+Y's pink waits for the
+                // other side — her rule; that's right.)
+                if !knife && st.status.starts_with("Pink: this line waits") {
+                    waits += 1;
+                    continue;
+                }
                 problems.push(format!("{what}: not cut: {}", st.status));
                 continue;
             }
@@ -355,13 +362,14 @@ fn corner_cuts(knife: bool) {
         }
     }
     assert!(tried > 0, "some corner points to cut from");
+    println!("{tried} lines, {waits} pink lines waiting for the other side (right)");
     assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
 }
 
 /// Back to her design as it was (`before`: its outlines and walls): Cmd+Z
 /// until it is, and only if that can't, loaded again.
 fn restore(h: &mut Harness<'static, Studio>, src: &str, before: &(Vec<(usize, String)>, String)) {
-    let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>());
+    let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| (&s.params.splits, &s.params.cuts)).collect::<Vec<_>>());
     for _ in 0..3 {
         h.key_press(Key::Escape);
         h.run_steps(1);
@@ -380,7 +388,7 @@ fn restore(h: &mut Harness<'static, Studio>, src: &str, before: &(Vec<(usize, St
 }
 
 fn snapshot(h: &Harness<'_, Studio>) -> (Vec<(usize, String)>, String) {
-    (outlines(h), format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>()))
+    (outlines(h), format!("{:?}", h.state().doc.shapes.iter().map(|s| (&s.params.splits, &s.params.cuts)).collect::<Vec<_>>()))
 }
 
 fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
@@ -470,7 +478,7 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
         println!("[{i}/{n}] {name}: corner {:?} to corner {:?}", (p.x.round(), p.y.round()), (q.x.round(), q.y.round()));
         let before_path = h.state().doc.edit_path(i).unwrap();
         let before = outlines(&h);
-        let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| &s.params.splits).collect::<Vec<_>>());
+        let walls = |h: &Harness<'_, Studio>| format!("{:?}", h.state().doc.shapes.iter().map(|s| (&s.params.splits, &s.params.cuts)).collect::<Vec<_>>());
         let walls_before = walls(&h);
         let on_old = |r: P| {
             before_path.iter().any(|sp| {
