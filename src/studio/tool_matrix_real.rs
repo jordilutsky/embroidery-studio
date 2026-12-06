@@ -1631,6 +1631,37 @@ fn her_pump_jack_five_junction_pinks_part_the_ground() {
         let parts = zigzag::design::walled_parts(&p, &rings, rule);
         println!("walls {grow} units longer each end: {} parts", parts.as_ref().map_or(1, |v| v.len()));
     }
+    // Which join needs the longer line: each wall alone 3 mm longer.
+    let grown = |w: &[f64; 4], g: f64| {
+        let (a, b) = (P::new(w[0], w[1]), P::new(w[2], w[3]));
+        let d = b - a;
+        let u = d * (1.0 / d.len());
+        [a.x - u.x * g, a.y - u.y * g, b.x + u.x * g, b.y + u.y * g]
+    };
+    let total: f64 = rings.iter().map(|r| zigzag::boolean::ring_area(r)).sum();
+    for k in 0..5 {
+        for g in [3.0, 1.0, 0.5] {
+            let mut p = doc.shapes[i].params.clone();
+            p.splits = Some(walls.iter().enumerate().map(|(n, w)| if n == k { grown(w, g) } else { *w }).collect());
+            let parts = zigzag::design::walled_parts(&p, &rings, rule);
+            let shares: Vec<String> = parts.iter().flatten().map(|pp| {
+                let a: f64 = pp.iter().map(|r| zigzag::boolean::ring_area(r)).sum();
+                format!("{:.0}%", 100.0 * a / total.max(1e-9))
+            }).collect();
+            println!("wall {k} alone {g} mm longer: {} parts {:?}", parts.as_ref().map_or(1, |v| v.len()), shares);
+        }
+        // Each end on its own.
+        for end in 0..2 {
+            let mut p = doc.shapes[i].params.clone();
+            p.splits = Some(walls.iter().enumerate().map(|(n, w)| {
+                if n != k { return *w; }
+                let g = grown(w, 3.0);
+                if end == 0 { [g[0], g[1], w[2], w[3]] } else { [w[0], w[1], g[2], g[3]] }
+            }).collect());
+            let parts = zigzag::design::walled_parts(&p, &rings, rule);
+            println!("wall {k} end {end} 3 mm longer: {} parts", parts.as_ref().map_or(1, |v| v.len()));
+        }
+    }
     for w in walls.iter() {
         doc.add_split(i, P::new(w[0] * 10.0, w[1] * 10.0), P::new(w[2] * 10.0, w[3] * 10.0)).unwrap();
     }
