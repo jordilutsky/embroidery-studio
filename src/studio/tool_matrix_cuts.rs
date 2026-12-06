@@ -1036,6 +1036,7 @@ fn n_all_the_way_round_an_o_closes_it_with_no_gap() {
             let path = h.state().doc.edit_path(m).unwrap();
             assert!(!path[0].closed && !path[1].closed, "Shift+Y opened the ring: {}", h.state().status);
             assert_eq!(count(&h), 1, "one satin, opened: {}", h.state().status);
+            assert!(h.state().status.starts_with("Ring opened"), "says it opened, not two: {}", h.state().status);
         } else {
             assert_eq!(count(&h), 2, "Shift+Y again: two satins: {}", h.state().status);
         }

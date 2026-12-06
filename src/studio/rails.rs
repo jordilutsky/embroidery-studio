@@ -583,9 +583,12 @@ impl Studio {
                         Ok(())
                     });
                     match (done, made) {
-                        (Ok(()), Some((_, second))) => {
+                        (Ok(()), Some((first, second))) => {
                             self.select_index(Some(second));
-                            self.status = if trim {
+                            self.status = if first == second {
+                                // (A ring cut once: opened there, still one.)
+                                tr("Ring opened here: one satin, starting and ending on your line. Cut again to make two.").into()
+                            } else if trim {
                                 tr("Split and trimmed: two columns, each ending on the line, the thread cut there.").into()
                             } else if split {
                                 tr("Split: two columns, each ending on the line. J fuses them back into one run.").into()
@@ -1968,7 +1971,7 @@ impl Studio {
             anyhow::bail!("no satin built by hand under the line")
         });
         match (done, made) {
-            (Ok(()), Some((_, second))) => {
+            (Ok(()), Some((first, second))) => {
                 self.view_tools.split_from = None;
                 self.view_tools.split_on = None;
                 self.view_tools.close_from = None;
@@ -1979,7 +1982,9 @@ impl Studio {
                 self.view_tools.scratch_from = None;
                 self.view_tools.cut_flash = Some(((a, b), std::time::Instant::now()));
                 self.select_index(Some(second));
-                self.status = if trim {
+                self.status = if first == second {
+                    tr("Ring opened here: one satin, starting and ending on your line. Cut again to make two.").into()
+                } else if trim {
                     tr("Split and trimmed: two satins, each ending on your line, the thread cut there.").into()
                 } else {
                     tr("Split: two satins, each ending on your line. J fuses them back into one.").into()
