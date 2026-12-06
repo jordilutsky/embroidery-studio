@@ -324,7 +324,9 @@ impl Document {
             .iter()
             .map(|l| {
                 let (a, b) = ends(l);
-                match self.reach_to_outline(i, a, b) {
+                // (An end that only grazes its corner hooks into it rather
+                // than being carried on under the piece past it.)
+                match self.hook_to_corners(i, a, b).or_else(|| self.reach_to_outline(i, a, b)) {
                     Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
                     None => *l,
                 }
@@ -333,13 +335,12 @@ impl Document {
         only.splits = Some(reach);
         let mut parts = crate::design::walled_parts(&only, &rings, rule);
         if parts.is_none() {
-            // Corner to corner: each end that only grazes its corner hooked
-            // into it (her pump jack's junctions, 7:36 pm).
+            // Carried on only, no hooks (as before).
             let hooked: Vec<[f64; 4]> = pinks
                 .iter()
                 .map(|l| {
                     let (a, b) = ends(l);
-                    match self.hook_to_corners(i, a, b).or_else(|| self.reach_to_outline(i, a, b)) {
+                    match self.reach_to_outline(i, a, b) {
                         Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
                         None => *l,
                     }
@@ -459,9 +460,16 @@ impl Document {
         let dir = (b - a) * (1.0 / l);
         let inside = |p: P| crate::geom::point_inside(&rings, rule, p);
         // Out from `end` the way `way` points: just past where it leaves.
+        // (As far as the shape reaches: on to its far edge however far.)
+        let (mut lo, mut hi) = (P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN));
+        for p in rings.iter().flatten() {
+            lo = P::new(lo.x.min(p.x), lo.y.min(p.y));
+            hi = P::new(hi.x.max(p.x), hi.y.max(p.y));
+        }
+        let reach = lo.dist(hi).max(20.0);
         let carry = |end: P, way: P| -> P {
             let step = 0.25;
-            let max = (l * 0.75).max(20.0);
+            let max = reach;
             let mut t = 0.0;
             // (On an inside corner the point itself may read either way:
             // look a hair on.)
@@ -488,8 +496,12 @@ impl Document {
         let dir = (b - a) * (1.0 / l);
         let inside = |p: P| crate::geom::point_inside(&rings, rule, p);
         let hook = |end: P, way: P| -> Option<P> {
-            // Only where the line runs on inside the shape past this end.
-            if !inside(end + way * 0.5) {
+            // Only where the line runs on inside the shape past this end,
+            // clear of the edge on both sides (a line running along an
+            // edge from its corner isn't grazing a corner).
+            let side = P::new(-way.y, way.x) * 0.1;
+            let on = end + way * 1.0;
+            if !(inside(on + side) && inside(on - side) && inside(end + way * 0.5)) {
                 return None;
             }
             let mut best: Option<(f64, P, P, P)> = None;

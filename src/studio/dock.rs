@@ -6586,6 +6586,7 @@ impl Studio {
                         let r = ui.add(
                             egui::DragValue::new(&mut v)
                                 .range(0.3..=30.0)
+                                .update_while_editing(false)
                                 .speed(0.05)
                                 .fixed_decimals(1)
                                 .suffix(" mm"),
@@ -6636,7 +6637,7 @@ impl Studio {
                             ui.label("\u{2014}").on_hover_text(tr("This shape is too wide or too irregular to measure a satin width rail to rail. − / + still move both rails evenly."));
                         }
                         let r = ui
-                            .add_visible(satin_width >= 0.3, egui::DragValue::new(&mut v).range(0.3..=30.0).speed(0.05).fixed_decimals(1).suffix(" mm"))
+                            .add_visible(satin_width >= 0.3, egui::DragValue::new(&mut v).range(0.3..=30.0).update_while_editing(false).speed(0.05).fixed_decimals(1).suffix(" mm"))
                             .on_hover_text(tr("How wide the satin is, rail to rail. Change it and both rails move evenly in or out; the shape and its corners are kept."));
                         // Only her own typing applies: egui clamps a value outside the
                         // range and reports it changed, which must never move rails.
