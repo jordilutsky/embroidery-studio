@@ -819,6 +819,10 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             })
             .collect();
         println!("    cut into {} pieces", pieces.len());
+        for &(k, _) in &pieces {
+            let x = &h.state().doc.shapes[k];
+            println!("    DEBUG piece {}: kind {:?} was {:?}", h.state().names.get(k).cloned().unwrap_or_default(), x.params.kind, x.params.was);
+        }
         if pieces.len() < parted + 1 {
             problems.push(format!("{name}: {} pieces after {} cuts that parted it", pieces.len(), parted));
             continue;
@@ -913,6 +917,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 xs.sort_by(f64::total_cmp);
                 (xs.len() >= 2 && xs[1] - xs[0] > 3.0).then(|| if tall { (P { x: xs[0], y: v }, P { x: xs[1], y: v }) } else { (P { x: v, y: xs[0] }, P { x: v, y: xs[1] }) })
             };
+            println!("    DEBUG leg {li} before N: kind {:?} was {:?}", h.state().doc.shapes[k].params.kind, h.state().doc.shapes[k].params.was);
             let (Some((a1, b1)), Some((a2, b2))) = (across(0.3), across(0.7)) else {
                 println!("    leg {li}: too small to cross, skipped");
                 continue;
