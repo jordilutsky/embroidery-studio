@@ -6154,7 +6154,19 @@ impl Studio {
                 ui.data_mut(|d| d.insert_temp(since_id, now_t));
             }
             let since = ui.data(|d| d.get_temp::<f64>(since_id)).unwrap_or(now_t);
-            let stale_press = ui.input(|i| i.pointer.any_down() && i.pointer.press_start_time().is_some_and(|t| t <= since));
+            // (And the click it ends in: the box doesn't take the keys from
+            // it — Cmd+Z after is the design's undo, not the box's.)
+            let stale_id = ui.id().with("selection size: stale press");
+            let (pressed_before, new_press) = ui.input(|i| {
+                let t = i.pointer.press_start_time();
+                (i.pointer.any_down() && t.is_some_and(|t| t <= since), i.pointer.any_pressed() && t.is_some_and(|t| t > since))
+            });
+            if pressed_before {
+                ui.data_mut(|d| d.insert_temp(stale_id, true));
+            } else if new_press {
+                ui.data_mut(|d| d.remove::<bool>(stale_id));
+            }
+            let stale_press = ui.data(|d| d.get_temp::<bool>(stale_id)).unwrap_or(false);
             let now = (b.width() / 10.0, b.height() / 10.0);
             // (Only an edit begun on this selection — typed or dragged in a
             // frame before — is put on it: a click that lets go over the box
@@ -6178,6 +6190,9 @@ impl Studio {
                 rh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection height")));
                 for r in [&rw, &rh] {
                     if stale_press {
+                        if r.has_focus() {
+                            r.surrender_focus();
+                        }
                         continue;
                     }
                     editing |= r.has_focus() || r.dragged();
