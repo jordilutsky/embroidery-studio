@@ -222,28 +222,8 @@ impl Document {
         {
             let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
             let uid = self.shapes[i].uid;
-            let mut made = vec![uid];
-            // (Every piece at once — copied together, every outline written
-            // in one go: one at a time, the whole design was read back in
-            // twice for each piece, which took a long time with many.)
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let one = self.copy(&[like])?;
-            let many: Vec<super::Fragment> = (1..pieces.len()).flat_map(|_| one.iter().cloned()).collect();
-            let new = self.paste(&many, P::new(0.0, 0.0))?;
-            if new.len() != pieces.len() - 1 {
-                bail!("couldn't make the pieces");
-            }
-            made.extend(new.iter().map(|&j| self.shapes[j].uid));
-            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            for &j in &new {
-                let s = &mut self.shapes[j];
-                s.params.kind = Some(kind);
-                (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
-            }
-            let mut edits = vec![(i, pieces[0].clone())];
-            edits.extend(new.iter().zip(&pieces[1..]).map(|(&j, p)| (j, p.clone())));
-            self.set_paths(&edits)?;
-            self.sync()?;
+            // (Every piece at once, beside it in its group.)
+            let made = self.pieces_at_once(uid, pieces, kind)?;
             return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
         }
         // (A little past each end, so a line drawn edge to edge cuts.)
@@ -290,6 +270,45 @@ impl Document {
                 crate::geom::point_inside(&rings, rule, (a + b) * 0.5)
             })
             .collect()
+    }
+
+    /// The line from `a` to `b` with each end that lies off shape `i`
+    /// brought back to where the line first meets its outline (from a
+    /// click beside a ring into its hole: just the stretch across the ring).
+    /// Ends on or inside the shape stay where they are.
+    pub fn clip_to_outline(&self, i: usize, a: P, b: P) -> (P, P) {
+        let Ok((rings, rule)) = self.fill_area(i) else { return (a, b) };
+        let d = b - a;
+        let mut ts: Vec<f64> = Vec::new();
+        for r in &rings {
+            let n = r.len();
+            for k in 0..n {
+                let (p, q) = (r[k], r[(k + 1) % n]);
+                let e = q - p;
+                let den = d.x * e.y - d.y * e.x;
+                if den.abs() < 1e-12 {
+                    continue;
+                }
+                let w = p - a;
+                let t = (w.x * e.y - w.y * e.x) / den;
+                let u = (w.x * d.y - w.y * d.x) / den;
+                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                    ts.push(t);
+                }
+            }
+        }
+        if ts.is_empty() {
+            return (a, b);
+        }
+        let (lo, hi) = ts.iter().fold((f64::MAX, f64::MIN), |(l, h), &t| (l.min(t), h.max(t)));
+        let inside = |q: P| crate::geom::point_inside(&rings, rule, q);
+        let near = |q: P| rings.iter().any(|r| {
+            let n = r.len();
+            (0..n).any(|k| super::build::off_segment(q, r[k], r[(k + 1) % n]) <= 0.3)
+        });
+        let a2 = if inside(a) || near(a) { a } else { a + d * lo };
+        let b2 = if inside(b) || near(b) { b } else { a + d * hi };
+        if a2.dist(b2) < 1e-6 { (a, b) } else { (a2, b2) }
     }
 
     /// Whether the line from `a` to `b` runs across shape `i`'s stitched
@@ -341,11 +360,14 @@ impl Document {
             .iter()
             .map(|l| {
                 let (a, b) = ends(l);
+                // (An end clicked off the shape — beside a ring, or in its
+                // hole — brought back onto the outline first.)
+                let (a, b) = self.clip_to_outline(i, a, b);
                 // (An end that only grazes its corner hooks into it rather
                 // than being carried on under the piece past it.)
                 match self.hook_to_corners(i, a, b).or_else(|| self.reach_to_outline(i, a, b)) {
                     Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
-                    None => *l,
+                    None => [a.x / 10.0, a.y / 10.0, b.x / 10.0, b.y / 10.0],
                 }
             })
             .collect();
@@ -596,27 +618,9 @@ impl Document {
             let uid = self.shapes[i].uid;
             self.shapes[i].params.splits = None;
             self.shapes[i].params.pieces = None;
-            let mut made = vec![uid];
-            // (Every piece at once, as in cut_shape_along: much faster with many.)
-            let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let one = self.copy(&[like])?;
-            let many: Vec<super::Fragment> = (1..pieces.len()).flat_map(|_| one.iter().cloned()).collect();
-            let new = self.paste(&many, P::new(0.0, 0.0))?;
-            tick("copies made");
-            if new.len() != pieces.len() - 1 {
-                bail!("couldn't make the pieces");
-            }
-            made.extend(new.iter().map(|&j| self.shapes[j].uid));
-            for &j in &new {
-                let s = &mut self.shapes[j];
-                s.params.kind = Some(kind);
-                (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
-            }
-            let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-            let mut edits = vec![(i, pieces[0].clone())];
-            edits.extend(new.iter().zip(&pieces[1..]).map(|(&j, p)| (j, p.clone())));
-            self.set_paths(&edits)?;
-            tick("outlines written");
+            // (Every piece at once, beside it in its group.)
+            let made = self.pieces_at_once(uid, pieces.clone(), kind)?;
+            tick("pieces made");
             // The other walls: back on whichever piece holds their middle.
             for (n, piece) in pieces.iter().enumerate() {
                 let flat: Vec<Polyline> = piece
