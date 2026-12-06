@@ -271,7 +271,9 @@ impl Document {
                 // brought onto the outline: a line from beside a ring into
                 // its hole has its own middle in the hole.)
                 let (a, b) = self.clip_to_outline(i, a, b);
-                crate::geom::point_inside(&rings, rule, (a + b) * 0.5)
+                // (Not one it was cut along: that lies on its edge.)
+                let mid = (a + b) * 0.5;
+                crate::geom::point_inside(&rings, rule, mid) && !self.on_outline(i, mid, 0.3)
             })
             .collect()
     }
