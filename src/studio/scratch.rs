@@ -955,9 +955,11 @@ impl Studio {
             // Back round to the first angle line (three or more drawn, not
             // closed yet): the loop closes there, as O does.
             let rungs = &self.view_tools.scratch_rungs;
+            // (Either end of the stroke: the lines are kept in order along
+            // it, so the one she started with can be the last.)
             if let Some(r) = on_rung
                 && rungs.len() >= 3
-                && rungs.first() == Some(&r)
+                && (rungs.first() == Some(&r) || rungs.last() == Some(&r))
                 && !scratch_closed(rungs)
             {
                 self.close_loop();
