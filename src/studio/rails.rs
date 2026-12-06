@@ -2023,6 +2023,37 @@ impl Studio {
             }
             return true;
         }
+        // A wall grabbed in its middle: it bends into a curve as it's
+        // dragged, as a segment does in Illustrator — any object's wall.
+        if let Some((uid, (a, b), from, _)) = self.view_tools.wall_mid_drag {
+            let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) else {
+                self.view_tools.wall_mid_drag = None;
+                return true;
+            };
+            let c = self.doc.wall_curve_of(i, a, b).unwrap_or([a, a, b, b]);
+            if let Some(pos) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                let to = view.to_design(rect, pos);
+                self.view_tools.wall_mid_drag = Some((uid, (a, b), from, to));
+                let n = zigzag::document::curve_through(&c, self.bend_through(&c, from, to));
+                let pts: Vec<Pos2> = (0..=32).map(|j| to_s(zigzag::document::curve_at(&n, j as f64 / 32.0))).collect();
+                ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0, SPLIT)));
+            }
+            if resp.drag_stopped() || !ui.input(|k| k.pointer.primary_down()) {
+                if let Some((_, _, from, to)) = self.view_tools.wall_mid_drag.take()
+                    // (A real drag, not a click that wobbled: 6 px on screen.)
+                    && to_s(from).distance(to_s(to)) > 6.0
+                {
+                    let through = self.bend_through(&c, from, to);
+                    let done = self.structural(|d| d.bend_split(i, a, b, through));
+                    self.view_tools.split_pick = None;
+                    self.status = match done {
+                        Ok(()) => tr("Wall curved.").into(),
+                        Err(e) => format!("{e:#}"),
+                    };
+                }
+            }
+            return true;
+        }
         if idle
             && resp.drag_started()
             && !ui.input(|k| k.modifiers.alt)
@@ -2053,6 +2084,32 @@ impl Studio {
             }
             if let Some((_, uid, e)) = best {
                 self.view_tools.end_drag = Some((uid, e, e));
+                return true;
+            }
+            // (Grabbed in the middle, away from its ends: it bends.)
+            let mut mid: Option<(f32, usize, usize, (P, P))> = None;
+            for (k, s) in self.doc.shapes.iter().enumerate() {
+                if s.params.hidden() || s.params.splits.is_none() {
+                    continue;
+                }
+                if !sel.is_empty() && !sel.contains(&k) && self.view_tools.split_on != Some(s.uid) {
+                    continue;
+                }
+                for l in s.params.splits.iter().flatten() {
+                    let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    if to_s(a).distance(pos) <= 7.0 || to_s(b).distance(pos) <= 7.0 {
+                        continue;
+                    }
+                    let d = seg_dist(pos, to_s(a), to_s(b));
+                    if d <= WALL_REACH && mid.is_none_or(|m| d < m.0) {
+                        mid = Some((d, s.uid, k, (a, b)));
+                    }
+                }
+            }
+            if let Some((_, uid, k, (a, b))) = mid {
+                let l = self.doc.wall_curve_of(k, a, b).map_or((a, b), |c| (c[0], c[3]));
+                let q = view.to_design(rect, pos);
+                self.view_tools.wall_mid_drag = Some((uid, l, q, q));
                 return true;
             }
         }

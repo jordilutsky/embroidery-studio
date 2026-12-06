@@ -111,6 +111,9 @@ pub struct ViewTools {
     /// Y: any wall's end being dragged, on any shape (its uid, where it
     /// was, where it is now).
     pub end_drag: Option<(usize, zigzag::geom::P, zigzag::geom::P)>,
+    /// A wall grabbed in its middle (any object's): (object uid, the wall's
+    /// ends, where it was grabbed, where the pointer is) — it bends.
+    pub wall_mid_drag: Option<(usize, (zigzag::geom::P, zigzag::geom::P), zigzag::geom::P, zigzag::geom::P)>,
     /// The straight stretch of wall being bent (its two ends), when the
     /// drag began on the middle of it rather than on a point.
     pub wall_bend: Option<(zigzag::geom::P, zigzag::geom::P)>,
@@ -295,6 +298,7 @@ impl Default for ViewTools {
             capture_hover: None,
             wall_drag: None,
             end_drag: None,
+            wall_mid_drag: None,
             wall_bend: None,
             handle_drag: None,
             linked_points: true,

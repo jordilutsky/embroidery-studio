@@ -1448,3 +1448,28 @@ fn shift_y_end_to_end_on_an_n_satin_slices_it_in_half() {
     let sewn: usize = h.state().design.blocks.iter().flat_map(|b| &b.runs).map(|r| r.pts.len()).sum();
     assert!(sewn > 20, "both halves sewn: {sewn}");
 }
+
+/// Y: a green wall grabbed in its middle and dragged bends into a curve,
+/// as a segment does in Illustrator — its shape selected or not (build 92:
+/// only when the shape was selected).
+#[test]
+fn y_wall_dragged_in_its_middle_curves_even_unselected() {
+    let mut h = harness(&shape_svg("sq_fill", "M20 20 L80 20 L80 80 L20 80 Z"));
+    key(&mut h, Key::Y);
+    settle(&mut h);
+    click(&mut h, P::new(20.0, 50.0));
+    click(&mut h, P::new(80.0, 50.0));
+    settle(&mut h);
+    let walls = |h: &Harness<'_, Studio>| h.state().doc.shapes[0].params.splits.clone().unwrap_or_default();
+    assert_eq!(walls(&h).len(), 1, "a wall: {}", h.state().status);
+    h.state_mut().set_selection(&[]);
+    h.run_steps(2);
+    settle(&mut h);
+    drag_path(&mut h, &[P::new(50.0, 50.0), P::new(50.0, 40.0), P::new(50.0, 35.0)]);
+    settle(&mut h);
+    assert!(h.state().status.contains("curved"), "{}", h.state().status);
+    // (Bent: the wall now passes well above where it was straight.)
+    let w = walls(&h);
+    let top = w.iter().flat_map(|l| [l[1] * 10.0, l[3] * 10.0]).fold(f64::INFINITY, f64::min);
+    assert!(top < 46.0, "the wall bent up: {w:?}");
+}
