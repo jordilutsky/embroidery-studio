@@ -1234,3 +1234,25 @@ fn width_typed_into_the_box_sets_an_automatic_satin_width() {
     h.run_steps(4);
     assert!((w(&h) - w0 - 10.0).abs() < 2.0, "1 mm wider when typed: {} for {w0}: {}", w(&h), h.state().status);
 }
+
+/// The same, the clicks a hair short of each corner point (as a hand
+/// click lands, 6:43 pm on her pump jack): still separates on the last.
+#[test]
+fn junction_walls_a_hair_short_of_the_corners_still_separate() {
+    let d = "M10 10 L30 10 L30 40 L50 40 L50 10 L70 10 L70 40 L90 40 L90 60 L10 60 Z";
+    let mut h = harness_sized(&shape_svg("legs", d), Vec2::new(1400.0, 1500.0));
+    h.run_steps(2);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    h.state_mut().doc.add_split(0, at(10.6, 40.0), at(29.4, 40.0)).unwrap();
+    h.state_mut().doc.add_split(0, at(50.6, 40.0), at(69.4, 40.0)).unwrap();
+    let line = |h: &Harness<'_, Studio>| {
+        let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
+        (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
+    };
+    let l1 = line(&h);
+    assert!(h.state_mut().doc.wall_to_cut_or_wait(0, l1).unwrap().is_none());
+    let l2 = line(&h);
+    let made = h.state_mut().doc.wall_to_cut_or_wait(0, l2).unwrap().expect("the last one parts it");
+    assert_eq!(made.len(), 3, "two legs and the ground");
+}

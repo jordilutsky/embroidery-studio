@@ -318,7 +318,19 @@ impl Document {
         pinks.push(wall);
         let (rings, rule) = self.fill_area(i)?;
         let mut only = self.shapes[i].params.clone();
-        only.splits = Some(pinks.clone());
+        // Each line carried on to the outline (a click a hair short of the
+        // corner point leaves a gap the size of a stitch otherwise).
+        let reach: Vec<[f64; 4]> = pinks
+            .iter()
+            .map(|l| {
+                let (a, b) = ends(l);
+                match self.reach_to_outline(i, a, b) {
+                    Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
+                    None => *l,
+                }
+            })
+            .collect();
+        only.splits = Some(reach);
         let Some(parts) = crate::design::walled_parts(&only, &rings, rule) else {
             // Not parted yet: pink, waiting for the rest.
             let p = &mut self.shapes[i].params;
