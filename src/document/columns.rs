@@ -279,9 +279,10 @@ impl Document {
     fn halves_in_place(&mut self, x: usize, y: usize) -> Result<(usize, usize)> {
         let (ux, uy) = (self.shapes[x].uid, self.shapes[y].uid);
         let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
-        if let Some(g) = self.shapes[x].groups.last().cloned()
-            && self.shapes[y].groups.last() != Some(&g)
-        {
+        let Some(g) = self.shapes[x].groups.last().cloned() else {
+            return Ok((x, y));
+        };
+        if self.shapes[y].groups.last() != Some(&g) {
             let y = find(self, uy)?;
             self.regroup(&[y], Some(&g))?;
         }
@@ -2257,6 +2258,7 @@ mod tests {
             let groups = d.shapes[made].groups.clone();
             assert!(!groups.is_empty(), "the piece is in the group");
             let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
+            let (p, q) = (r.a[r.a.len() / 2], r.b[r.b.len() / 2]);
             let (x, y) = if lengthwise {
                 let mid = |f: f64| {
                     let a = r.a[((r.a.len() - 1) as f64 * f) as usize];
@@ -2265,8 +2267,16 @@ mod tests {
                 };
                 d.split_lengthwise(made, mid(0.0), mid(1.0)).unwrap()
             } else {
-                d.cut_satin(made, r.a[r.a.len() / 2], r.b[r.b.len() / 2]).unwrap()
+                d.cut_satin(made, p, q).unwrap()
             };
+            if !lengthwise {
+                // Each half ends on the line: both its ends are points of each.
+                let on = |path: &BezPath, at: P| path.iter().any(|sp| sp.anchors.iter().any(|a| a.p.dist(at) < 0.5));
+                for k in [x, y] {
+                    let pk = d.edit_path(k).unwrap();
+                    assert!(on(&pk, p) && on(&pk, q), "half {k} ends on the line: {pk:?}");
+                }
+            }
             for k in [x, y] {
                 assert_eq!(d.shapes[k].groups, groups, "lengthwise {lengthwise}: half {k} in the group");
                 assert!(d.shapes[k].params.rails.is_some(), "a satin");
