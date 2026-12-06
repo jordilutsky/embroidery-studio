@@ -1362,7 +1362,35 @@ impl Studio {
         }
         self.view_tools.split_pick = None;
         // Near an inside corner: there; else just where it was clicked.
-        let q = near(Some(at)).unwrap_or_else(|| self.view.to_design(rect, at));
+        // Else a click within reach of the outline jumps onto it (as
+        // Illustrator snaps to a path): a wall starts and ends exactly on
+        // the edge, never a few pixels short.
+        let on_edge = |pos: Pos2| -> Option<P> {
+            let zigzag::svg::Geometry::Fill { rings, .. } = &self.doc.shapes[i].geometry else { return None };
+            let at = self.view.to_design(rect, pos);
+            let mut best: Option<(f32, P)> = None;
+            for r in rings {
+                let n = r.len();
+                for k in 0..n {
+                    let (u, v) = (r[k], r[(k + 1) % n]);
+                    let e = v - u;
+                    let l2 = e.x * e.x + e.y * e.y;
+                    let t = if l2 > 0.0 { (((at - u).x * e.x + (at - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                    let c = u.lerp(v, t);
+                    let d = to_s(c).distance(pos);
+                    if d <= REACH && best.is_none_or(|b| d < b.0) {
+                        best = Some((d, c));
+                    }
+                }
+            }
+            best.map(|b| b.1)
+        };
+        // (A corner point: exactly on the outline's own point there.)
+        let exact = |q: P| -> P {
+            let zigzag::svg::Geometry::Fill { rings, .. } = &self.doc.shapes[i].geometry else { return q };
+            rings.iter().flatten().copied().filter(|v| v.dist(q) < 3.0).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q))).unwrap_or(q)
+        };
+        let q = near(Some(at)).map(exact).or_else(|| on_edge(at)).unwrap_or_else(|| self.view.to_design(rect, at));
         // Back on the point the line started from (kept going round): the
         // shape is closed — done, it lets go (with Shift+Y: cut out).
         let reach = (8.0 / (self.view.scale as f64 / 10.0)).max(1.0);
