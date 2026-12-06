@@ -1357,8 +1357,10 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
         } else {
             println!("[{name}] piece 2 is its own object, selected; the object no longer sews it");
         }
+        let (said, steps) = (h.state().status.clone(), h.state().undo.len());
         undo(&mut h);
         if h.state().doc.shapes.len() != n0 {
+            println!("    before Cmd+Z: \"{said}\", {steps} undo steps; after: {} steps", h.state().undo.len());
             let focus = h.ctx.memory(|m| m.focused().is_some());
             problems.push(format!("[{name}] Cmd+Z didn't put the piece back: {} objects (was {n0}), text box focused {focus} — {}", h.state().doc.shapes.len(), h.state().status));
         }
