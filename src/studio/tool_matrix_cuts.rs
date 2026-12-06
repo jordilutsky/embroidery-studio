@@ -1482,15 +1482,17 @@ fn y_wall_dragged_in_its_middle_curves_even_unselected() {
 #[test]
 fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
-      <path id="blue_fill" fill="#1144aa" fill-rule="evenodd" d="M20 20 L80 20 L80 80 L20 80 Z M40 40 L60 40 L60 60 L40 60 Z"/>
-      <path id="border_fill" fill="#ffffff" fill-rule="evenodd" d="M10 10 L90 10 L90 90 L10 90 Z M20 20 L80 20 L80 80 L20 80 Z"/>
+      <path id="blue_satin" fill="#1144aa" fill-rule="evenodd" d="M20 20 L80 20 L80 80 L20 80 Z M40 40 L60 40 L60 60 L40 60 Z"/>
+      <path id="border_satin" fill="#ffffff" fill-rule="evenodd" d="M10 10 L90 10 L90 90 L10 90 Z M20 20 L80 20 L80 80 L20 80 Z"/>
     </svg>"##;
     let mut h = harness(svg);
     h.state_mut().set_selection(&[]);
     h.run_steps(2);
     shift_key(&mut h, Key::Y);
     settle(&mut h);
+    println!("before: tool {:?} trim {} status {}", h.state().tool, h.state().view_tools.split_trim, h.state().status);
     click(&mut h, P::new(20.0, 50.0));
+    println!("after the first click: from {:?} on {:?} sel {:?} status {}", h.state().view_tools.split_from, h.state().view_tools.split_on, h.state().sel_indices(), h.state().status);
     click(&mut h, P::new(40.0, 50.0));
     println!("after the second click: {}", h.state().status);
     for s in &h.state().doc.shapes {
