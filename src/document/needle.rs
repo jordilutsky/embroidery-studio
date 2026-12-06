@@ -695,6 +695,9 @@ impl Document {
     /// once, the design read back in once (one at a time it was twice per
     /// piece: very slow with many). Returns their uids, in order.
     fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
+        // (What was just changed on it — its walls used up — written down
+        // first: the pieces are read back in from the file.)
+        self.sync()?;
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
         let mut made = vec![uid];
         if paths.len() > 1 {

@@ -67,13 +67,18 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 80 | Full job again on blank Claude 1000: split last-0 white section; jack in satin + fill everything; split satin on the jack where too wide; whole design stitched | TO DO (hand, build 81) |
 | 81 | Edge (border) + Width on the outer and inner borders of the numbers | TO DO (hand, build 81) |
 | 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | BUILT (build 81) |
-| 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | TO DO (hand, build 81) — build 79: 6 pinks didn't separate (walls stopped a hair short) → fixed |
+| 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | WORKS (build 83, again build 84) |
 | 84 | Width box: typed width applies | BUILT (build 81) |
 | 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | FIXED — test added, build 82 compiling; 81 pulled, 79 back on her Mac |
-| 86 | (hand test, build 82) pump jack: 5 junction pinks didn't part the ground — two lines only grazed the leg piece's bottom corners | FIX IN TEST — ends that graze a corner hook into it; tests on a copy and on her design running |
+| 86 | (hand test, build 82) pump jack: 5 junction pinks didn't part the ground — two lines only grazed the leg piece's bottom corners | WORKS — build 83 by hand: ground separated on the 5th pink, selects on its own |
 | 87 | Width box showed "0.3 mm" on a big shape with no real satin width | FIXED — shows a dash |
+| 92 | Ground piece landed in a different layer group from the rest of the jack (sewing order) | FIXED (build 85, testing) — cut pieces were pasted at the end of the file; now placed beside the shape, same group |
+| 93 | Last 0 outer white border: 2.9 mm, + + → 3.3 mm, corners sharp | WORKS (build 83) |
 | 88 | Clicking the jack picked a hidden Don't Stitch copy lying on top (my first junction lines went there) | TO ANSWER in the rundown |
 | 89 | Old stray Y walls saved in 1000 UGH (7 on the jack, off its outline) | deleted in the test copy; her file untouched — TO ANSWER |
 | 90 | Inner white of the last 0: Width 3.3 mm; typed 4.0 → 4.1; − → 3.9; no runaway | WORKS (build 82) |
 | 91 | Same signature every build (no macOS pop-up) | DONE — she ran setup-signing.sh; signed build verified |
 | f | Can she grant Threadquarters access permanently? | TO ANSWER in the rundown |
+| 94 | Split the white border of the last 0 | WORKS (build 84) — one Shift+Y line right across the whole 0 cut it into top and bottom halves |
+| 95 | (hand test, build 84) Shift+Y across one side of the white ring said "Nothing cut" | FIXED (build 85, testing) — it now waits pink; the line across the other side parts it |
+| 96 | Jack in satin; no "too wide" warning on it; 74 issues are thin satins already in the artwork (digit-2, digit-4) | CHECKED (build 84) |
