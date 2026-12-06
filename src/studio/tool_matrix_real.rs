@@ -1559,3 +1559,88 @@ fn her_job_last_0_split_border_inside_the_white_then_width() {
     }
     assert!(problems.is_empty(), "{} wrong:\n{}", problems.len(), problems.join("\n"));
 }
+
+/// Her pump jack (o=87), 7:36 pm by hand on build 82: five junction walls
+/// (the ground's five joins to the legs and the pole), each made pink —
+/// the last should part the ground off as its own object, but it waited.
+/// The five walls exactly as the hand test drew them (mm). Prints only
+/// counts and distances, never the design.
+#[test]
+fn her_pump_jack_five_junction_pinks_part_the_ground() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut doc = zigzag::document::Document::from_svg(&src, "t", None).unwrap();
+    let Some(i) = doc.shapes.iter().position(|s| s.id.ends_with("o=87")) else {
+        panic!("no o=87 in her design");
+    };
+    doc.shapes[i].params.splits = None;
+    doc.shapes[i].params.cuts = None;
+    doc.sync().unwrap();
+    let i = doc.shapes.iter().position(|s| s.id.ends_with("o=87")).unwrap();
+    let walls: [[f64; 4]; 5] = [
+        [8.3, 58.47, 10.02, 58.82],
+        [23.56, 61.02, 26.97, 61.69],
+        [32.38, 61.97, 36.07, 61.24],
+        [49.28, 57.55, 46.28, 58.59],
+        [54.09, 56.32, 51.78, 56.55],
+    ];
+    let (rings, rule) = match &doc.shapes[i].geometry {
+        zigzag::svg::Geometry::Fill { rings, rule } => (rings.clone(), *rule),
+        _ => panic!("o=87 isn't filled"),
+    };
+    let near = |p: P| -> f64 {
+        rings
+            .iter()
+            .flat_map(|r| (0..r.len()).map(move |k| (r[k], r[(k + 1) % r.len()])))
+            .map(|(a, b)| {
+                let d = b - a;
+                let t = if d.len() < 1e-9 { 0.0 } else { ((p - a).x * d.x + (p - a).y * d.y) / (d.len() * d.len()) };
+                p.dist(a + d * t.clamp(0.0, 1.0))
+            })
+            .fold(f64::MAX, f64::min)
+    };
+    println!("o=87: {} rings", rings.len());
+    for (n, w) in walls.iter().enumerate() {
+        let a = P::new(w[0] * 10.0, w[1] * 10.0);
+        let b = P::new(w[2] * 10.0, w[3] * 10.0);
+        let r = doc.reach_to_outline(i, a, b);
+        println!(
+            "wall {n}: ends {:.2} / {:.2} units from the outline; carried: {}",
+            near(a),
+            near(b),
+            r.map(|(x, y)| format!("{:.2} / {:.2} on", x.dist(a), y.dist(b))).unwrap_or("no".into())
+        );
+    }
+    // Sliced straight (no carrying), and with each wall 1 mm longer each end.
+    for grow in [0.0, 10.0, 30.0] {
+        let mut p = doc.shapes[i].params.clone();
+        p.splits = Some(
+            walls
+                .iter()
+                .map(|w| {
+                    let (a, b) = (P::new(w[0], w[1]), P::new(w[2], w[3]));
+                    let d = b - a;
+                    let u = d * (1.0 / d.len());
+                    let g = grow / 10.0;
+                    [a.x - u.x * g, a.y - u.y * g, b.x + u.x * g, b.y + u.y * g]
+                })
+                .collect(),
+        );
+        let parts = zigzag::design::walled_parts(&p, &rings, rule);
+        println!("walls {grow} units longer each end: {} parts", parts.as_ref().map_or(1, |v| v.len()));
+    }
+    for w in walls.iter() {
+        doc.add_split(i, P::new(w[0] * 10.0, w[1] * 10.0), P::new(w[2] * 10.0, w[3] * 10.0)).unwrap();
+    }
+    let mut last = None;
+    for (n, w) in walls.iter().enumerate() {
+        let line = (P::new(w[0] * 10.0, w[1] * 10.0), P::new(w[2] * 10.0, w[3] * 10.0));
+        let i = doc.shapes.iter().position(|s| s.id.ends_with("o=87")).expect("o=87 still there");
+        let r = doc.wall_to_cut_or_wait(i, line);
+        println!("pink {n}: {:?}", r.as_ref().map(|o| o.as_ref().map(|v| v.len())));
+        last = r.ok().flatten();
+    }
+    assert!(last.is_some_and(|v| v.len() >= 2), "the fifth pink should part the ground off");
+}
