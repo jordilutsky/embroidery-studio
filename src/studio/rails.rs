@@ -1881,8 +1881,13 @@ impl Studio {
             && let Some(pos) = resp.ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
         {
             let mut best: Option<(f32, usize, P)> = None;
+            let sel = self.sel_indices();
             for (k, s) in self.doc.shapes.iter().enumerate() {
                 if s.params.hidden() || s.params.splits.is_none() {
+                    continue;
+                }
+                // (Only walls that are shown: the selected shapes'.)
+                if !sel.is_empty() && !sel.contains(&k) && self.view_tools.split_on != Some(s.uid) {
                     continue;
                 }
                 let inner = self.doc.wall_curve_inner_points(k);
@@ -1903,10 +1908,15 @@ impl Studio {
                 return true;
             }
         }
+        let shown_sel = self.sel_indices();
         let hit = |pos: Pos2| -> Option<(usize, (P, P))> {
             let mut best: Option<(f32, usize, (P, P))> = None;
-            for s in &self.doc.shapes {
+            for (k, s) in self.doc.shapes.iter().enumerate() {
                 if s.params.hidden() {
+                    continue;
+                }
+                // (Only walls that are shown: the selected shapes'.)
+                if !shown_sel.is_empty() && !shown_sel.contains(&k) && self.view_tools.split_on != Some(s.uid) {
                     continue;
                 }
                 for l in s.params.splits.iter().flatten() {
@@ -2055,8 +2065,17 @@ impl Studio {
     /// Every split line drawn (Y, Shift+N), in orange, exactly where it was
     /// drawn.
     fn split_lines(&self, painter: &egui::Painter, rect: Rect) {
+        // Only the walls of what she's working on (the selected shapes, the
+        // one a line is being drawn in), as Wilcom shows only the object in
+        // hand — never lines scattered over the whole design. Nothing
+        // selected: all of them, to find one.
+        let sel = self.sel_indices();
+        let on = self.view_tools.split_on;
         for (k, s) in self.doc.shapes.iter().enumerate() {
             if s.params.hidden() {
+                continue;
+            }
+            if !sel.is_empty() && !sel.contains(&k) && on != Some(s.uid) {
                 continue;
             }
             // (Along a curved wall, no dots: only its two ends.)
