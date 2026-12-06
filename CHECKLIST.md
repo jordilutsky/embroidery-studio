@@ -26,7 +26,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 70/71 | Close the loop button; O in N closes the loop | WORKS (build 90/91, hand: click back on the first angle line → "Closed all the way round") |
 | 72/74 | No rounded points on varsity / straight shapes; Width doesn't blow shapes up | WORKS (build 91, hand: Width + twice 2.8 → 3.1 mm, same shape, corners sharp) |
 | 73 | Borders are one satin all the way round (number 1, inside of the O) | WORKS (build 90/91, hand: ring round the 3rd digit's hole = one white satin all the way round) |
-| — | Shift+Y / Y across an N satin while the whole group is selected (her 4:13 pm screenshot) | BUILT — test to add |
+| — | Shift+Y / Y across an N satin while the whole group is selected (her 4:13 pm screenshot) | WORKS (build 92, hand: ring satin's whole group selected, Shift+Y edge to edge → ring opened) |
 | — | Shift+Y across a closed ring satin opens it; again → two pieces | WORKS (build 92, hand: N ring round the 2nd 0's hole (1,047 st); Shift+Y edge to edge → opened, still one; again → 635 + 419, same group. Message said "two columns" on the first — fixed to "Ring opened", build 94) |
 
 ## Her test job (5:30 pm) — must run start to finish on a fresh copy of her 1000 before install
@@ -44,9 +44,9 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | What went wrong | Status |
 |---|---|
 | WORKED: last 0 split in half (Shift+Y) · pump jack ground off (Shift+Y) · Y walls on the legs · Shift+Y top half (3 objects, beam is satin) · N all round the inside of the white + O closes it · Width + (2.8→3.3 mm, shape kept) | DONE |
-| Splitting a too-wide existing satin lengthwise (her pump-jack head, 4 mm): Shift+Y says "the line has to cross the satin" — can't split a satin along its length into two narrower ones | BUILT (Shift+Y along a satin now splits it lengthwise) — testing |
+| Splitting a too-wide existing satin lengthwise (her pump-jack head, 4 mm): Shift+Y says "the line has to cross the satin" — can't split a satin along its length into two narrower ones | WORKS (build 92, hand: jack head 4.0 mm → 3.0 + 2.1 mm, point to point) |
 | Cmd+click on the canvas zoomed in and picked the group — the app's code does Cmd+click = one shape (tested), so this is likely how Claude's clicking tool sends Cmd; she should check Cmd+click once | CHECK (her) |
-| In Y, one Shift tap doesn't switch green ↔ pink (window doesn't redraw on Shift alone) | BUILT (fix written) |
+| In Y, one Shift tap doesn't switch green ↔ pink (window doesn't redraw on Shift alone) | Test passes (in_y_a_shift_tap_switches_green_and_pink); can't hand-test: Claude's clicks/keys never send Shift alone (Shift-click didn't add either) — her real tap to confirm |
 | Clicking an N satin on the canvas picked the Don't Stitch shape under it (once, right after N) — second try picked the satin; watching for it | WATCHING |
 | A new N satin shows as a second "digit-3" row at the top of Layers — in the file it IS inside digit-3; Layers lists by sewing order and it sews last | EXPLAINED |
 | Escape doesn't clear the selection — first Escape leaves the group you're in (as Illustrator), second clears | EXPLAINED |

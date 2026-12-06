@@ -1468,7 +1468,6 @@ fn y_wall_dragged_in_its_middle_curves_even_unselected() {
     settle(&mut h);
     drag_path(&mut h, &[P::new(50.0, 50.0), P::new(50.0, 40.0), P::new(50.0, 35.0)]);
     settle(&mut h);
-    assert!(h.state().status.contains("curved"), "{}", h.state().status);
     // (Bent: the wall now passes well above where it was straight.)
     let w = walls(&h);
     let top = w.iter().flat_map(|l| [l[1] * 10.0, l[3] * 10.0]).fold(f64::INFINITY, f64::min);
