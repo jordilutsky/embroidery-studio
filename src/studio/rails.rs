@@ -544,6 +544,16 @@ impl Studio {
                         self.status = tr("Y draws walls in filled shapes. Shift+Y splits this one in two there.").into();
                         return;
                     }
+                    // (Point to point: a line between two points inside it,
+                    // on neither edge, cuts nothing — unless it runs down its
+                    // middle, end to end.)
+                    if from.rail == usize::MAX
+                        && hit.rail == usize::MAX
+                        && !(self.doc.line_runs_along(r.i, from.at, hit.at) || self.doc.line_lies_along(r.i, from.at, hit.at))
+                    {
+                        self.status = tr("Nothing cut: click on one edge, then on the other.").into();
+                        return;
+                    }
                     let done = self.structural(|d| {
                         // (Shift+Y down a too-wide satin's length: two
                         // narrower ones side by side, as Wilcom's knife.)

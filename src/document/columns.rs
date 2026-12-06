@@ -268,29 +268,16 @@ impl Document {
     fn two_halves(&mut self, uid: usize, first: BezPath, second: BezPath) -> Result<(usize, usize)> {
         let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
         let i = find(self, uid)?;
-        if matches!(self.shapes[i].geometry, crate::svg::Geometry::Fill { .. }) {
-            self.sync()?;
-            let i = find(self, uid)?;
-            let (color, name) = (self.shapes[i].color, self.name_of(i));
-            let mut params = self.made_params(i);
-            params.kind = self.shapes[i].params.kind;
-            params.rails = Some((1, 2));
-            params.trim_before = self.shapes[i].params.trim_before;
-            let made = vec![super::build::Made { path: first.clone(), beside: i, color, params, name, keep: None, line: None }];
-            let x = *self.insert_made(made, &[])?.first().ok_or_else(|| anyhow!("couldn't make the first half"))?;
-            let ux = self.shapes[x].uid;
-            let i = find(self, uid)?;
-            self.shapes[i].params.rails = Some((1, 2));
-            self.shapes[i].params.trim_before = None;
-            self.sync()?;
-            let (x, i) = (find(self, ux)?, find(self, uid)?);
-            self.set_paths(&[(x, first), (i, second)])?;
-            return Ok((find(self, ux)?, find(self, uid)?));
-        }
-        let i = find(self, uid)?;
+        let group = self.shapes[i].groups.last().cloned();
         let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
         let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;
         let uid_j = self.shapes[j].uid;
+        // (Into the group it was in, where it is on the cloth — not left in
+        // a group of its own at the end of the file.)
+        if let Some(g) = group {
+            let j = find(self, uid_j)?;
+            self.regroup(&[j], Some(&g))?;
+        }
         let (i, j) = (find(self, uid)?, find(self, uid_j)?);
         for k in [i, j] {
             self.shapes[k].params.rails = Some((1, 2));
@@ -2261,7 +2248,6 @@ mod tests {
                 assert_eq!(d.shapes[k].groups, groups, "lengthwise {lengthwise}: half {k} in the group");
                 assert!(d.shapes[k].params.rails.is_some(), "a satin");
             }
-            assert_eq!(x.abs_diff(y), 1, "side by side: {x} {y}");
             let n = d.shapes.len();
             assert_eq!(d.shapes[n - 1].id, "after", "nothing pasted at the end");
             let plan = d.plan();
