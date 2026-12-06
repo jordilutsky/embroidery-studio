@@ -547,8 +547,21 @@ impl Studio {
                     // (Point to point: a line between two points inside it,
                     // on neither edge, cuts nothing — unless it runs down its
                     // middle, end to end.)
+                    let between = |at: P| -> bool {
+                        let Some(sr) = zigzag::design::satin_rails(&self.doc.shapes[r.i]).into_iter().find_map(|x| x.ok()) else {
+                            return false;
+                        };
+                        if sr.closed {
+                            zigzag::geom::point_inside(&[sr.a.clone(), sr.b.clone()], zigzag::geom::FillRule::EvenOdd, at)
+                        } else {
+                            let ring: Vec<P> = sr.a.iter().copied().chain(sr.b.iter().rev().copied()).collect();
+                            zigzag::geom::point_inside(&[ring], zigzag::geom::FillRule::NonZero, at)
+                        }
+                    };
                     if from.rail == usize::MAX
                         && hit.rail == usize::MAX
+                        && between(from.at)
+                        && between(hit.at)
                         && !(self.doc.line_runs_along(r.i, from.at, hit.at) || self.doc.line_lies_along(r.i, from.at, hit.at))
                     {
                         self.status = tr("Nothing cut: click on one edge, then on the other.").into();
