@@ -1227,7 +1227,9 @@ fn width_typed_into_the_box_sets_an_automatic_satin_width() {
     click_px(&mut h, box_at);
     h.run_steps(2);
     // (A click opens the box with its number picked: typing replaces it.)
-    let target_mm = w0 / 10.0 + 1.0;
+    // (The box shows the satin's width rail to rail, not its box.)
+    let shown = h.state().satin_info_shown(0).map(|i| i.mean_width).expect("its width");
+    let target_mm = shown + 1.0;
     h.event(egui::Event::Text(format!("{target_mm:.1}")));
     h.run_steps(1);
     h.key_press(Key::Enter);

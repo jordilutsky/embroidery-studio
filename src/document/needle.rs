@@ -452,6 +452,16 @@ impl Document {
     /// Wilcom/Hatch's knife does — so point to point always cuts. None if
     /// neither end needed it.
     pub fn reach_to_outline(&self, i: usize, a: P, b: P) -> Option<(P, P)> {
+        self.reach_on(i, a, b, false)
+    }
+
+    /// [`Self::reach_to_outline`], carried on as far as the shape reaches
+    /// (Shift+Y point to point: on to the far edge however far).
+    pub fn reach_to_far_edge(&self, i: usize, a: P, b: P) -> Option<(P, P)> {
+        self.reach_on(i, a, b, true)
+    }
+
+    fn reach_on(&self, i: usize, a: P, b: P, far: bool) -> Option<(P, P)> {
         let (rings, rule) = self.fill_area(i).ok()?;
         let l = a.dist(b);
         if l < 1e-6 {
@@ -466,7 +476,7 @@ impl Document {
             lo = P::new(lo.x.min(p.x), lo.y.min(p.y));
             hi = P::new(hi.x.max(p.x), hi.y.max(p.y));
         }
-        let reach = lo.dist(hi).max(20.0);
+        let reach = if far { lo.dist(hi).max(20.0) } else { (l * 0.75).max(20.0) };
         let carry = |end: P, way: P| -> P {
             let step = 0.25;
             let max = reach;
