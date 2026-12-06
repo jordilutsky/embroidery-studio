@@ -964,7 +964,26 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                     };
                     let before = lines_of(&h);
                     // Z: click its rail between the two lines: a line more.
-                    let rail_mid = a1.lerp(a2, 0.5);
+                    // (Halfway between her two lines, on the leg's
+                    // edge — as she'd click: snapped onto the outline,
+                    // well away from both lines.)
+                    let on_edge = |q: P| -> P {
+                        let mut best = (f64::INFINITY, q);
+                        for r in &rings {
+                            for j in 0..r.len() {
+                                let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                                let uv = v - u;
+                                let l2 = uv.x * uv.x + uv.y * uv.y;
+                                let t = if l2 > 0.0 { (((q - u).x * uv.x + (q - u).y * uv.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                let w = u + uv * t;
+                                if w.dist(q) < best.0 {
+                                    best = (w.dist(q), w);
+                                }
+                            }
+                        }
+                        best.1
+                    };
+                    let rail_mid = on_edge(a1.lerp(a2, 0.5));
                     h.state_mut().set_tool(Tool::Select);
                     h.run_steps(1);
                     h.state_mut().set_selection(&[]);
@@ -996,25 +1015,6 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         problems.push(format!("{name}: leg {li}: N click on the satin didn't go back into it — {}", h.state().status));
                     } else {
                         let n0 = h.state().view_tools.scratch_rungs.len();
-                        // (Halfway between her two lines, on the leg's
-                        // edge — as she'd click: snapped onto the outline,
-                        // well away from both lines.)
-                        let on_edge = |q: P| -> P {
-                            let mut best = (f64::INFINITY, q);
-                            for r in &rings {
-                                for j in 0..r.len() {
-                                    let (u, v) = (r[j], r[(j + 1) % r.len()]);
-                                    let uv = v - u;
-                                    let l2 = uv.x * uv.x + uv.y * uv.y;
-                                    let t = if l2 > 0.0 { (((q - u).x * uv.x + (q - u).y * uv.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
-                                    let w = u + uv * t;
-                                    if w.dist(q) < best.0 {
-                                        best = (w.dist(q), w);
-                                    }
-                                }
-                            }
-                            best.1
-                        };
                         let (p3, q3) = (on_edge(a1.lerp(a2, 0.5)), on_edge(b1.lerp(b2, 0.5)));
                         click(&mut h, p3);
                         click(&mut h, q3);
