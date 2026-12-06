@@ -315,6 +315,15 @@ impl Document {
         if a2.dist(b2) < 1e-6 { (a, b) } else { (a2, b2) }
     }
 
+    /// Whether `q` lies on shape `i`'s outline (within `tol` design units).
+    pub fn on_outline(&self, i: usize, q: P, tol: f64) -> bool {
+        let Ok((rings, _)) = self.fill_area(i) else { return false };
+        rings.iter().any(|r| {
+            let n = r.len();
+            (0..n).any(|k| super::build::off_segment(q, r[k], r[(k + 1) % n]) <= tol)
+        })
+    }
+
     /// Whether the line from `a` to `b` runs across shape `i`'s stitched
     /// area from edge to edge: some of it over the shape, and each end on
     /// the outline or off the shape (one side of a ring, say — a cut that

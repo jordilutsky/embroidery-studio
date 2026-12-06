@@ -1469,7 +1469,11 @@ impl Studio {
                             // Point to point, an end short of the edge (an
                             // inside corner): carried on to the edge, then cut.
                             *d = before.clone();
-                            let far = d.reach_to_far_edge(i, a, q);
+                            // (Only from a point on the outline — a corner
+                            // point clicked: a short line in the middle of a
+                            // shape, touching no edge, cuts nothing.)
+                            let from_edge = d.on_outline(i, a, 1.5) || d.on_outline(i, q, 1.5);
+                            let far = if from_edge { d.reach_to_far_edge(i, a, q) } else { None };
                             let (a2, q2) = far.unwrap_or((a, q));
                             // (Through a corner point exactly, the cut can
                             // read as only touching there: a hair to one side
