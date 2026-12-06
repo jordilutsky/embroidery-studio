@@ -945,6 +945,11 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 } else {
                     println!("    leg {li}: N satin");
                     let m_uid = h.state().view_tools.scratch_made.unwrap();
+                    {
+                        let lg = h.state().doc.shapes.iter().find(|x| x.uid == *leg);
+                        let sat = h.state().doc.shapes.iter().find(|x| x.uid == m_uid);
+                        println!("    DEBUG leg {li}: leg kind {:?} was {:?}; satin id has scratch {} rails {:?}", lg.and_then(|x| x.params.kind), lg.and_then(|x| x.params.was), sat.is_some_and(|x| x.id.contains("scratch")), sat.and_then(|x| x.params.rails));
+                    }
                     for _ in 0..3 {
                         h.key_press(Key::Escape);
                         h.run_steps(1);
@@ -1184,6 +1189,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         match h.state().doc.shapes.iter().find(|x| x.uid == *leg) {
                             None => problems.push(format!("{name}: leg {li}: deleting its N satin deleted the leg too")),
                             Some(x) if x.params.kind == Some(zigzag::params::Kind::Skip) => {
+                                println!("    DEBUG leg {li}: was {:?}, rails {:?}, id has scratch {}, status {}", x.params.was, x.params.rails, x.id.contains("scratch"), h.state().status);
                                 problems.push(format!("{name}: leg {li}: its N satin deleted, the leg is left as Don't Stitch"))
                             }
                             Some(x) => println!("    leg {li}: N satin deleted, the leg sewn as {:?} again", x.params.kind),
