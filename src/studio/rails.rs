@@ -1974,10 +1974,19 @@ impl Studio {
     pub(crate) fn wall_to_cut(&mut self, uid: usize, line: (P, P)) {
         let Some(i) = self.doc.shapes.iter().position(|s| s.uid == uid) else { return };
         let mut made = Vec::new();
+        let mut waiting = false;
         match self.structural(|d| {
-            made = d.cut_at_wall(i, line)?;
+            match d.wall_to_cut_or_wait(i, line)? {
+                Some(m) => made = m,
+                None => waiting = true,
+            }
             Ok(())
         }) {
+            Ok(()) if waiting => {
+                self.view_tools.split_pick = None;
+                self.view_tools.split_hover = None;
+                self.status = tr("Pink: this line waits. Turn the other junction lines pink too; when they part the shape, it separates.").into();
+            }
             Ok(()) => {
                 self.view_tools.split_pick = None;
                 self.view_tools.split_hover = None;

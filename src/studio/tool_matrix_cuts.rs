@@ -1175,3 +1175,33 @@ fn shift_y_to_an_inside_corner_carries_on_to_the_edge_and_cuts() {
     h.run_steps(2);
     assert!(h.state().doc.shapes.len() > before, "cut off: {}", h.state().status);
 }
+
+/// Her pump jack ground (6:20 pm): green walls at each junction (each leg's
+/// two foot corners), each made a cut in turn: they wait pink until the
+/// last one parts the shape, then it separates — legs and ground apart.
+#[test]
+fn junction_walls_made_cuts_one_by_one_separate_on_the_last() {
+    let d = "M10 10 L30 10 L30 40 L50 40 L50 10 L70 10 L70 40 L90 40 L90 60 L10 60 Z";
+    let mut h = harness_sized(&shape_svg("legs", d), Vec2::new(1400.0, 1500.0));
+    h.run_steps(2);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    let (w1, w2) = ((at(10.0, 40.0), at(30.0, 40.0)), (at(50.0, 40.0), at(70.0, 40.0)));
+    h.state_mut().doc.add_split(0, w1.0, w1.1).unwrap();
+    h.state_mut().doc.add_split(0, w2.0, w2.1).unwrap();
+    let n0 = h.state().doc.shapes.len();
+    let line1 = {
+        let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
+        (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
+    };
+    let first = h.state_mut().doc.wall_to_cut_or_wait(0, line1).unwrap();
+    assert!(first.is_none(), "one junction alone doesn't part it: waits pink");
+    assert_eq!(h.state().doc.shapes.len(), n0);
+    assert_eq!(h.state().doc.waiting_pinks(0).len(), 1, "pink, waiting");
+    let line2 = {
+        let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
+        (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
+    };
+    let made = h.state_mut().doc.wall_to_cut_or_wait(0, line2).unwrap().expect("the last one parts it");
+    assert_eq!(made.len(), 3, "two legs and the ground");
+}

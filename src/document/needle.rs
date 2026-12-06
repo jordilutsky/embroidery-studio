@@ -273,6 +273,91 @@ impl Document {
     /// A pink line (where object `i` was cut from its neighbour) clicked
     /// in Y to go green: the two joined back into one, exactly as they
     /// were, with a wall where the cut was. The joined object's index.
+    /// Pink lines waiting on object `i`: cuts she made from green walls
+    /// that didn't part it on their own (each lies inside it, not on its
+    /// edge).
+    pub fn waiting_pinks(&self, i: usize) -> Vec<[f64; 4]> {
+        let Ok((rings, rule)) = self.fill_area(i) else { return Vec::new() };
+        let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+        self.shapes[i]
+            .params
+            .cuts
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|l| {
+                let (a, b) = ends(l);
+                crate::geom::point_inside(&rings, rule, (a + b) * 0.5)
+            })
+            .collect()
+    }
+
+    /// A green wall made a cut (Y: click the wall, Make it a cut). If it
+    /// parts the shape on its own, cut there. If not, it turns pink and
+    /// waits; the moment the pink lines together part the shape (her
+    /// junction points, one short line at each joint), it's cut along all
+    /// of them — as Wilcom/Hatch cut along a set of lines. Returns the
+    /// pieces, or None when the line is waiting.
+    pub fn wall_to_cut_or_wait(&mut self, i: usize, line: (P, P)) -> Result<Option<Vec<usize>>> {
+        let snap = self.clone();
+        match self.cut_at_wall(i, line) {
+            Ok(m) => return Ok(Some(m)),
+            Err(_) => *self = snap,
+        }
+        let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+        let same = |l: &[f64; 4]| {
+            let (p, q) = ends(l);
+            (p.dist(line.0) < 2.0 && q.dist(line.1) < 2.0) || (p.dist(line.1) < 2.0 && q.dist(line.0) < 2.0)
+        };
+        let walls = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.splits.clone().unwrap_or_default();
+        let Some(&wall) = walls.iter().find(|l| same(l)) else {
+            bail!("click on a wall (a green Y line)");
+        };
+        let rest: Vec<[f64; 4]> = walls.iter().copied().filter(|l| !same(l)).collect();
+        let mut pinks = self.waiting_pinks(i);
+        pinks.push(wall);
+        let (rings, rule) = self.fill_area(i)?;
+        let mut only = self.shapes[i].params.clone();
+        only.splits = Some(pinks.clone());
+        let Some(parts) = crate::design::walled_parts(&only, &rings, rule) else {
+            // Not parted yet: pink, waiting for the rest.
+            let p = &mut self.shapes[i].params;
+            p.splits = (!rest.is_empty()).then(|| rest.clone());
+            let c = p.cuts.get_or_insert_with(Vec::new);
+            if !c.iter().any(|l| same(l)) {
+                c.push(wall);
+            }
+            self.sync()?;
+            return Ok(None);
+        };
+        let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+        let uid = self.shapes[i].uid;
+        let old_cuts: Vec<[f64; 4]> = self.shapes[i].params.cuts.clone().unwrap_or_default();
+        self.shapes[i].params.splits = None;
+        self.shapes[i].params.pieces = None;
+        let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
+        let made = self.pieces_at_once(uid, paths, kind)?;
+        for (n, part) in parts.iter().enumerate() {
+            let inside = |l: &[f64; 4]| {
+                let (a, b) = ends(l);
+                crate::geom::point_inside(part, FillRule::EvenOdd, (a + b) * 0.5)
+            };
+            let keep: Vec<[f64; 4]> = rest.iter().copied().filter(|l| inside(l)).collect();
+            if let Some(j) = self.shapes.iter().position(|s| s.uid == made[n]) {
+                let p = &mut self.shapes[j].params;
+                p.splits = (!keep.is_empty()).then_some(keep);
+                p.pieces = None;
+                // Its pink lines: the ones it was cut along, and any older
+                // ones still inside it.
+                let mut c: Vec<[f64; 4]> = old_cuts.iter().copied().filter(|l| !pinks.contains(l)).collect();
+                c.extend(pinks.iter().copied());
+                p.cuts = Some(c);
+            }
+        }
+        self.sync()?;
+        Ok(Some(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect()))
+    }
+
     pub fn join_at_cut(&mut self, i: usize, line: (P, P)) -> Result<usize> {
         let ends = |l: &[f64; 4]| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
         let same = |l: &[f64; 4], m: (P, P)| {
@@ -282,6 +367,20 @@ impl Document {
         let mine: Vec<[f64; 4]> = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.cuts.clone().unwrap_or_default();
         if !mine.iter().any(|l| same(l, line)) {
             bail!("click on a cut (a pink line)");
+        }
+        // A pink line still waiting (inside the shape, nothing cut yet):
+        // back to a green wall.
+        if let Some(&w) = self.waiting_pinks(i).iter().find(|l| same(l, line)) {
+            let p = &mut self.shapes[i].params;
+            if let Some(c) = p.cuts.as_mut() {
+                c.retain(|l| !same(l, line));
+            }
+            if p.cuts.as_ref().is_some_and(|c| c.is_empty()) {
+                p.cuts = None;
+            }
+            p.splits.get_or_insert_with(Vec::new).push(w);
+            self.sync()?;
+            return Ok(i);
         }
         // Its neighbour: the other object cut along the same line.
         let j = (0..self.shapes.len())
