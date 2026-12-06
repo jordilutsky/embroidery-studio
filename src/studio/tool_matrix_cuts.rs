@@ -1282,3 +1282,30 @@ fn selecting_a_shape_never_changes_its_width() {
         );
     }
 }
+
+/// Her pump jack, 7:36 pm: junction lines drawn corner to corner, where a
+/// line only grazes its corner (the orange piece above, the ground going
+/// on under it). The last pink must still part the ground off.
+#[test]
+fn junction_pinks_that_only_graze_their_corners_still_separate() {
+    let d = "M10 10 L90 10 L90 60 L10 60 Z M15 15 L15 40 L30 40 L30 15 Z M45 42 L55 42 L50 25 Z M70 15 L70 40 L85 40 L85 15 Z";
+    let mut h = harness_sized(&shape_svg("jack", d), Vec2::new(1400.0, 1500.0));
+    h.run_steps(2);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    let walls = [((10.0, 40.0), (15.0, 40.0)), ((30.0, 40.0), (45.0, 42.0)), ((55.0, 42.0), (70.0, 40.0)), ((85.0, 40.0), (90.0, 40.0))];
+    for ((ax, ay), (bx, by)) in walls {
+        h.state_mut().doc.add_split(0, at(ax, ay), at(bx, by)).unwrap();
+    }
+    let mut last = None;
+    for n in 0..walls.len() {
+        let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
+        let line = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+        let r = h.state_mut().doc.wall_to_cut_or_wait(0, line).unwrap();
+        if n + 1 < walls.len() {
+            assert!(r.is_none(), "pink {n} should wait");
+        }
+        last = r;
+    }
+    assert_eq!(last.expect("the last pink parts it").len(), 2, "the ground and the rest");
+}

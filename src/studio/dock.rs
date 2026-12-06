@@ -6630,8 +6630,13 @@ impl Studio {
                             grow_by = Some(-0.2);
                         }
                         let mut v = satin_width;
+                        // (No real width to show — a big area sewn as satin
+                        // has none rail to rail: a dash, not a made-up 0.3.)
+                        if satin_width < 0.3 {
+                            ui.label("\u{2014}").on_hover_text(tr("This shape is too wide or too irregular to measure a satin width rail to rail. − / + still move both rails evenly."));
+                        }
                         let r = ui
-                            .add(egui::DragValue::new(&mut v).range(0.3..=30.0).speed(0.05).fixed_decimals(1).suffix(" mm"))
+                            .add_visible(satin_width >= 0.3, egui::DragValue::new(&mut v).range(0.3..=30.0).speed(0.05).fixed_decimals(1).suffix(" mm"))
                             .on_hover_text(tr("How wide the satin is, rail to rail. Change it and both rails move evenly in or out; the shape and its corners are kept."));
                         // Only her own typing applies: egui clamps a value outside the
                         // range and reports it changed, which must never move rails.

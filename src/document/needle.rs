@@ -331,7 +331,24 @@ impl Document {
             })
             .collect();
         only.splits = Some(reach);
-        let Some(parts) = crate::design::walled_parts(&only, &rings, rule) else {
+        let mut parts = crate::design::walled_parts(&only, &rings, rule);
+        if parts.is_none() {
+            // Corner to corner: each end that only grazes its corner hooked
+            // into it (her pump jack's junctions, 7:36 pm).
+            let hooked: Vec<[f64; 4]> = pinks
+                .iter()
+                .map(|l| {
+                    let (a, b) = ends(l);
+                    match self.hook_to_corners(i, a, b).or_else(|| self.reach_to_outline(i, a, b)) {
+                        Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
+                        None => *l,
+                    }
+                })
+                .collect();
+            only.splits = Some(hooked);
+            parts = crate::design::walled_parts(&only, &rings, rule);
+        }
+        let Some(parts) = parts else {
             // Not parted yet: pink, waiting for the rest.
             let p = &mut self.shapes[i].params;
             p.splits = (!rest.is_empty()).then(|| rest.clone());
@@ -455,6 +472,62 @@ impl Document {
         };
         let (na, nb) = (carry(a, dir * -1.0), carry(b, dir));
         (na.dist(a) > 1.01 || nb.dist(b) > 1.01).then_some((na, nb))
+    }
+
+    /// A wall drawn corner to corner (her junction lines): an end on a
+    /// corner point of the outline, where the line itself only grazes the
+    /// corner (the shape goes on past it), is hooked a hair into the
+    /// corner's outside, so the cut truly reaches the hole or the edge
+    /// there. Other ends are carried on as [`Self::reach_to_outline`] does.
+    pub fn hook_to_corners(&self, i: usize, a: P, b: P) -> Option<(P, P)> {
+        let (rings, rule) = self.fill_area(i).ok()?;
+        let l = a.dist(b);
+        if l < 1e-6 {
+            return None;
+        }
+        let dir = (b - a) * (1.0 / l);
+        let inside = |p: P| crate::geom::point_inside(&rings, rule, p);
+        let hook = |end: P, way: P| -> Option<P> {
+            // Only where the line runs on inside the shape past this end.
+            if !inside(end + way * 0.5) {
+                return None;
+            }
+            let mut best: Option<(f64, P, P, P)> = None;
+            for r in &rings {
+                let n = r.len();
+                for k in 0..n {
+                    let v = r[k];
+                    let d = v.dist(end);
+                    if d <= 1.5 && best.is_none_or(|(bd, ..)| d < bd) {
+                        best = Some((d, v, r[(k + n - 1) % n], r[(k + 1) % n]));
+                    }
+                }
+            }
+            let (_, v, prev, next) = best?;
+            let unit = |p: P| {
+                let len = p.len();
+                if len < 1e-9 { P::new(0.0, 0.0) } else { p * (1.0 / len) }
+            };
+            let (u1, u2) = (unit(prev - v), unit(next - v));
+            let mut out = unit(u1 + u2);
+            if out.len() < 0.5 {
+                out = P::new(-u1.y, u1.x);
+            }
+            if inside(v + out * 0.5) {
+                out = out * -1.0;
+            }
+            if inside(v + out * 0.5) {
+                return None;
+            }
+            Some(v + out * 1.0)
+        };
+        let ha = hook(a, dir * -1.0);
+        let hb = hook(b, dir);
+        if ha.is_none() && hb.is_none() {
+            return None;
+        }
+        let carried = self.reach_to_outline(i, a, b).unwrap_or((a, b));
+        Some((ha.unwrap_or(carried.0), hb.unwrap_or(carried.1)))
     }
 
     pub fn cut_at_wall(&mut self, i: usize, line: (P, P)) -> Result<Vec<usize>> {
