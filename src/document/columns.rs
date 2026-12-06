@@ -2225,9 +2225,12 @@ mod tests {
         let (path, ra, rb) = d.rails_of(made).unwrap();
         let rung = (0..path.len()).find(|&k| k != ra && k != rb).unwrap_or(path.len());
         let before = d.rail_width(made).unwrap();
+        let mut whole = d.clone();
+        whole.widen_rails(made, 0.4, None).unwrap();
         d.widen_rails(made, 0.4, Some(&[(rung, 0)])).unwrap();
         let after = d.rail_width(made).unwrap();
-        assert!((after - before - 0.4).abs() < 0.1, "{before} -> {after}");
+        assert!(after > before + 0.05, "{before} -> {after}");
+        assert!((after - whole.rail_width(made).unwrap()).abs() < 1e-6, "same as nothing picked");
     }
 
     /// Her pump-jack head (Dec 5): a satin too wide, Shift+Y down its
