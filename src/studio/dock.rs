@@ -6139,7 +6139,13 @@ impl Studio {
         // the other side following when the lock is on).
         let b = self.selection_bounds();
         if !b.is_empty() {
-            let id = ui.id().with("selection size");
+            // (Its own for each selection: a size typed for one never lands
+            // on what's picked next, when the box lets go of the keys.)
+            let picked: Vec<usize> = subjects.iter().filter_map(|&k| self.doc.shapes.get(k).map(|s| s.uid)).collect();
+            let id = ui.id().with("selection size").with(&picked);
+            let last_id = ui.id().with("selection size: picked");
+            let switched = ui.data(|d| d.get_temp::<Vec<usize>>(last_id)).is_some_and(|p| p != picked);
+            ui.data_mut(|d| d.insert_temp(last_id, picked.clone()));
             let now = (b.width() / 10.0, b.height() / 10.0);
             let (mut w, mut h) = ui.data(|d| d.get_temp::<(f64, f64)>(id)).unwrap_or(now);
             let (w0, h0) = (w, h);
@@ -6170,7 +6176,7 @@ impl Studio {
             }
             if done {
                 ui.data_mut(|d| d.remove::<(f64, f64)>(id));
-                if (w - now.0).abs() > 1e-3 || (h - now.1).abs() > 1e-3 {
+                if !switched && ((w - now.0).abs() > 1e-3 || (h - now.1).abs() > 1e-3) {
                     let r = self.layout.reference;
                     let at = crate::layout::reference_point(&b, r);
                     let m = crate::layout::panel_transform(&b, r, at, w * 10.0, h * 10.0);

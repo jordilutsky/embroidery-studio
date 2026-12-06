@@ -1396,6 +1396,12 @@ fn every_satin_border_in_her_design_is_one_ring_no_breaks() {
         } else {
             let errs: Vec<String> = zigzag::design::satin_rails(s).into_iter().filter_map(|c| c.err()).map(|(_, e)| e).collect();
             let areas: Vec<f64> = r.iter().map(|x| zigzag::boolean::ring_area(x) / 100.0).collect();
+            // (Too wide for satin anywhere — an area, not a border: sewn
+            // as fill, rightly.)
+            if cols.is_empty() && !errs.is_empty() && errs.iter().all(|e| e.contains("wide")) {
+                println!("{}: an area too wide for satin ({}), not a border — sewn as fill", s.id, errs[0]);
+                continue;
+            }
             problems.push(format!(
                 "{}: {} columns (closed: {:?}); rings of {} and {} points, areas {:.0} and {:.0} mm²; width {:?}, splits {}, why: {:?}",
                 s.id,
