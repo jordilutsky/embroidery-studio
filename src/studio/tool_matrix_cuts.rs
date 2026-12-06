@@ -1044,7 +1044,7 @@ fn j_joining_two_n_strokes_round_an_o_stays_within_the_rails() {
     stitches_on_the_o(&h).unwrap_or_else(|e| panic!("before J: {e}"));
     key(&mut h, Key::J);
     settle(&mut h);
-    let (p, q) = (o_at(&h, 75.0, 50.0), o_at(&h, 26.0, 26.0));
+    let (p, q) = (o_at(&h, 75.0, 50.0), o_at(&h, 28.0, 33.0));
     click(&mut h, p);
     click(&mut h, q);
     assert_eq!(h.state().view_tools.join_pieces.len(), 2, "both picked: {}", h.state().status);

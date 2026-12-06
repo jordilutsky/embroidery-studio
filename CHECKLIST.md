@@ -43,9 +43,9 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | What went wrong | Status |
 |---|---|
 | WORKED: last 0 split in half (Shift+Y) · pump jack ground off (Shift+Y) · Y walls on the legs · Shift+Y top half (3 objects, beam is satin) · N all round the inside of the white + O closes it · Width + (2.8→3.3 mm, shape kept) | DONE |
-| Splitting a too-wide existing satin lengthwise (her pump-jack head, 4 mm): Shift+Y says "the line has to cross the satin" — can't split a satin along its length into two narrower ones | TO DO (fix) |
-| Cmd+click on the canvas zooms in and selects the whole group, not the one shape (white-arrow Direct Selection does pick one) | TO DO (fix) |
+| Splitting a too-wide existing satin lengthwise (her pump-jack head, 4 mm): Shift+Y says "the line has to cross the satin" — can't split a satin along its length into two narrower ones | BUILT (Shift+Y along a satin now splits it lengthwise) — testing |
+| Cmd+click on the canvas zoomed in and picked the group — the app's code does Cmd+click = one shape (tested), so this is likely how Claude's clicking tool sends Cmd; she should check Cmd+click once | CHECK (her) |
 | In Y, one Shift tap doesn't switch green ↔ pink (window doesn't redraw on Shift alone) | BUILT (fix written) |
-| Clicking an N satin on the canvas picks the Don't Stitch shape under it, not the satin | TO DO (fix) |
-| A new N satin / Shift+Y pieces land in a new top-level group instead of staying in their letter's group | TO DO (fix) |
-| Escape doesn't clear the selection | TO DO (fix) |
+| Clicking an N satin on the canvas picked the Don't Stitch shape under it (once, right after N) — second try picked the satin; watching for it | WATCHING |
+| A new N satin shows as a second "digit-3" row at the top of Layers — in the file it IS inside digit-3; Layers lists by sewing order and it sews last | EXPLAINED |
+| Escape doesn't clear the selection — first Escape leaves the group you're in (as Illustrator), second clears | EXPLAINED |

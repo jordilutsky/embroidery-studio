@@ -952,6 +952,17 @@ impl Studio {
         // (lit), and Delete takes it away — no point dropped there
         // (before the area under it is picked).
         if !shift && self.view_tools.scratch_from.is_none() {
+            // Back round to the first angle line (three or more drawn, not
+            // closed yet): the loop closes there, as O does.
+            let rungs = &self.view_tools.scratch_rungs;
+            if let Some(r) = on_rung
+                && rungs.len() >= 3
+                && rungs.first() == Some(&r)
+                && !scratch_closed(rungs)
+            {
+                self.close_loop();
+                return;
+            }
             if let Some(r) = on_rung {
                 self.view_tools.rung_pick = Some(r);
                 self.status = tr("Angle line picked: Delete takes it away. Escape lets go.").into();
