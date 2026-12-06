@@ -1473,3 +1473,28 @@ fn y_wall_dragged_in_its_middle_curves_even_unselected() {
     let top = w.iter().flat_map(|l| [l[1] * 10.0, l[3] * 10.0]).fold(f64::INFINITY, f64::min);
     assert!(top < 46.0, "the wall bent up: {w:?}");
 }
+
+/// Shift+Y point to point with nothing selected, from an edge two shapes
+/// share (a border round the blue): the line belongs to the shape it runs
+/// through — the blue — as if it had been selected. Across one side of the
+/// blue's hole nothing parts yet: the line waits, pink (build 92 said
+/// "Nothing cut", the border taken for the first click).
+#[test]
+fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="blue_fill" fill="#1144aa" fill-rule="evenodd" d="M20 20 L80 20 L80 80 L20 80 Z M40 40 L60 40 L60 60 L40 60 Z"/>
+      <path id="border_fill" fill="#ffffff" fill-rule="evenodd" d="M10 10 L90 10 L90 90 L10 90 Z M20 20 L80 20 L80 80 L20 80 Z"/>
+    </svg>"##;
+    let mut h = harness(svg);
+    h.state_mut().set_selection(&[]);
+    h.run_steps(2);
+    shift_key(&mut h, Key::Y);
+    settle(&mut h);
+    click(&mut h, P::new(20.0, 50.0));
+    click(&mut h, P::new(40.0, 50.0));
+    settle(&mut h);
+    let blue = h.state().doc.shapes.iter().position(|s| s.id.starts_with("blue")).expect("blue still there");
+    let walls = h.state().doc.shapes[blue].params.splits.clone().unwrap_or_default();
+    assert_eq!(walls.len(), 1, "the line waits on the blue: {}", h.state().status);
+    assert!(!h.state().status.starts_with("Nothing cut"), "{}", h.state().status);
+}

@@ -1399,6 +1399,30 @@ impl Studio {
             return;
         }
         self.view_tools.split_pick = None;
+        // (Point to point, the shape not picked by her: the first click, on
+        // an edge two shapes share, may have taken the one beside. The line
+        // belongs to the shape it runs through — its middle inside, both
+        // ends on its edge — as if that one had been selected.)
+        if let Some(a) = self.view_tools.split_from
+            && !self.sel_indices().contains(&i)
+        {
+            let b = self.view.to_design(rect, at);
+            let mid = (a + b) * 0.5;
+            let inside = |k: usize| {
+                matches!(&self.doc.shapes[k].geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid))
+            };
+            if a.dist(b) > 1.0 && !inside(i) {
+                let tol = (REACH as f64 / (self.view.scale as f64 / 10.0)).max(0.5);
+                let fits = |k: usize| k != i && !self.doc.shapes[k].params.hidden() && inside(k) && self.doc.on_outline(k, a, tol) && self.doc.on_outline(k, b, tol);
+                // (One that's sewn first; one set not to stitch only if
+                // that's all there is.)
+                let sewn = |k: usize| self.doc.shapes[k].params.kind != Some(zigzag::params::Kind::Skip);
+                if let Some(j) = (0..self.doc.shapes.len()).rev().find(|&k| fits(k) && sewn(k)).or_else(|| (0..self.doc.shapes.len()).rev().find(|&k| fits(k))) {
+                    self.view_tools.split_on = Some(self.doc.shapes[j].uid);
+                    return self.split_canvas(ui, resp, painter, rect, j);
+                }
+            }
+        }
         // Near an inside corner: there; else just where it was clicked.
         // Else a click within reach of the outline jumps onto it (as
         // Illustrator snaps to a path): a wall starts and ends exactly on

@@ -57,7 +57,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | a | Split the white arena section in the last 0 like her copy (tip of the blue line → counter edge), with Shift+Y | DONE by hand (Cut into 2) |
 | b | Split the pump-jack head with Shift+Y (Claude 1000, then her satin in Claude's copy) | IN PROGRESS |
 | c | Widen the middle 0 / an inner white 0 with Width and show her how it looks | Hand test on build 76: rails DID widen (ring 0.826→0.885 in) but the Width box showed the click step (0.50 mm), not the satin width — confusing |
-| c2 | (77, mandatory) Width box = the satin's real width rail to rail, like Hatch; typing a new width moves the rails; −/+ = 0.2 mm | BUILT — test added, build next |
+| c2 | (77, mandatory) Width box = the satin's real width rail to rail, like Hatch; typing a new width moves the rails; −/+ = 0.2 mm | WORKS (build 92, hand: Width box shows the satin's width; typing moves the rails — see 84) |
 | d | Use Shift+Y point to point like the pen (no overshooting past the edge) | ALWAYS from now |
 | e | Every ask tested by hand, then a rundown: worked / didn't; didn't → fix it automatically | ALWAYS |
 | g | Claude 1000 = our BLANK test file: never save it; each build, reset it from 1000 UGH and redo the whole job from scratch by hand (cuts, Y tools, satin, Width) | ALWAYS |
@@ -68,7 +68,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 81 | Edge (border) + Width on the outer and inner borders of the numbers | WORKS (build 82: last 0 outer white 2.9 → 3.3 mm with +, inner 3.3 mm typed and ±, corners sharp; build 91: Width + on an N ring) |
 | 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | BUILT (build 81) |
 | 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | WORKS (build 83, again build 84) |
-| 84 | Width box: typed width applies | BUILT (build 81) |
+| 84 | Width box: typed width applies | WORKS (build 92, hand: ring satin Width box 2.8 → typed 2.4, Return → "Rails 0.4 mm narrower", same shape) |
 | 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | FIXED — test added, build 82 compiling; 81 pulled, 79 back on her Mac |
 | 86 | (hand test, build 82) pump jack: 5 junction pinks didn't part the ground — two lines only grazed the leg piece's bottom corners | WORKS — build 83 by hand: ground separated on the 5th pink, selects on its own |
 | 87 | Width box showed "0.3 mm" on a big shape with no real satin width | FIXED — shows a dash |
