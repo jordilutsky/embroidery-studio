@@ -485,11 +485,14 @@ fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
+            println!("{shift} / {setup}: tool after key {:?}, status {}", h.state().tool, h.state().status);
             let built = |h: &Harness<'_, Studio>| h.state().doc.shapes.iter().filter(|s| s.params.rails.is_some()).count();
             let before = built(&h);
             let y = (lo.y + hi.y) / 2.0;
             click(&mut h, P::new(lo.x - 3.0, y));
+            println!("{shift} / {setup}: after click 1 tool {:?}, status {}", h.state().tool, h.state().status);
             click(&mut h, P::new(hi.x + 3.0, y));
+            println!("{shift} / {setup}: after click 2 tool {:?}, status {}", h.state().tool, h.state().status);
             if !shift {
                 // Plain Y never separates anything (walls go in filled shapes).
                 assert_eq!(built(&h), before, "Y / {setup}: not split: {}", h.state().status);
