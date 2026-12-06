@@ -6302,6 +6302,12 @@ impl Studio {
         });
         if current == Kind::Skip {
             caption(ui, tr("Off: not stitched. Pick a stitch type to stitch it."));
+        } else if ui
+            .add(egui::Button::new(tr("Remove stitching (keep shape)")).min_size(Vec2::new(ui.available_width(), 24.0)))
+            .on_hover_text(tr("Takes the stitches off and leaves the outline, to start this part over: pick a stitch type to stitch it again."))
+            .clicked()
+        {
+            kind_clicked = Some(Kind::Skip);
         }
         // Deboss: a stitch type of its own, for two objects (the fill, and
         // the shape or word on top pressed into it).
