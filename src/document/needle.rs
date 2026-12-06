@@ -333,22 +333,7 @@ impl Document {
             })
             .collect();
         only.splits = Some(reach);
-        let mut parts = crate::design::walled_parts(&only, &rings, rule);
-        if parts.is_none() {
-            // Carried on only, no hooks (as before).
-            let hooked: Vec<[f64; 4]> = pinks
-                .iter()
-                .map(|l| {
-                    let (a, b) = ends(l);
-                    match self.reach_to_outline(i, a, b) {
-                        Some((x, y)) => [x.x / 10.0, x.y / 10.0, y.x / 10.0, y.y / 10.0],
-                        None => *l,
-                    }
-                })
-                .collect();
-            only.splits = Some(hooked);
-            parts = crate::design::walled_parts(&only, &rings, rule);
-        }
+        let parts = crate::design::walled_parts(&only, &rings, rule);
         let Some(parts) = parts else {
             // Not parted yet: pink, waiting for the rest.
             let p = &mut self.shapes[i].params;
