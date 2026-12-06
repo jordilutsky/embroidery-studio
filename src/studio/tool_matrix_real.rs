@@ -1326,7 +1326,6 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
         let uid = h.state().doc.shapes[i].uid;
         let name = h.state().names.get(i).cloned().unwrap_or_default();
         let n0 = h.state().doc.shapes.len();
-        unsafe { std::env::set_var("TRACE_TRANSFORM", "1") };
         h.state_mut().set_selection(&[i]);
         h.state_mut().dock_ui.open_texts.insert(uid);
         h.run_steps(6);

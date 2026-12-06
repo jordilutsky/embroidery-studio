@@ -6147,6 +6147,11 @@ impl Studio {
             let switched = ui.data(|d| d.get_temp::<Vec<usize>>(last_id)).is_some_and(|p| p != picked);
             ui.data_mut(|d| d.insert_temp(last_id, picked.clone()));
             let now = (b.width() / 10.0, b.height() / 10.0);
+            // (Only an edit begun on this selection — typed or dragged in a
+            // frame before — is put on it: a click that lets go over the box
+            // as the panel changes under it, a piece just made, resizes
+            // nothing.)
+            let was_editing = ui.data(|d| d.get_temp::<(f64, f64)>(id)).is_some();
             let (mut w, mut h) = ui.data(|d| d.get_temp::<(f64, f64)>(id)).unwrap_or(now);
             let (w0, h0) = (w, h);
             let mut editing = false;
@@ -6176,7 +6181,7 @@ impl Studio {
             }
             if done {
                 ui.data_mut(|d| d.remove::<(f64, f64)>(id));
-                if !switched && ((w - now.0).abs() > 1e-3 || (h - now.1).abs() > 1e-3) {
+                if !switched && was_editing && ((w - now.0).abs() > 1e-3 || (h - now.1).abs() > 1e-3) {
                     let r = self.layout.reference;
                     let at = crate::layout::reference_point(&b, r);
                     let m = crate::layout::panel_transform(&b, r, at, w * 10.0, h * 10.0);
