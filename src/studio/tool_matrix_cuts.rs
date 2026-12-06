@@ -981,6 +981,7 @@ fn o_rung(h: &mut Harness<'_, Studio>, a: (f64, f64), b: (f64, f64)) {
     {
         let v = &h.state().view_tools;
         println!("o_rung {a:?}: after 1st click rungs {} from {} closed-from {} | {}", v.scratch_rungs.len(), v.scratch_from.is_some(), v.close_from.is_some(), h.state().status);
+        println!("   rungs {:?} hover {:?} pick {:?} over {} tool {:?} p {:?}", v.scratch_rungs, v.rung_hover, v.rung_pick, v.over_rung, h.state().tool, p);
     }
     click(h, q);
     {
