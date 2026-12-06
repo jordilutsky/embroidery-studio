@@ -457,6 +457,7 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
 /// shape being built on (N from scratch). Plain Y never separates it.
 #[test]
 fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
+    unsafe { std::env::set_var("TQ_TRACE", "1") };
     const ON_BASE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="base_skip" fill="#654321" d="M10 10 L50 10 L50 80 L10 80 Z"/>
       <path id="bar_satin" fill="#123456" d="M30 20 L36 20 L36 60 L30 60 Z"/>

@@ -359,6 +359,7 @@ impl Studio {
         }
         let Some(r) = self.railed() else {
             // An automatic satin: its pieces, to take one over first.
+            if resp.clicked() && std::env::var("TQ_TRACE").is_ok() { println!("TRACE manual fallback, tool {:?}, from {:?}", self.tool, self.view_tools.split_from.is_some()); }
             self.view_tools.rail_from = None;
             self.manual_canvas(ui, resp, painter, rect);
             if self.tool != Tool::Manual && self.railed().is_none() && resp.hovered() {
@@ -1153,6 +1154,7 @@ impl Studio {
     /// between them it's cut along, each part ending on it. Lets go after
     /// each line, for the next.
     fn split_canvas(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, i: usize) {
+        if resp.clicked() && std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_canvas i={i} from={:?}", self.view_tools.split_from.is_some()); }
         self.want_cursor(Glyph::Cross(Some(Icon::Split)));
         let p = crate::theme::pal(ui.ctx());
         let view = self.view;
@@ -1875,6 +1877,7 @@ impl Studio {
         } else {
             (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k)).collect()
         };
+        if std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_built_satin cands={cands:?} picked={picked:?}"); }
         if cands.is_empty() {
             return false;
         }
@@ -1900,6 +1903,7 @@ impl Studio {
             }
             anyhow::bail!("no satin built by hand under the line")
         });
+        if std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_built_satin done={:?} made={made:?}", done.as_ref().err().map(|e| e.to_string())); }
         match (done, made) {
             (Ok(()), Some((_, second))) => {
                 self.view_tools.split_from = None;
