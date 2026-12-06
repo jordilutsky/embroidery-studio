@@ -695,11 +695,20 @@ pub(super) fn join(a: &BezPath, b: &BezPath, wall: &[(P, P)]) -> Option<BezPath>
             }
             // The run of points on the wall (round the ring): its last, then
             // round the outline back to its first.
-            let start = (0..n).find(|&k| w[k] && !w[(k + n - 1) % n])?;
-            let mut end = start;
-            while w[(end + 1) % n] && (end + 1) % n != start {
-                end = (end + 1) % n;
+            // (The longest run: a cut through corner points can leave
+            // another point of the outline lying on the wall's line too.)
+            let mut best: Option<(f64, usize, usize)> = None;
+            for st in (0..n).filter(|&k| w[k] && !w[(k + n - 1) % n]) {
+                let mut en = st;
+                while w[(en + 1) % n] && (en + 1) % n != st {
+                    en = (en + 1) % n;
+                }
+                let len = sp.anchors[st].p.dist(sp.anchors[en].p);
+                if best.is_none_or(|b| len > b.0) {
+                    best = Some((len, st, en));
+                }
             }
+            let (_, start, end) = best?;
             let mut v = Vec::new();
             let mut k = end;
             loop {

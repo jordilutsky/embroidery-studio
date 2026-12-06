@@ -614,6 +614,29 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
                 println!("[{i}] {name}: the two lines would be on two arms — skipped");
                 continue;
             }
+            // (Each side's two ends on one outline: a hole on one side for
+            // the first line and another hole for the second means a gap
+            // N rightly asks to be walled off first.)
+            let ring_of = |q: P| -> usize {
+                let mut best = (f64::INFINITY, 0);
+                for (ri, r) in rings.iter().enumerate() {
+                    for j in 0..r.len() {
+                        let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                        let uv = v - u;
+                        let l2 = uv.x * uv.x + uv.y * uv.y;
+                        let t = if l2 > 0.0 { (((q - u).x * uv.x + (q - u).y * uv.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                        let d = (u + uv * t).dist(q);
+                        if d < best.0 {
+                            best = (d, ri);
+                        }
+                    }
+                }
+                best.1
+            };
+            if ring_of(a1) != ring_of(a2) || ring_of(b1) != ring_of(b2) {
+                println!("[{i}] {name}: the two lines end on different outlines (holes) — skipped");
+                continue;
+            }
         }
         tried += 1;
         let uid = h.state().doc.shapes[i].uid;
@@ -1336,7 +1359,8 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
         }
         undo(&mut h);
         if h.state().doc.shapes.len() != n0 {
-            problems.push(format!("[{name}] Cmd+Z didn't put the piece back"));
+            let focus = h.ctx.memory(|m| m.focused().is_some());
+            problems.push(format!("[{name}] Cmd+Z didn't put the piece back: {} objects (was {n0}), text box focused {focus} — {}", h.state().doc.shapes.len(), h.state().status));
         }
         h.state_mut().dock_ui.open_texts.remove(&uid);
         h.run_steps(2);
@@ -1370,7 +1394,21 @@ fn every_satin_border_in_her_design_is_one_ring_no_breaks() {
         if cols.len() == 1 && cols[0].closed {
             println!("{}: one ring", s.id);
         } else {
-            problems.push(format!("{}: {} columns (closed: {:?})", s.id, cols.len(), cols.iter().map(|c| c.closed).collect::<Vec<_>>()));
+            let errs: Vec<String> = zigzag::design::satin_rails(s).into_iter().filter_map(|c| c.err()).map(|(_, e)| e).collect();
+            let areas: Vec<f64> = r.iter().map(|x| zigzag::boolean::ring_area(x) / 100.0).collect();
+            problems.push(format!(
+                "{}: {} columns (closed: {:?}); rings of {} and {} points, areas {:.0} and {:.0} mm²; width {:?}, splits {}, why: {:?}",
+                s.id,
+                cols.len(),
+                cols.iter().map(|c| c.closed).collect::<Vec<_>>(),
+                r[0].len(),
+                r[1].len(),
+                areas[0],
+                areas[1],
+                s.params.width,
+                s.params.splits.as_ref().map_or(0, |x| x.len()),
+                errs
+            ));
         }
     }
     println!("{rings} satin borders, {} broken up", problems.len());
