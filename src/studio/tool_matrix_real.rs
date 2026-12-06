@@ -267,7 +267,7 @@ fn corner_cuts(knife: bool) {
             })
         })
     };
-    println!("arena: {} corner points", corners.len());
+    println!("arena: {} corner points, {} rings", corners.len(), rings.len());
     let mut h = base;
     let snap = snapshot(&h);
     let mut problems = Vec::new();
@@ -346,8 +346,12 @@ fn corner_cuts(knife: bool) {
                 // (The Knife across one side only — in the arena, out, never
                 // back in — parts nothing: a ring stays one piece.)
                 let ins: Vec<bool> = (1..400).map(|k| zigzag::geom::point_inside(&rings, rule, c.lerp(end, k as f64 / 400.0))).collect();
-                let runs = (0..ins.len()).filter(|&k| ins[k] && (k == 0 || !ins[k - 1])).count();
-                if knife && runs < 2 && st.status.starts_with("Nothing cut") {
+                // (Only runs that come out again count: a drag that stops
+                // inside the arena cuts nothing there. A ring needs the cut
+                // across both its sides to come apart.)
+                let runs = (0..ins.len()).filter(|&k| ins[k] && (k + 1 == ins.len() || !ins[k + 1]) && k + 1 < ins.len()).count();
+                let needed = if rings.len() > 1 { 2 } else { 1 };
+                if knife && runs < needed && st.status.starts_with("Nothing cut") {
                     waits += 1;
                     continue;
                 }
