@@ -762,6 +762,9 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
         println!("[{i}] {name}: {} lines to cut along", chords.len());
         let mut h = harness(&src);
         let mut family = vec![uid0];
+        // (Lines that parted something: a line waiting pink parts nothing
+        // till its partner comes.)
+        let mut parted = 0;
         // 1. Shift+Y along each line.
         for (ci, &(p, q)) in chords.iter().enumerate() {
             let mid = p.lerp(q, 0.5);
@@ -789,9 +792,14 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             // waits, pink, for the others — that's right.)
             if h.state().status.starts_with("Pink") {
                 println!("    line {ci}: waits, pink");
+            } else if h.state().status.starts_with("Cut picked") {
+                // (This made-up line starts on an earlier cut: a click there
+                // picks that cut, as it should — not a line she'd draw.)
+                println!("    line {ci}: starts on an earlier cut — skipped");
             } else if h.state().doc.shapes.len() <= before {
                 problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
             } else {
+                parted += 1;
                 for k in h.state().sel_indices() {
                     let u = h.state().doc.shapes[k].uid;
                     if !family.contains(&u) {
@@ -811,8 +819,8 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             })
             .collect();
         println!("    cut into {} pieces", pieces.len());
-        if pieces.len() < chords.len() + 1 {
-            problems.push(format!("{name}: {} pieces after {} cuts", pieces.len(), chords.len()));
+        if pieces.len() < parted + 1 {
+            problems.push(format!("{name}: {} pieces after {} cuts that parted it", pieces.len(), parted));
             continue;
         }
         // (A picture of the pieces, each its own colour, for her to see:
