@@ -830,6 +830,9 @@ impl Document {
     /// anchor), the rest left where they are.
     pub fn widen_rails(&mut self, i: usize, by_mm: f64, only: Option<&[bezier::AnchorRef]>) -> Result<()> {
         let (mut path, ra, rb) = self.rails_of(i)?;
+        // (Points picked only on the angle lines across, none on a rail:
+        // the whole satin, as with nothing picked.)
+        let only = only.filter(|o| o.iter().any(|&(r, _)| r == ra || r == rb));
         // (A rail N once rounded off her outline: straight, corners sharp,
         // before it's widened — never a curve she didn't draw.)
         self.rails_back_on_outline(i, &mut path, ra, rb);
@@ -2211,6 +2214,20 @@ mod tests {
         }
         // Across, rail to rail, is not along.
         assert!(!d.line_runs_along(x, r.a[r.a.len() / 2], r.b[r.b.len() / 2]));
+    }
+
+    /// Width + with only an angle line's point picked (no rail point):
+    /// the whole satin widens, as with nothing picked.
+    #[test]
+    fn width_with_only_an_angle_line_point_picked_widens_the_whole_satin() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let (path, ra, rb) = d.rails_of(made).unwrap();
+        let rung = (0..path.len()).find(|&k| k != ra && k != rb).unwrap_or(path.len());
+        let before = d.rail_width(made).unwrap();
+        d.widen_rails(made, 0.4, Some(&[(rung, 0)])).unwrap();
+        let after = d.rail_width(made).unwrap();
+        assert!((after - before - 0.4).abs() < 0.1, "{before} -> {after}");
     }
 
     /// Her pump-jack head (Dec 5): a satin too wide, Shift+Y down its

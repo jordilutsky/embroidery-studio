@@ -33,12 +33,12 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Step | Status |
 | (Hand-digitize this whole job myself in her app on a Claude copy — only after the new build is installed, with her OK) | WAITING for install |
 |---|---|
-| Last 0: split THE WHITE ARENA SATIN (digit-4 (45), the white sweep by the counter — her 5:25 pm picture) in half with Shift+Y. Claude split the outer white border by mistake | TO DO (hand test) |
+| Last 0: split THE WHITE ARENA SATIN (digit-4 (45), the white sweep by the counter — her 5:25 pm picture) in half with Shift+Y. Claude split the outer white border by mistake | WORKS (build 89): white arena digit-4 (44) selected, Shift+Y straight down its middle → "Cut into 2 objects", 959 + 862 stitches, both in its Group |
 | Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | BUILT — test running (her_pump_jack) |
-| Satin border on the inside of the white (N all the way round + Close the loop) | TO DO (test) |
+| Satin border on the inside of the white (N all the way round + Close the loop) | WORKS (build 90): N round the ring inside the 3rd digit's white, back to the first line → closed, no gap |
 | Width + grows that border's thickness, same shape, sharp corners | TO DO (test) |
 | Rule (5:25 pm): every build is hand-tested by Claude in her app with her tools before it reaches her | ALWAYS |
-| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | TO DO (hand test) |
+| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | WORKS (build 89): the jack's head satin is 7.8 mm wide, its beam 8.3 mm; Auto split (7 mm, on) breaks every stitch longer than 7 mm so nothing snags (Wilcom's way). One jack line is the opposite: 0.2 mm, too thin (her art, left as is) |
 
 ## Found by Claude hand-digitizing build 76 (5:05–5:16 pm)
 | What went wrong | Status |
@@ -82,3 +82,9 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 94 | Split the white border of the last 0 | WORKS (build 84) — one Shift+Y line right across the whole 0 cut it into top and bottom halves |
 | 95 | (hand test, build 84) Shift+Y across one side of the white ring said "Nothing cut" | FIXED (build 85, testing) — it now waits pink; the line across the other side parts it |
 | 96 | Jack in satin; no "too wide" warning on it; 74 issues are thin satins already in the artwork (digit-2, digit-4) | CHECKED (build 84) |
+| 97 | Last 0 white ring: Shift+Y left side waits pink, right side parts it; both halves stay in the border's group | WORKS (build 86, by hand) |
+| 98 | (old, since build 83) a short Shift+Y line in the middle of a fill, touching no edge, cut it | WORKS (build 87, by hand) |
+| 99 | (old, found by tests) Shift+Y across a satin built by hand, nothing selected: the click went to Manual instead | WORKS (build 89) |
+| 100 | (found by tests) a pink cut clicked → Make it a wall didn't join the pieces back (worse since build 85) | WORKS (build 88, by hand) |
+| 101 | (old, found by tests) N all the way round an O: the 4th angle line was filed before the first, so clicking back on the first never closed the ring; J joining two N strokes round an O picked the same piece twice | WORKS (build 90, by hand): ring round the 3rd digit's hole, N top/right/bottom/left, click back on the first → "Closed all the way round", white satin, no gap |
+| 102 | (found by tests) The lengthwise-split test fails sometimes in the full run but passes alone: something shared between tests. The agent-panel header test (old ZigZag code) fails on CI with "Setup" | TO DO — investigate (not a tool bug) |
