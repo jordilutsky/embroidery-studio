@@ -1860,3 +1860,41 @@ fn her_last_0_white_border_cut_across_keeps_its_group() {
     println!("from the file: {} shapes in that group", back.shapes.iter().filter(|s| s.groups == groups).count());
     assert!(made.iter().all(|&k| doc.shapes[k].groups == groups), "every piece in the border's group");
 }
+
+/// Every satin piece in her design, as the Layers list shows it: none is a
+/// speck (under 0.5 mm both ways) — a piece that small sews nothing useful.
+/// (Prints names and counts only.)
+#[test]
+fn no_satin_piece_in_her_design_is_a_speck() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    for _ in 0..40 {
+        h.run_steps(5);
+        if !h.state().design.satin_columns.is_empty() {
+            break;
+        }
+    }
+    let mut objects: Vec<usize> = h.state().design.satin_columns.iter().map(|c| c.0).collect();
+    objects.dedup();
+    let (mut pieces, mut specks) = (0, Vec::new());
+    for &i in &objects {
+        for v in h.state().piece_visits(i) {
+            let Some(ring) = &v.outline else { continue };
+            pieces += 1;
+            let (mut lo, mut hi) = (P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN));
+            for p in ring.iter() {
+                lo = P::new(lo.x.min(p.x), lo.y.min(p.y));
+                hi = P::new(hi.x.max(p.x), hi.y.max(p.y));
+            }
+            if hi.x - lo.x < 5.0 && hi.y - lo.y < 5.0 {
+                let name = h.state().names.get(i).cloned().unwrap_or_default();
+                specks.push(format!("{name} piece {} ({} outline points)", v.column + 1, ring.len()));
+            }
+        }
+    }
+    println!("{pieces} satin pieces, {} specks", specks.len());
+    assert!(specks.is_empty(), "{} specks:\n{}", specks.len(), specks.join("\n"));
+}
