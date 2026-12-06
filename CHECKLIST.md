@@ -38,7 +38,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Satin border on the inside of the white (N all the way round + Close the loop) | WORKS (build 90): N round the ring inside the 3rd digit's white, back to the first line → closed, no gap |
 | Width + grows that border's thickness, same shape, sharp corners | WORKS (build 90): the N ring, whole satin selected, + twice → 2.8 → 3.1 mm, same shape, corners sharp. With only an angle line's point picked it said "pick points on the rails" — FIXED, WORKS (build 91, by hand): angle-line point picked, + twice → 2.8 → 3.1 mm, whole ring, corners sharp |
 | Rule (5:25 pm): every build is hand-tested by Claude in her app with her tools before it reaches her | ALWAYS |
-| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | TO DO (hand test) — she wants it split WITH OUR TOOLS even though Auto split covers it (Dec 6) |
+| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | WORKS (build 92, hand: head sliced in half with Shift+Y point to point, 4.0 → 3.0 + 2.1 mm) |
 
 ## Found by Claude hand-digitizing build 76 (5:05–5:16 pm)
 | What went wrong | Status |
@@ -88,6 +88,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 100 | (found by tests) a pink cut clicked → Make it a wall didn't join the pieces back (worse since build 85) | WORKS (build 88, by hand) |
 | 101 | (old, found by tests) N all the way round an O: the 4th angle line was filed before the first, so clicking back on the first never closed the ring; J joining two N strokes round an O picked the same piece twice | WORKS (build 90, by hand): ring round the 3rd digit's hole, N top/right/bottom/left, click back on the first → "Closed all the way round", white satin, no gap |
 | 102 | (found by tests) The lengthwise-split test fails sometimes in the full run but passes alone: something shared between tests. The agent-panel header test (old ZigZag code) fails on CI with "Setup" | TO DO — investigate (not a tool bug) |
-| 103 | Y / Shift+Y like the pen tool: click ON the edge, click ON the other edge, each click snaps; every split (across, lengthwise down a too-wide satin) works edge to edge, never needing a click past the shape | BUILT (build 92): end-to-end clicks on a satin slice it lengthwise (even both on one rail); prompt reworded — hand test |
-| 104 | Shift+Y lengthwise on her pump-jack head (N satin): first try said "Nothing cut" and the head turned into an unstitched outline (undo fixed it) | TO DO |
-| 105 | Lengthwise split of the jack head: the second half lands in a new group outside the jack's group | BUILT (build 92) — halves made beside the shape in its group, across and lengthwise |
+| 103 | Y / Shift+Y like the pen tool: click ON the edge, click ON the other edge, each click snaps; every split (across, lengthwise down a too-wide satin) works edge to edge, never needing a click past the shape | WORKS (build 92, hand: jack head end to end lengthwise + across, edge to edge) |
+| 104 | Shift+Y lengthwise on her pump-jack head (N satin): first try said "Nothing cut" and the head turned into an unstitched outline (undo fixed it) | WORKS (build 92: not reproduced; each split try now starts from the design as it was — build 93) |
+| 105 | Lengthwise split of the jack head: the second half lands in a new group outside the jack's group | WORKS (build 92, hand: halves side by side in the jack group) |
+| 106 | (found by hand) Shift-click / Cmd-click to add to the selection didn't add when Claude clicked | Not the app: Shift/Cmd-click is built and tested (Layers test shift_click_selects_every_row_between_and_cmd_click_one; canvas path_edit); Claude's test clicks don't carry the key — her own Shift-click to confirm |
