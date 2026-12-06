@@ -267,6 +267,10 @@ impl Document {
             .into_iter()
             .filter(|l| {
                 let (a, b) = ends(l);
+                // (Its middle on the shape once the ends clicked off it are
+                // brought onto the outline: a line from beside a ring into
+                // its hole has its own middle in the hole.)
+                let (a, b) = self.clip_to_outline(i, a, b);
                 crate::geom::point_inside(&rings, rule, (a + b) * 0.5)
             })
             .collect()
@@ -736,8 +740,13 @@ impl Document {
                 self.shapes[j].params.trim_before = None;
             }
         }
-        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        self.set_paths(&[(i, paths[0].clone())])?;
+        // Every piece's outline written exactly as cut (nothing refitted).
+        let mut edits = Vec::with_capacity(paths.len());
+        for (u, p) in made.iter().zip(paths) {
+            let j = self.shapes.iter().position(|s| s.uid == *u).ok_or_else(|| anyhow!("lost"))?;
+            edits.push((j, p));
+        }
+        self.set_paths(&edits)?;
         self.sync()?;
         Ok(made)
     }
