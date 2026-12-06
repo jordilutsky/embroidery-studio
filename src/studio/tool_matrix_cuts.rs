@@ -1181,12 +1181,14 @@ fn shift_y_to_an_inside_corner_carries_on_to_the_edge_and_cuts() {
 /// last one parts the shape, then it separates — legs and ground apart.
 #[test]
 fn junction_walls_made_cuts_one_by_one_separate_on_the_last() {
-    let d = "M10 10 L30 10 L30 40 L50 40 L50 10 L70 10 L70 40 L90 40 L90 60 L10 60 Z";
+    // (An arch: two legs joined at the top, on a ground — no one foot
+    // closes anything off, as on her jack.)
+    let d = "M10 40 L20 40 L20 10 L80 10 L80 40 L90 40 L90 60 L10 60 Z M30 20 L30 40 L70 40 L70 20 Z";
     let mut h = harness_sized(&shape_svg("legs", d), Vec2::new(1400.0, 1500.0));
     h.run_steps(2);
     let (lo, hi) = bounds(&h, 0);
     let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
-    let (w1, w2) = ((at(10.0, 40.0), at(30.0, 40.0)), (at(50.0, 40.0), at(70.0, 40.0)));
+    let (w1, w2) = ((at(20.0, 40.0), at(30.0, 40.0)), (at(70.0, 40.0), at(80.0, 40.0)));
     h.state_mut().doc.add_split(0, w1.0, w1.1).unwrap();
     h.state_mut().doc.add_split(0, w2.0, w2.1).unwrap();
     let n0 = h.state().doc.shapes.len();
@@ -1203,7 +1205,7 @@ fn junction_walls_made_cuts_one_by_one_separate_on_the_last() {
         (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
     };
     let made = h.state_mut().doc.wall_to_cut_or_wait(0, line2).unwrap().expect("the last one parts it");
-    assert_eq!(made.len(), 3, "two legs and the ground");
+    assert_eq!(made.len(), 2, "the arch and the ground");
 }
 
 /// Width typed in (her 6:29 pm hand test: 4.5 + Return did nothing): the
@@ -1241,13 +1243,13 @@ fn width_typed_into_the_box_sets_an_automatic_satin_width() {
 /// click lands, 6:43 pm on her pump jack): still separates on the last.
 #[test]
 fn junction_walls_a_hair_short_of_the_corners_still_separate() {
-    let d = "M10 10 L30 10 L30 40 L50 40 L50 10 L70 10 L70 40 L90 40 L90 60 L10 60 Z";
+    let d = "M10 40 L20 40 L20 10 L80 10 L80 40 L90 40 L90 60 L10 60 Z M30 20 L30 40 L70 40 L70 20 Z";
     let mut h = harness_sized(&shape_svg("legs", d), Vec2::new(1400.0, 1500.0));
     h.run_steps(2);
     let (lo, hi) = bounds(&h, 0);
     let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
-    h.state_mut().doc.add_split(0, at(10.6, 40.0), at(29.4, 40.0)).unwrap();
-    h.state_mut().doc.add_split(0, at(50.6, 40.0), at(69.4, 40.0)).unwrap();
+    h.state_mut().doc.add_split(0, at(20.6, 40.0), at(29.4, 40.0)).unwrap();
+    h.state_mut().doc.add_split(0, at(70.6, 40.0), at(79.4, 40.0)).unwrap();
     let line = |h: &Harness<'_, Studio>| {
         let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
         (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0))
@@ -1256,7 +1258,7 @@ fn junction_walls_a_hair_short_of_the_corners_still_separate() {
     assert!(h.state_mut().doc.wall_to_cut_or_wait(0, l1).unwrap().is_none());
     let l2 = line(&h);
     let made = h.state_mut().doc.wall_to_cut_or_wait(0, l2).unwrap().expect("the last one parts it");
-    assert_eq!(made.len(), 3, "two legs and the ground");
+    assert_eq!(made.len(), 2, "the arch and the ground");
 }
 
 /// Build 81 by hand, 7:15 pm: selecting her pump jack made it grow every
@@ -1304,8 +1306,12 @@ fn junction_pinks_that_only_graze_their_corners_still_separate() {
         let l = h.state().doc.shapes[0].params.splits.clone().unwrap()[0];
         let line = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
         let r = h.state_mut().doc.wall_to_cut_or_wait(0, line).unwrap();
-        if n + 1 < walls.len() {
-            assert!(r.is_none(), "pink {n} should wait");
+        if n + 1 < walls.len() && let Some(made) = &r {
+            let sizes: Vec<String> = made.iter().map(|&k| {
+                let (a, b) = bounds(&h, k);
+                format!("{:.0}x{:.0} at {:.0},{:.0}", (b.x - a.x) / (hi.x - lo.x) * 80.0, (b.y - a.y) / (hi.y - lo.y) * 50.0, 10.0 + (a.x - lo.x) / (hi.x - lo.x) * 80.0, 10.0 + (a.y - lo.y) / (hi.y - lo.y) * 50.0)
+            }).collect();
+            panic!("pink {n} should wait, but made {sizes:?}");
         }
         last = r;
     }
