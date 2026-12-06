@@ -8,9 +8,9 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 
 | # | What she asked | Status |
 |---|---|---|
-| 52 | Y walls curve like Illustrator: the wall's points are anchors; Option on a point pulls out handles | FIXED (build 94): on build 92 a wall's middle dragged did nothing unless its shape was selected — now any wall bends; test added |
+| 52 | Y walls curve like Illustrator: the wall's points are anchors; Option on a point pulls out handles | WORKS (build 94, hand: Y wall across the blue, nothing selected, middle dragged → "Wall curved", smooth arc) |
 | 55 | Click a pink cut line and switch it back to a green wall (and green → pink) | WORKS (build 88, hand: pink line → Make it a wall → "Joined again") |
-| 56 | Shift+Y from a corner point across cuts exactly (her arena, her pump jack ground) | WORKS (build 89 arena split; build 92: blue selected, Shift+Y edge to edge across one side of the hole → "Pink: this line waits"). Found: with nothing selected it said "Nothing cut" (first click took the white border) — FIXED build 94, test added |
+| 56 | Shift+Y from a corner point across cuts exactly (her arena, her pump jack ground) | WORKS (build 94, hand: nothing selected, Shift+Y blue edge → ring edge waits pink; other side → "Cut into 2 objects") |
 | 57/61 | Knife: drag unchanged; click-click snaps to the outline; short cuts exact | WORKS (build 92, hand: K drag across an N satin → 23 + 81; click edge, click edge → 41 + 72; both in its group) |
 | 58 | Selecting like Illustrator: Cmd+click picks one shape; double-click goes one level in, as Illustrator (she's fine with it, 5:20 pm) | DONE |
 | 58 | N builds on the shape she clicks, never a hidden one in the group | WORKS (build 92, hand: ring selected, N → satin built on that ring) |
@@ -34,7 +34,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | (Hand-digitize this whole job myself in her app on a Claude copy — only after the new build is installed, with her OK) | WAITING for install |
 |---|---|
 | Last 0: split THE WHITE ARENA SATIN (digit-4 (45), the white sweep by the counter — her 5:25 pm picture) in half with Shift+Y. Claude split the outer white border by mistake | WORKS (build 89): white arena digit-4 (44) selected, Shift+Y straight down its middle → "Cut into 2 objects", 959 + 862 stitches, both in its Group |
-| Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | BUILT — test running (her_pump_jack) |
+| Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | TEST FAILS (same on build 92 and now, so not from today): her_pump_jack_job tries 18 made-up corner-to-corner lines on digit-3 and expects each to cut a piece off — 51 say "Nothing cut". Some of those lines can't part a ring-shaped digit (they should wait pink), but lines cutting a corner off should part it — TO DO: look into which |
 | Satin border on the inside of the white (N all the way round + Close the loop) | WORKS (build 90): N round the ring inside the 3rd digit's white, back to the first line → closed, no gap |
 | Width + grows that border's thickness, same shape, sharp corners | WORKS (build 90): the N ring, whole satin selected, + twice → 2.8 → 3.1 mm, same shape, corners sharp. With only an angle line's point picked it said "pick points on the rails" — FIXED, WORKS (build 91, by hand): angle-line point picked, + twice → 2.8 → 3.1 mm, whole ring, corners sharp |
 | Rule (5:25 pm): every build is hand-tested by Claude in her app with her tools before it reaches her | ALWAYS |
