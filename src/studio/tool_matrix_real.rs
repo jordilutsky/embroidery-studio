@@ -1724,3 +1724,45 @@ fn her_last_0_white_border_parts_with_a_line_across_each_side() {
         }
     }
 }
+
+/// Her last 0's white border cut right across the whole 0 (one Shift+Y
+/// line): both pieces stay in the border's group, beside each other.
+#[test]
+fn her_last_0_white_border_cut_across_keeps_its_group() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut doc = zigzag::document::Document::from_svg(&src, "t", None).unwrap();
+    let white = |s: &zigzag::svg::Shape| s.color[0] > 240 && s.color[1] > 240 && s.color[2] > 240;
+    let mut best: Option<(usize, f64)> = None;
+    for (k, s) in doc.shapes.iter().enumerate() {
+        let zigzag::svg::Geometry::Fill { rings, .. } = &s.geometry else { continue };
+        if !white(s) || rings.len() != 2 {
+            continue;
+        }
+        let (lo, hi) = shape_box(s);
+        let score = hi.x + (hi.x - lo.x);
+        if best.is_none_or(|(_, b)| score > b) {
+            best = Some((k, score));
+        }
+    }
+    let (i, _) = best.expect("a white ring");
+    let (lo, hi) = shape_box(&doc.shapes[i]);
+    let groups = doc.shapes[i].groups.clone();
+    let uid = doc.shapes[i].uid;
+    println!("ring at {i} of {}, in {} groups; order in its innermost group: {:?}", doc.shapes.len(), groups.len(),
+        doc.shapes.iter().enumerate().filter(|(_, s)| s.groups == groups).map(|(k, _)| k).collect::<Vec<_>>());
+    let y = (lo.y + hi.y) / 2.0;
+    let (a, b) = (P::new(lo.x - 10.0, y), P::new(hi.x + 10.0, y));
+    doc.add_split(i, a, b).unwrap();
+    let made = doc.cut_at_wall(i, (a, b)).unwrap();
+    println!("made {:?}", made);
+    for &k in &made {
+        println!("piece {k}: same groups {} ({} groups), original {}", doc.shapes[k].groups == groups, doc.shapes[k].groups.len(), doc.shapes[k].uid == uid);
+    }
+    println!("in its group now: {:?}", doc.shapes.iter().enumerate().filter(|(_, s)| s.groups == groups).map(|(k, _)| k).collect::<Vec<_>>());
+    let back = zigzag::document::Document::from_svg(&doc.xml, "t", None).unwrap();
+    println!("from the file: {} shapes in that group", back.shapes.iter().filter(|s| s.groups == groups).count());
+    assert!(made.iter().all(|&k| doc.shapes[k].groups == groups), "every piece in the border's group");
+}
