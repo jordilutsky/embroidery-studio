@@ -466,6 +466,24 @@ impl Studio {
                 if r.clicked() {
                     self.toggle_agent();
                 }
+                // Quick Sew, over the sparkle: on, everything sews in one
+                // thread (no color stops) — to test strokes and lengths.
+                ui.add_space(6.0);
+                let q = icon_button(ui, Icon::Stitch, tr("Quick Sew"), self.quick_sew, 30.0).on_hover_text(
+                    if self.quick_sew {
+                        tr("Quick Sew is on: exports and the machine sew everything in one color, no thread changes. Click to turn off.")
+                    } else {
+                        tr("Quick Sew: sew everything in one color, no thread changes, to test strokes and lengths")
+                    },
+                );
+                if q.clicked() {
+                    self.quick_sew = !self.quick_sew;
+                    self.status = if self.quick_sew {
+                        tr("Quick Sew on: export or send, and it all sews in one color (no thread changes)").into()
+                    } else {
+                        tr("Quick Sew off: colors sew as designed").into()
+                    };
+                }
             });
         }));
     }

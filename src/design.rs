@@ -6879,6 +6879,44 @@ pub fn default_satin_width(shape: &Shape) -> f64 {
 }
 
 impl Design {
+    /// Quick Sew: the same stitches all in the first block's thread, one
+    /// block, so the machine never stops for a thread change. Where a new
+    /// color began, the thread is cut instead (as it was there).
+    pub fn one_color(&self) -> Design {
+        let mut d = self.clone();
+        if d.blocks.len() < 2 {
+            return d;
+        }
+        let color = d.blocks[0].color;
+        let mut runs = Vec::new();
+        let mut shapes = Vec::new();
+        let mut owners = Vec::new();
+        let has_owners = !d.stitch_shapes.is_empty();
+        for (bi, blk) in std::mem::take(&mut d.blocks).into_iter().enumerate() {
+            let n = blk.runs.len();
+            for (ri, mut run) in blk.runs.into_iter().enumerate() {
+                if bi > 0 && ri == 0 {
+                    run.trim_before = true;
+                }
+                runs.push(run);
+            }
+            if let Some(b) = d.block_shapes.get(bi) {
+                shapes.extend(b.iter().copied());
+            }
+            if has_owners {
+                let mut o = d.stitch_shapes.get(bi).cloned().unwrap_or_default();
+                o.resize(n, Vec::new());
+                owners.extend(o);
+            }
+        }
+        d.blocks = vec![Block { color, runs }];
+        d.block_shapes = vec![shapes];
+        if has_owners {
+            d.stitch_shapes = vec![owners];
+        }
+        d
+    }
+
     pub fn bounds(&self) -> Bounds {
         let mut b = Bounds::empty();
         for blk in &self.blocks {
@@ -7131,6 +7169,34 @@ mod tests {
     use super::*;
     use crate::params::Params;
     use crate::svg::Part;
+
+    #[test]
+    fn quick_sew_sews_every_color_in_one_thread_with_cuts_where_colors_changed() {
+        let run = |x: f64| Run { pts: vec![P::new(x, 0.0), P::new(x + 5.0, 0.0), P::new(x + 5.0, 5.0)], trim_before: false };
+        let d = Design {
+            blocks: vec![
+                Block { color: [200, 0, 0], runs: vec![run(0.0), run(10.0)] },
+                Block { color: [0, 0, 200], runs: vec![run(20.0)] },
+                Block { color: [0, 200, 0], runs: vec![run(30.0)] },
+            ],
+            block_shapes: vec![vec![0], vec![1], vec![2]],
+            ..Default::default()
+        };
+        let one = d.one_color();
+        assert_eq!(one.blocks.len(), 1);
+        assert_eq!(one.blocks[0].color, [200, 0, 0]);
+        assert_eq!(one.blocks[0].runs.len(), 4);
+        assert_eq!(one.stitch_count(), d.stitch_count());
+        // A cut where each new color began; none added inside a color.
+        let trims: Vec<bool> = one.blocks[0].runs.iter().map(|r| r.trim_before).collect();
+        assert_eq!(trims, vec![false, false, true, true]);
+        assert_eq!(one.block_shapes, vec![vec![0, 1, 2]]);
+        // The machine file has no color change in it.
+        let cmds = crate::formats::commands(&one, &crate::formats::StreamOptions::new(&Default::default(), 121.0));
+        assert!(!cmds.iter().any(|c| c.op == crate::formats::Op::ColorChange));
+        let cmds = crate::formats::commands(&d, &crate::formats::StreamOptions::new(&Default::default(), 121.0));
+        assert_eq!(cmds.iter().filter(|c| c.op == crate::formats::Op::ColorChange).count(), 2);
+    }
 
     fn shape(geometry: Geometry, kind: Kind, color: [u8; 3]) -> Shape {
         Shape {

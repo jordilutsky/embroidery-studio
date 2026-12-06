@@ -1048,8 +1048,15 @@ impl Studio {
     /// Encode the design and send it.
     pub fn send_design(&mut self, ctx: &egui::Context) {
         self.plan_now();
-        let pen = zigzag::formats::pen::encode(&self.design);
-        self.machine.send(&self.design, pen, ctx);
+        let one;
+        let design = if self.quick_sew {
+            one = self.design.one_color();
+            &one
+        } else {
+            &self.design
+        };
+        let pen = zigzag::formats::pen::encode(design);
+        self.machine.send(design, pen, ctx);
         self.keep_sent();
     }
 

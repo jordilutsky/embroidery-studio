@@ -303,6 +303,10 @@ pub struct Studio {
         std::cell::RefCell<Option<(u64, std::rc::Rc<[usize]>, std::rc::Rc<[usize]>)>>,
     /// Cached selection indices and bounds (see `layout::SelMemo`).
     pub(crate) sel_memo: std::cell::RefCell<Option<crate::layout::SelMemo>>,
+    /// Quick Sew (the button over the sparkle): what goes to the machine
+    /// or a machine file is sewn all in one thread, no color stops, to
+    /// test strokes and lengths in one go.
+    pub(crate) quick_sew: bool,
     /// The thread color picker is open, anchored at this point.
     pub(crate) picker: Option<Pos2>,
     /// The picker is for this object (its uid) rather than the selection:
@@ -1035,6 +1039,7 @@ impl Studio {
             machines: Default::default(),
             prefs: Default::default(),
             settings_ui: Default::default(),
+            quick_sew: false,
             picker: None,
             picker_for: None,
             agent: Default::default(),
@@ -1781,8 +1786,15 @@ impl Studio {
             std::fs::write(path, self.worksheet_html()?)?;
         } else {
             // (With the files that go beside it: BERNINA's colors for EXP.)
+            let one;
+            let design = if self.quick_sew {
+                one = self.design.one_color();
+                &one
+            } else {
+                &self.design
+            };
             zigzag::formats::write_file_with(
-                &self.design,
+                design,
                 ext,
                 &self.doc.settings.export_options(),
                 path,
