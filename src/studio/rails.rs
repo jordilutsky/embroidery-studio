@@ -226,6 +226,21 @@ impl Studio {
                     })
                 })
         });
+        // A satin built by hand selected, or on top under the pointer: Y and
+        // Shift+Y work on IT (rail to rail), never on the shape it was built
+        // on beneath (her pump-jack head, Dec 5).
+        let built_here = self.sel_index().is_some_and(|i| self.doc.shapes.get(i).is_some_and(|s| s.params.rails.is_some()))
+            || pointer.map(|q| self.view.to_design(rect, q)).is_some_and(|at| {
+                (0..self.doc.shapes.len())
+                    .rev()
+                    .find(|&k| {
+                        let s = &self.doc.shapes[k];
+                        !s.params.hidden()
+                            && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+                    })
+                    .is_some_and(|k| self.doc.shapes[k].params.rails.is_some())
+            });
+        let under = if built_here && self.view_tools.split_on.is_none() { None } else { under };
         let cut_on = self
             .view_tools
             .split_on

@@ -1097,3 +1097,38 @@ fn n_round_an_o_then_the_o_key_closes_the_loop() {
         stitches_on_the_o(&h).unwrap_or_else(|e| panic!("button {by_button}: {e}"));
     }
 }
+
+/// Her pump-jack head (Dec 5, by hand): an N satin built on a Don't
+/// Stitch shape, selected; Shift+Y, one click on each rail — it's cut in
+/// two there (never the shape beneath, never "click the tip").
+#[test]
+fn shift_y_rail_to_rail_on_a_selected_n_satin_cuts_it_in_two() {
+    let mut h = harness(&shape_svg("o_skip", HER_O));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(2);
+    key(&mut h, Key::N);
+    settle(&mut h);
+    o_rung(&mut h, (20.0, 40.0), (30.0, 40.0));
+    o_rung(&mut h, (50.0, 20.0), (50.0, 30.0));
+    o_rung(&mut h, (80.0, 40.0), (70.0, 40.0));
+    pointer_away(&mut h);
+    key(&mut h, Key::Enter);
+    settle(&mut h);
+    esc(&mut h);
+    esc(&mut h);
+    settle(&mut h);
+    let built: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&i| h.state().doc.shapes[i].params.rails.is_some()).collect();
+    assert_eq!(built.len(), 1, "one N satin: {}", h.state().status);
+    let n0 = h.state().doc.shapes.len();
+    h.state_mut().set_selection(&[built[0]]);
+    h.run_steps(2);
+    shift_key(&mut h, Key::Y);
+    settle(&mut h);
+    // Across the top-left chamfer, outer edge to inner edge.
+    let (p, q) = (o_at(&h, 26.0, 29.0), o_at(&h, 33.0, 35.0));
+    click(&mut h, p);
+    click(&mut h, q);
+    settle(&mut h);
+    let now: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&i| h.state().doc.shapes[i].params.rails.is_some()).collect();
+    assert_eq!(now.len(), 2, "cut in two: {} (objects {n0} → {})", h.state().status, h.state().doc.shapes.len());
+}
