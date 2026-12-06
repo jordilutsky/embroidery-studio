@@ -102,3 +102,8 @@ Still open:
 
 78. (Dec 5, 6:15 pm) "why don't you try using the regular Y tools at those points and then turning them into split Y" → green walls at junction points, then Make it a cut.
 79. (Dec 5, 6:20 pm) "split them at the junction points… I don't like having these lines go all the way across… delete all the excessive Y lines." / "draw 6 junction points within this bottom base of the ground… with the green Y lines, and then click each one of them and turn them into split Y lines, and see if once you've clicked the last one, if it turns it into a split object."
+
+80. (Dec 5, 6:41 pm) "run our test again, where you have to split the white section on the last 0, split the satin on the jack, do the jack in satin, fill it all, do the entire stitch, and split it where you need to split where satin gets too wide."
+81. (Dec 5, 6:42 pm) "Run the test again on the edge and the width for the outer and inner borders of the number."
+82. (Dec 5, 6:45 pm) "if it's off by a few pixels, it should auto jump to the line. That's the whole purpose." → Y/Shift+Y clicks snap onto the corner point / the outline.
+83. (Dec 5, 6:41 pm) "test to see if you can select that ground now as a separate section from the upper portion of the jack"

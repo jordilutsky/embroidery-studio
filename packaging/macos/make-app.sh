@@ -186,6 +186,12 @@ if [[ $sign == 1 ]]; then
     done
     codesign --force --options runtime --timestamp --sign "$identity" "$APP"
     codesign --verify --strict --deep --verbose=2 "$APP"
+elif [[ -n "${STABLE_SIGN_IDENTITY:-}" ]]; then
+    # The same self-made certificate on every build: macOS sees one app and
+    # keeps its permissions (Desktop, Bluetooth) from build to build.
+    codesign --force --deep --sign "$STABLE_SIGN_IDENTITY" "$APP"
+    codesign --verify --deep "$APP"
+    codesign -d -r- "$APP" 2>&1 | tail -1
 else
     # Ad-hoc signature: required on Apple Silicon, and it lets macOS remember
     # the Bluetooth permission for the app. (Not notarized: on other Macs,

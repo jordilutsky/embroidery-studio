@@ -33,6 +33,26 @@ jobs:
       - name: Reuse the last build's work
         uses: Swatinem/rust-cache@v2
 
+      # The same signature on every build (a fixed self-made certificate kept
+      # in the repo's secrets), so macOS remembers her Allow between builds.
+      # Without the secret, the build is ad-hoc signed as before.
+      - name: Use the fixed signing certificate
+        env:
+          P12: ${{ secrets.MAC_SIGN_P12 }}
+          PW: ${{ secrets.MAC_SIGN_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "No signing secret: ad-hoc signature."; exit 0; fi
+          kc="$RUNNER_TEMP/tq.keychain-db"
+          security create-keychain -p tq "$kc"
+          security set-keychain-settings "$kc"
+          security unlock-keychain -p tq "$kc"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/tq.p12"
+          security import "$RUNNER_TEMP/tq.p12" -k "$kc" -P "$PW" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k tq "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/tq.p12"
+          echo "STABLE_SIGN_IDENTITY=Threadquarters Local Signing" >> "$GITHUB_ENV"
+
       - name: Build the app and the DMG
         env:
           MACOSX_DEPLOYMENT_TARGET: '11.0'

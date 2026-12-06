@@ -64,4 +64,10 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 78/79 | Junction splits: green Y walls at each joint (red points), each made a cut; they wait pink and the last one separates the piece | BUILT (build 79) — found on build 77: Make it a cut on one junction wall said "Couldn't cut there" |
 | 79 | Delete the stray green Y lines scattered over the art (Claude 1000 hand test) | TO DO (hand, on build 79) |
 | 80 | Shift+Y point to point to an inside corner stopped short ("Nothing cut") — now carried on to the edge | BUILT (build 78/79) |
+| 80 | Full job again on blank Claude 1000: split last-0 white section; jack in satin + fill everything; split satin on the jack where too wide; whole design stitched | TO DO (hand, build 81) |
+| 81 | Edge (border) + Width on the outer and inner borders of the numbers | TO DO (hand, build 81) |
+| 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | BUILT (build 81) |
+| 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | TO DO (hand, build 81) — build 79: 6 pinks didn't separate (walls stopped a hair short) → fixed |
+| 84 | Width box: typed width applies | BUILT (build 81) |
+| 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | FIXED — test added, build 82 compiling; 81 pulled, 79 back on her Mac |
 | f | Can she grant Threadquarters access permanently? | TO ANSWER in the rundown |
