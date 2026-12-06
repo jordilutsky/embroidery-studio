@@ -1399,13 +1399,12 @@ impl Studio {
             return;
         }
         self.view_tools.split_pick = None;
-        // (Point to point, the shape not picked by her: the first click, on
-        // an edge two shapes share, may have taken the one beside. The line
-        // belongs to the shape it runs through — its middle inside, both
-        // ends on its edge — as if that one had been selected.)
-        if let Some(a) = self.view_tools.split_from
-            && !self.sel_indices().contains(&i)
-        {
+        // (Point to point: the first click, on an edge two shapes share,
+        // may have taken the one beside. A line whose middle isn't in that
+        // shape can't cut it: it belongs to the shape it runs through — its
+        // middle inside, both ends on its edge — as if that one had been
+        // selected.)
+        if let Some(a) = self.view_tools.split_from {
             let b = self.view.to_design(rect, at);
             let mid = (a + b) * 0.5;
             let inside = |k: usize| {

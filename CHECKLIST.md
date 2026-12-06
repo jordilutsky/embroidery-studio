@@ -10,7 +10,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 |---|---|---|
 | 52 | Y walls curve like Illustrator: the wall's points are anchors; Option on a point pulls out handles | FIXED (build 94): on build 92 a wall's middle dragged did nothing unless its shape was selected — now any wall bends; test added |
 | 55 | Click a pink cut line and switch it back to a green wall (and green → pink) | WORKS (build 88, hand: pink line → Make it a wall → "Joined again") |
-| 56 | Shift+Y from a corner point across cuts exactly (her arena, her pump jack ground) | BUILT — testing |
+| 56 | Shift+Y from a corner point across cuts exactly (her arena, her pump jack ground) | WORKS (build 89 arena split; build 92: blue selected, Shift+Y edge to edge across one side of the hole → "Pink: this line waits"). Found: with nothing selected it said "Nothing cut" (first click took the white border) — FIXED build 94, test added |
 | 57/61 | Knife: drag unchanged; click-click snaps to the outline; short cuts exact | WORKS (build 92, hand: K drag across an N satin → 23 + 81; click edge, click edge → 41 + 72; both in its group) |
 | 58 | Selecting like Illustrator: Cmd+click picks one shape; double-click goes one level in, as Illustrator (she's fine with it, 5:20 pm) | DONE |
 | 58 | N builds on the shape she clicks, never a hidden one in the group | WORKS (build 92, hand: ring selected, N → satin built on that ring) |
@@ -66,10 +66,10 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 80 | Shift+Y point to point to an inside corner stopped short ("Nothing cut") — now carried on to the edge | BUILT (build 78/79) |
 | 80 | Full job again on blank Claude 1000: split last-0 white section; jack in satin + fill everything; split satin on the jack where too wide; whole design stitched | TO DO (hand, build 81) |
 | 81 | Edge (border) + Width on the outer and inner borders of the numbers | WORKS (build 82: last 0 outer white 2.9 → 3.3 mm with +, inner 3.3 mm typed and ±, corners sharp; build 91: Width + on an N ring) |
-| 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | BUILT (build 81) |
+| 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | WORKS (build 92, hand: clicks a few px off snapped onto the head's ends and the ring's edges) |
 | 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | WORKS (build 83, again build 84) |
 | 84 | Width box: typed width applies | WORKS (build 92, hand: ring satin Width box 2.8 → typed 2.4, Return → "Rails 0.4 mm narrower", same shape) |
-| 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | FIXED — test added, build 82 compiling; 81 pulled, 79 back on her Mac |
+| 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | WORKS (build 92, hand: ring satin selected several times, Width stayed 2.8 mm) |
 | 86 | (hand test, build 82) pump jack: 5 junction pinks didn't part the ground — two lines only grazed the leg piece's bottom corners | WORKS — build 83 by hand: ground separated on the 5th pink, selects on its own |
 | 87 | Width box showed "0.3 mm" on a big shape with no real satin width | FIXED — shows a dash |
 | 92 | Ground piece landed in a different layer group from the rest of the jack (sewing order) | FIXED (build 85, testing) — cut pieces were pasted at the end of the file; now placed beside the shape, same group |

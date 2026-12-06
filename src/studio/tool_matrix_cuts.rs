@@ -1492,6 +1492,10 @@ fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     settle(&mut h);
     click(&mut h, P::new(20.0, 50.0));
     click(&mut h, P::new(40.0, 50.0));
+    println!("after the second click: {}", h.state().status);
+    for s in &h.state().doc.shapes {
+        println!("  {} splits {:?}", s.id, s.params.splits);
+    }
     settle(&mut h);
     let blue = h.state().doc.shapes.iter().position(|s| s.id.starts_with("blue")).expect("blue still there");
     let walls = h.state().doc.shapes[blue].params.splits.clone().unwrap_or_default();
