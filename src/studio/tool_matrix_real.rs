@@ -205,8 +205,9 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
 }
 
 /// Her move on the arena in her 1000 design (satin_o=149): Shift+Y from
-/// one of its corner points (the red squares) straight across to past its
-/// edge — two clicks — cuts it there, as the knife does, but exactly:
+/// one of its corner points (the red squares) straight across to the edge
+/// where the line leaves it — two clicks, point to point — cuts it there,
+/// as the knife does, but exactly:
 /// every point it had kept, every new point on the old outline or on her
 /// line (nothing rounded). From every corner point, every way across.
 #[test]
@@ -307,10 +308,25 @@ fn corner_cuts(knife: bool) {
             if knife {
                 drag(&mut h, c, end);
             } else {
+                // (Her Shift+Y is point to point: the second click on the
+                // edge where the line leaves the arena, never past it.)
+                let mut inside = 0.0;
+                let mut outside = 1.0;
+                let at = |t: f64| c.lerp(end, t);
+                if let Some(k) = (1..=400).find(|&k| !zigzag::geom::point_inside(&rings, rule, at(k as f64 / 400.0))) {
+                    outside = k as f64 / 400.0;
+                    inside = (k - 1) as f64 / 400.0;
+                }
+                for _ in 0..30 {
+                    let mid = (inside + outside) / 2.0;
+                    if zigzag::geom::point_inside(&rings, rule, at(mid)) { inside = mid } else { outside = mid }
+                }
+                end = at((inside + outside) / 2.0);
                 click(&mut h, c);
                 click(&mut h, end);
             }
-            let what = format!("{} corner {ci} at {:?}, way ({dx},{dy})", if knife { "Knife" } else { "Shift+Y" }, (c.x.round(), c.y.round()));
+            // (Names and numbers only: no places in her design.)
+            let what = format!("{} corner {ci}, way ({dx},{dy})", if knife { "Knife" } else { "Shift+Y" });
             let st = h.state();
             if st.doc.shapes.len() <= n {
                 problems.push(format!("{what}: not cut: {}", st.status));
