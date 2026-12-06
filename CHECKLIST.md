@@ -70,4 +70,10 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | TO DO (hand, build 81) — build 79: 6 pinks didn't separate (walls stopped a hair short) → fixed |
 | 84 | Width box: typed width applies | BUILT (build 81) |
 | 85 | (found by hand, build 81) selecting a shape made it grow every moment — Width box clamp counted as typing | FIXED — test added, build 82 compiling; 81 pulled, 79 back on her Mac |
+| 86 | (hand test, build 82) pump jack: 5 junction pinks didn't part the ground — two lines only grazed the leg piece's bottom corners | FIX IN TEST — ends that graze a corner hook into it; tests on a copy and on her design running |
+| 87 | Width box showed "0.3 mm" on a big shape with no real satin width | FIXED — shows a dash |
+| 88 | Clicking the jack picked a hidden Don't Stitch copy lying on top (my first junction lines went there) | TO ANSWER in the rundown |
+| 89 | Old stray Y walls saved in 1000 UGH (7 on the jack, off its outline) | deleted in the test copy; her file untouched — TO ANSWER |
+| 90 | Inner white of the last 0: Width 3.3 mm; typed 4.0 → 4.1; − → 3.9; no runaway | WORKS (build 82) |
+| 91 | Same signature every build (no macOS pop-up) | DONE — she ran setup-signing.sh; signed build verified |
 | f | Can she grant Threadquarters access permanently? | TO ANSWER in the rundown |
