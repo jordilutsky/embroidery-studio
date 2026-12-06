@@ -361,10 +361,22 @@ impl Document {
             (p.dist(line.0) < 2.0 && q.dist(line.1) < 2.0) || (p.dist(line.1) < 2.0 && q.dist(line.0) < 2.0)
         };
         let walls = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.params.splits.clone().unwrap_or_default();
-        let Some(&wall) = walls.iter().find(|l| same(l)) else {
-            bail!("click on a wall (a green Y line)");
+        // (The line as kept can sit a little off the clicks — carried onto
+        // the outline, hooked into a corner point: the wall nearest the
+        // line then, within 2 mm.)
+        let gap = |l: &[f64; 4]| {
+            let (p, q) = ends(l);
+            (p.dist(line.0) + q.dist(line.1)).min(p.dist(line.1) + q.dist(line.0))
         };
-        let rest: Vec<[f64; 4]> = walls.iter().copied().filter(|l| !same(l)).collect();
+        let wall = match walls.iter().find(|l| same(l)) {
+            Some(&w) => w,
+            None => *walls
+                .iter()
+                .filter(|l| gap(l) < 20.0)
+                .min_by(|x, y| gap(x).total_cmp(&gap(y)))
+                .ok_or_else(|| anyhow!("click on a wall (a green Y line)"))?,
+        };
+        let rest: Vec<[f64; 4]> = walls.iter().copied().filter(|l| *l != wall).collect();
         let mut pinks = self.waiting_pinks(i);
         pinks.push(wall);
         let (rings, rule) = self.fill_area(i)?;
@@ -393,7 +405,7 @@ impl Document {
             let p = &mut self.shapes[i].params;
             p.splits = (!rest.is_empty()).then(|| rest.clone());
             let c = p.cuts.get_or_insert_with(Vec::new);
-            if !c.iter().any(|l| same(l)) {
+            if !c.iter().any(|l| same(l) || *l == wall) {
                 c.push(wall);
             }
             self.sync()?;

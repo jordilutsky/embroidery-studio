@@ -781,6 +781,9 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 let d0 = &h.state().doc;
                 let mut t = d0.clone();
                 let direct = t.add_split(k, p, q).and_then(|()| t.cut_at_wall(k, (p, q)).map(|_| ()));
+                let mut t2 = d0.clone();
+                let wait = t2.add_split(k, p, q).and_then(|()| t2.wall_to_cut_or_wait(k, (p, q)));
+                println!("    line {ci}: wait or cut: {:?}", wait.map(|o| o.map(|m| m.len())).map_err(|e| format!("{e:#}")));
                 println!(
                     "    line {ci}: on outline {} {}, spans {}, built satins over it {}, direct cut {:?}",
                     d0.on_outline(k, p, 0.5),

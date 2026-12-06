@@ -61,7 +61,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | d | Use Shift+Y point to point like the pen (no overshooting past the edge) | ALWAYS from now |
 | e | Every ask tested by hand, then a rundown: worked / didn't; didn't → fix it automatically | ALWAYS |
 | g | Claude 1000 = our BLANK test file: never save it; each build, reset it from 1000 UGH and redo the whole job from scratch by hand (cuts, Y tools, satin, Width) | ALWAYS |
-| 78/79 | Junction splits: green Y walls at each joint (red points), each made a cut; they wait pink and the last one separates the piece | BUILT (build 79) — found on build 77: Make it a cut on one junction wall said "Couldn't cut there" |
+| 78/79 | Junction splits: green Y walls at each joint (red points), each made a cut; they wait pink and the last one separates the piece | WORKS (build 94, hand: first pink across one side waits, the last one separates — "Cut into 2 objects") |
 | 79 | Delete the stray green Y lines scattered over the art (Claude 1000 hand test) | WORKS (build 84, by hand: 4 stray walls deleted) |
 | 80 | Shift+Y point to point to an inside corner stopped short ("Nothing cut") — now carried on to the edge | BUILT (build 78/79) |
 | 80 | Full job again on blank Claude 1000: split last-0 white section; jack in satin + fill everything; split satin on the jack where too wide; whole design stitched | TO DO (hand, build 81) |
