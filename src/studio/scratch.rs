@@ -1284,15 +1284,29 @@ impl Studio {
         // forever one line short of closing.)
         let closed = scratch_closed(rest);
         let spots: Vec<usize> = if closed { (1..rest.len()).rev().collect() } else { (0..=rest.len()).rev().collect() };
+        // (Round a ring the new line is next to both ends — after the last
+        // and before the first cost about the same. It goes after the last,
+        // the way she's drawing, unless another spot adds clearly less:
+        // a line added in the middle of the stroke, or before its start.)
+        let base = self.scratch_rails(srcs, rest).map(|r| r.3);
+        let mut end: Option<(f64, Vec<(P, P)>)> = None;
         for at in spots {
             let mut seq = rest.to_vec();
             seq.insert(at, *last);
-            if let Some((_, _, _, len)) = self.scratch_rails(srcs, &seq)
-                && best.as_ref().is_none_or(|b| len < b.0 - 1e-6)
-            {
+            let Some((_, _, _, len)) = self.scratch_rails(srcs, &seq) else { continue };
+            if !closed && at == rest.len() {
+                end = Some((len, seq));
+            } else if best.as_ref().is_none_or(|b| len < b.0 - 1e-6) {
                 best = Some((len, seq));
             }
         }
+        best = match (best, end) {
+            (Some(o), Some(e)) => {
+                let add = |l: f64| base.map_or(l, |b| l - b);
+                if add(o.0) < add(e.0) - (0.3 * add(e.0).abs()).max(1e-6) { Some(o) } else { Some(e) }
+            }
+            (o, e) => o.or(e),
+        };
         if let Some((_, seq)) = best {
             self.view_tools.scratch_rungs = seq;
         }
