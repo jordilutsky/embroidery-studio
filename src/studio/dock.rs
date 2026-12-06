@@ -4178,7 +4178,7 @@ impl Studio {
         let mut piece_eye: Option<(usize, usize, bool)> = None;
         // A piece row clicked (not its eye, not its cut): it's its own
         // object (Wilcom's Break Apart, for one piece).
-        let mut piece_apart: Option<(usize, usize, Vec<zigzag::geom::P>)> = None;
+        let mut piece_apart: Option<(usize, usize, Option<Vec<zigzag::geom::P>>)> = None;
         // A row's flip clicked (Sequence): that object from its other end.
         let mut flip_row: Option<usize> = None;
         let mut cut_clicked = false;
@@ -4769,11 +4769,11 @@ impl Studio {
                             // lit on the canvas.
                             if resp.clicked() {
                                 self.dock_ui.piece_lit = visit.outline.clone().or_else(|| visit.stitches.clone());
-                                if !on_eye
-                                    && !visit.off
-                                    && let Some(ring) = &visit.outline
-                                {
-                                    piece_apart = Some((i, visit.column, ring.as_ref().clone()));
+                                // (Its outline found now when the list has
+                                // none yet — the stitches still being worked
+                                // out: a click is never lost.)
+                                if !on_eye && !visit.off && visit.entry.is_some() {
+                                    piece_apart = Some((i, visit.column, visit.outline.as_ref().map(|r| r.as_ref().clone())));
                                 }
                             }
                             if resp.hovered()
@@ -5511,7 +5511,17 @@ impl Studio {
         if let Some((i, column, ring)) = piece_apart
             && !cut_clicked
         {
-            self.piece_apart(i, column, ring);
+            let ring = ring.or_else(|| {
+                let info = self.satin_info(i);
+                let (a, b) = info.rails.get(column)?;
+                let mut ring = a.clone();
+                ring.extend(b.iter().rev().copied());
+                Some(ring)
+            });
+            match ring {
+                Some(ring) => self.piece_apart(i, column, ring),
+                None => self.status = tr("Couldn't make that piece its own object: its outline isn't worked out yet — try again in a moment.").into(),
+            }
         }
         if let Some((i, column, was_off)) = piece_eye {
             if was_off {
