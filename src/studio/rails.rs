@@ -1877,7 +1877,20 @@ impl Studio {
         } else {
             (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k)).collect()
         };
-        if std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_built_satin cands={cands:?} picked={picked:?}"); }
+        if std::env::var("TQ_TRACE").is_ok() {
+            println!("TRACE split_built_satin cands={cands:?} picked={picked:?} line {:?} -> {:?}", a, b);
+            for k in 0..self.doc.shapes.len() {
+                let s = &self.doc.shapes[k];
+                let rs = zigzag::design::satin_rails(s);
+                println!("TRACE  shape {k}: built {} rails-param {} hidden {} rail_line {:?} satin_rails {}", built(k), s.params.rails.is_some(), s.params.hidden(), s.params.rail_line, rs.len());
+                for r in rs.iter() {
+                    match r {
+                        Ok(r) => println!("TRACE   a {:?}..{:?} ({}), b {:?}..{:?} ({}), closed {}", r.a.first(), r.a.last(), r.a.len(), r.b.first(), r.b.last(), r.b.len(), r.closed),
+                        Err((_, e)) => println!("TRACE   err {e}"),
+                    }
+                }
+            }
+        }
         if cands.is_empty() {
             return false;
         }
