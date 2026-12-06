@@ -1736,8 +1736,39 @@ impl Studio {
         };
         // The one selected, if it's one; else the topmost the line crosses
         // (a satin built here, the shape it's built on selected).
-        let sel: Vec<usize> = self.sel_indices().into_iter().filter(|&k| built(k)).collect();
-        let cands: Vec<usize> = if !sel.is_empty() { sel } else { (0..self.doc.shapes.len()).rev().filter(|&k| built(k)).collect() };
+        let picked = self.sel_indices();
+        let sel: Vec<usize> = picked.iter().copied().filter(|&k| built(k)).collect();
+        // Something else selected (a filled shape): that's what's cut, not
+        // a satin elsewhere — never reach past her selection.
+        if sel.is_empty() && !picked.is_empty() {
+            return false;
+        }
+        // Only a satin the line really crosses: over both its rails.
+        let crosses = |k: usize| -> bool {
+            let Some(r) = zigzag::design::satin_rails(&self.doc.shapes[k]).into_iter().find_map(|r| r.ok()) else {
+                return false;
+            };
+            let seg_hits = |rail: &[P], closed: bool| -> bool {
+                let n = rail.len();
+                let m = if closed { n } else { n.saturating_sub(1) };
+                (0..m).any(|j| {
+                    let (c, d) = (rail[j], rail[(j + 1) % n]);
+                    let cr = |o: P, u: P, v: P| (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
+                    let (d1, d2) = (cr(a, b, c), cr(a, b, d));
+                    let (d3, d4) = (cr(c, d, a), cr(c, d, b));
+                    (d1 * d2 <= 0.0) && (d3 * d4 <= 0.0)
+                })
+            };
+            seg_hits(&r.a, r.closed) && seg_hits(&r.b, r.closed)
+        };
+        let cands: Vec<usize> = if !sel.is_empty() {
+            sel.into_iter().filter(|&k| crosses(k)).collect()
+        } else {
+            (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k)).collect()
+        };
+        if cands.is_empty() {
+            return false;
+        }
         let mut made = None;
         let done = self.structural(|d| {
             for &k in &cands {
