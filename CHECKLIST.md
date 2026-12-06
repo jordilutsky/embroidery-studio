@@ -33,10 +33,11 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Step | Status |
 | (Hand-digitize this whole job myself in her app on a Claude copy — only after the new build is installed, with her OK) | WAITING for install |
 |---|---|
-| Last 0: split that section in half (Shift+Y), two objects | TO DO (test) |
+| Last 0: split THE WHITE ARENA SATIN (digit-4 (45), the white sweep by the counter — her 5:25 pm picture) in half with Shift+Y. Claude split the outer white border by mistake | TO DO (hand test) |
 | Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | BUILT — test running (her_pump_jack) |
 | Satin border on the inside of the white (N all the way round + Close the loop) | TO DO (test) |
 | Width + grows that border's thickness, same shape, sharp corners | TO DO (test) |
+| Rule (5:25 pm): every build is hand-tested by Claude in her app with her tools before it reaches her | ALWAYS |
 | Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | TO DO (hand test) |
 
 ## Found by Claude hand-digitizing build 76 (5:05–5:16 pm)

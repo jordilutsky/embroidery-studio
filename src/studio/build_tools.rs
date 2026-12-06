@@ -390,9 +390,16 @@ impl Studio {
                         let mut made = Vec::new();
                         if self
                             .structural(|d| {
+                                // (The clicks themselves: the knife reached each
+                                // end 3 units past its point, which a corner
+                                // point's exact cut must not.)
+                                let dir = *b - *a;
+                                let l = dir.len().max(1e-9);
+                                let back = dir * (3.0_f64.min(l / 4.0) / l);
+                                let (ca, cb) = (*a + back, *b - back);
                                 for uid in &hit {
                                     if let Some(i) = d.shapes.iter().position(|s| s.uid == *uid) {
-                                        let got = d.cut_at_wall(i, (*a, *b))?;
+                                        let got = d.cut_at_wall(i, (ca, cb)).or_else(|_| d.cut_at_wall(i, (*a, *b)))?;
                                         made.extend(got.into_iter().map(|k| d.shapes[k].uid));
                                     }
                                 }
