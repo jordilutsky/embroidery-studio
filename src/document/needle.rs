@@ -1207,11 +1207,15 @@ mod tests {
                 let after: Vec<BezPath> = made.iter().map(|&k| d.edit_path(k).unwrap()).collect();
                 // Every point it had: still there, handles and all (on a
                 // curve that's cut, its handles shorten — the curve's the same).
+                // (To a thousandth of a unit — a ten-thousandth of a mm: a
+                // piece written into its group beside the shape is rounded
+                // that finely in the file.)
+                let near = |x: P, y: P| x.dist(y) < 1e-3;
                 for a in before.iter().flat_map(|sp| sp.anchors.iter()) {
-                    let kept = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| b.p.dist(a.p) < 1e-6);
+                    let kept = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| near(b.p, a.p));
                     assert!(kept, "{kind} {what}: point {:?} kept", a.p);
                     if what == "straight through" {
-                        let same = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| b == a || (b.p == a.p && (b.h_in == a.h_in || b.h_out == a.h_out)));
+                        let same = after.iter().flatten().flat_map(|sp| sp.anchors.iter()).any(|b| near(b.p, a.p) && (near(b.h_in, a.h_in) || near(b.h_out, a.h_out)));
                         assert!(same, "{kind} {what}: point {:?} keeps its handles", a.p);
                     }
                 }
