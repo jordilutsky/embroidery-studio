@@ -359,7 +359,6 @@ impl Studio {
         }
         let Some(r) = self.railed() else {
             // An automatic satin: its pieces, to take one over first.
-            if resp.clicked() && std::env::var("TQ_TRACE").is_ok() { println!("TRACE manual fallback, tool {:?}, from {:?}", self.tool, self.view_tools.split_from.is_some()); }
             self.view_tools.rail_from = None;
             self.manual_canvas(ui, resp, painter, rect);
             if self.tool != Tool::Manual && self.railed().is_none() && resp.hovered() {
@@ -1154,7 +1153,6 @@ impl Studio {
     /// between them it's cut along, each part ending on it. Lets go after
     /// each line, for the next.
     fn split_canvas(&mut self, ui: &egui::Ui, resp: &egui::Response, painter: &egui::Painter, rect: Rect, i: usize) {
-        if resp.clicked() && std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_canvas i={i} from={:?}", self.view_tools.split_from.is_some()); }
         self.want_cursor(Glyph::Cross(Some(Icon::Split)));
         let p = crate::theme::pal(ui.ctx());
         let view = self.view;
@@ -1852,8 +1850,16 @@ impl Studio {
             let mid = (r.a[r.a.len() / 2] + r.b[r.b.len() / 2]) * 0.5;
             picked.iter().any(|&p| matches!(&self.doc.shapes[p].geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid)))
         };
-        // Only a satin the line really crosses: over both its rails.
+        // Only a satin the line really crosses: over both its rails. (Its
+        // ends reach a hair past where they were clicked: a click snapped
+        // onto the edge can land a hair inside the rail there.)
+        let (ea, eb) = {
+            let d = b - a;
+            let l = d.len().max(1e-9);
+            (a - d * (1.0 / l), b + d * (1.0 / l))
+        };
         let crosses = |k: usize| -> bool {
+            let (a, b) = (ea, eb);
             let Some(r) = zigzag::design::satin_rails(&self.doc.shapes[k]).into_iter().find_map(|r| r.ok()) else {
                 return false;
             };
@@ -1877,20 +1883,6 @@ impl Studio {
         } else {
             (0..self.doc.shapes.len()).rev().filter(|&k| built(k) && crosses(k)).collect()
         };
-        if std::env::var("TQ_TRACE").is_ok() {
-            println!("TRACE split_built_satin cands={cands:?} picked={picked:?} line {:?} -> {:?}", a, b);
-            for k in 0..self.doc.shapes.len() {
-                let s = &self.doc.shapes[k];
-                let rs = zigzag::design::satin_rails(s);
-                println!("TRACE  shape {k}: built {} rails-param {} hidden {} rail_line {:?} satin_rails {}", built(k), s.params.rails.is_some(), s.params.hidden(), s.params.rail_line, rs.len());
-                for r in rs.iter() {
-                    match r {
-                        Ok(r) => println!("TRACE   a {:?}\nTRACE   b {:?}\nTRACE   closed {}", r.a.iter().map(|p| (p.x.round(), p.y.round())).collect::<Vec<_>>(), r.b.iter().map(|p| (p.x.round(), p.y.round())).collect::<Vec<_>>(), r.closed),
-                        Err((_, e)) => println!("TRACE   err {e}"),
-                    }
-                }
-            }
-        }
         if cands.is_empty() {
             return false;
         }
@@ -1916,7 +1908,6 @@ impl Studio {
             }
             anyhow::bail!("no satin built by hand under the line")
         });
-        if std::env::var("TQ_TRACE").is_ok() { println!("TRACE split_built_satin done={:?} made={made:?}", done.as_ref().err().map(|e| e.to_string())); }
         match (done, made) {
             (Ok(()), Some((_, second))) => {
                 self.view_tools.split_from = None;
