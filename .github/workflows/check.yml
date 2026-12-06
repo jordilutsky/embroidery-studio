@@ -22,6 +22,11 @@ on:
         description: On her design, only the tests whose names contain this
         type: string
         default: ''
+      which_design:
+        description: Her design to test on — claude (1000 Claude's version) or current (her current 1000, as she works in it)
+        type: choice
+        options: [claude, current]
+        default: claude
   push:
     branches-ignore: [main]
     paths-ignore: ['**.md', 'docs/**']
@@ -46,7 +51,7 @@ jobs:
       # secret, never in the repository or the logs.
       - name: Her test design
         env:
-          D1000: ${{ secrets.DESIGN_1000_GZ }}
+          D1000: ${{ inputs.which_design == 'current' && secrets.DESIGN_1000_CURRENT_GZ || secrets.DESIGN_1000_GZ }}
         run: |
           if [ -n "$D1000" ]; then
             printf '%s' "$D1000" | base64 -d | gunzip > "$RUNNER_TEMP/design_1000.svg"
