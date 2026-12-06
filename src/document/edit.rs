@@ -555,6 +555,56 @@ impl Document {
             .collect())
     }
 
+    /// A copy of object `i` right beside it in the file — the same parent
+    /// group, the same transforms, so in the same place on the cloth — and
+    /// sewn right after it. (Not pasted out at the end of the file in a
+    /// group of its own.) Returns the copy's index.
+    pub fn duplicate_beside(&mut self, i: usize) -> Result<usize> {
+        self.sync()?;
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        let (uid, id) = (s.uid, s.id.clone());
+        let (range, text) = {
+            let doc = roxmltree::Document::parse(&self.xml).context("parsing document")?;
+            let by_id = super::elements_by_id(&doc);
+            let n = by_id.get(id.as_str()).ok_or_else(|| anyhow!("element {id} not found"))?;
+            let r = n.range();
+            (r.clone(), self.xml[r].to_string())
+        };
+        let used: HashSet<String> = {
+            let doc = roxmltree::Document::parse(&self.xml).context("parsing document")?;
+            doc.descendants().filter_map(|n| n.attribute("id").map(str::to_string)).collect()
+        };
+        let base = id.rsplit_once("_#").map(|(b, _)| b).unwrap_or(&id).to_string();
+        let mut k = 2;
+        let mut new_id = format!("{base}_#{k}");
+        while used.contains(&new_id) {
+            k += 1;
+            new_id = format!("{base}_#{k}");
+        }
+        let old_attr = format!("id=\"{}\"", xml_escape(&id));
+        let at = text.find(&old_attr).ok_or_else(|| anyhow!("its id isn't on it"))?;
+        let mut copy = text.clone();
+        copy.replace_range(at..at + old_attr.len(), &format!("id=\"{}\"", xml_escape(&new_id)));
+        self.xml.insert_str(range.end, &format!("\n{copy}"));
+        let before: HashSet<usize> = self.shapes.iter().map(|s| s.uid).collect();
+        let (xml, _) = super::prepare_ids(&self.xml, &mut self.next_group)?;
+        self.xml = xml;
+        let map = self.uid_map(&HashMap::new());
+        self.import(&map)?;
+        let j = self
+            .shapes
+            .iter()
+            .position(|s| !before.contains(&s.uid))
+            .ok_or_else(|| anyhow!("couldn't copy it"))?;
+        let ucopy = self.shapes[j].uid;
+        // Sewn right after it.
+        let half = self.shapes.remove(j);
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("the object went away"))?;
+        self.shapes.insert(i + 1, half);
+        self.sync()?;
+        self.shapes.iter().position(|s| s.uid == ucopy).ok_or_else(|| anyhow!("lost"))
+    }
+
     /// Duplicate shapes, offset by `offset`. Returns the copies' indices.
     pub fn duplicate(&mut self, indices: &[usize], offset: P) -> Result<Vec<usize>> {
         let frags = self.copy(indices)?;
