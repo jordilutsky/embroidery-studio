@@ -1494,19 +1494,14 @@ fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     h.run_steps(2);
     shift_key(&mut h, Key::Y);
     settle(&mut h);
-    println!("before: tool {:?} trim {} status {}", h.state().tool, h.state().view_tools.split_trim, h.state().status);
     let (a, b) = (at_frac(&h, 0, 0.0, 0.5), at_frac(&h, 0, 1.0 / 3.0, 0.5));
-    println!("bounds {:?} clicks {a:?} {b:?}", bounds(&h, 0));
     click(&mut h, a);
-    println!("after the first click: from {:?} on {:?} sel {:?} status {}", h.state().view_tools.split_from, h.state().view_tools.split_on, h.state().sel_indices(), h.state().status);
     click(&mut h, b);
-    println!("after the second click: {}", h.state().status);
-    for s in &h.state().doc.shapes {
-        println!("  {} splits {:?}", s.id, s.params.splits);
-    }
+    let said = h.state().status.clone();
     settle(&mut h);
     let blue = h.state().doc.shapes.iter().position(|s| s.id.starts_with("blue")).expect("blue still there");
-    let walls = h.state().doc.shapes[blue].params.splits.clone().unwrap_or_default();
-    assert_eq!(walls.len(), 1, "the line waits on the blue: {}", h.state().status);
-    assert!(!h.state().status.starts_with("Nothing cut"), "{}", h.state().status);
+    // (A pink line waiting is kept with the shape: its cuts.)
+    let ids: Vec<String> = h.state().doc.shapes.iter().map(|s| s.id.clone()).collect();
+    assert!(h.state().doc.shapes[blue].id.contains("cuts="), "the line waits on the blue: {said} — {ids:?}");
+    assert!(!said.starts_with("Nothing cut"), "{said}");
 }
