@@ -324,18 +324,29 @@ impl Studio {
             .collect();
         let mid = path.get(ra).and_then(|r| r.anchors.get(r.anchors.len() / 2)).map(|a| a.p);
         // The shape it was built on: Don't Stitch, under its rail.
+        // (Several Don't Stitch shapes can lie side by side — pieces cut
+        // apart, all off: the one its angle lines' middles are inside,
+        // the most of them; then the one nearest its rail; then the
+        // smallest.)
+        let probes: Vec<P> = rungs.iter().map(|&(a, b)| a.lerp(b, 0.5)).collect();
         let src = mid.and_then(|q| {
-            (0..self.doc.shapes.len()).find(|&i| {
-                let x = &self.doc.shapes[i];
-                x.params.kind == Some(Kind::Skip)
-                    && x.params.rails.is_none()
-                    && match &x.geometry {
-                        zigzag::svg::Geometry::Fill { rings, rule } => {
-                            zigzag::geom::point_inside(rings, *rule, q) || nearest(rings, q).is_some_and(|n| n.1 < 30.0)
-                        }
-                        _ => false,
+            (0..self.doc.shapes.len())
+                .filter_map(|i| {
+                    let x = &self.doc.shapes[i];
+                    if x.params.kind != Some(Kind::Skip) || x.params.rails.is_some() {
+                        return None;
                     }
-            })
+                    let zigzag::svg::Geometry::Fill { rings, rule } = &x.geometry else { return None };
+                    let gap = if zigzag::geom::point_inside(rings, *rule, q) { 0.0 } else { nearest(rings, q).map_or(f64::INFINITY, |n| n.1) };
+                    if gap >= 30.0 {
+                        return None;
+                    }
+                    let inside = probes.iter().filter(|&&p| zigzag::geom::point_inside(rings, *rule, p)).count();
+                    let area: f64 = rings.iter().map(|r| zigzag::boolean::ring_area(r).abs()).sum();
+                    Some((i, inside, gap, area))
+                })
+                .max_by(|a, b| a.1.cmp(&b.1).then(b.2.total_cmp(&a.2)).then(b.3.total_cmp(&a.3)))
+                .map(|c| c.0)
         });
         let Some(src) = src else {
             self.status = tr("Couldn't find the shape it was built on.").into();
