@@ -324,11 +324,10 @@ impl Studio {
             .collect();
         let mid = path.get(ra).and_then(|r| r.anchors.get(r.anchors.len() / 2)).map(|a| a.p);
         // The shape it was built on: Don't Stitch, under its rail.
-        // (Several Don't Stitch shapes can lie side by side — pieces cut
-        // apart, all off: the one its angle lines' middles are inside,
-        // the most of them; then the one nearest its rail; then the
-        // smallest.)
-        let probes: Vec<P> = rungs.iter().map(|&(a, b)| a.lerp(b, 0.5)).collect();
+        // (Several Don't Stitch shapes can lie side by side or on top of
+        // each other — pieces cut apart, all off: the one whose outline
+        // its rails run along, nearest on average.)
+        let along: Vec<P> = rails.iter().flat_map(|l| l.iter().step_by(4).copied()).collect();
         let src = mid.and_then(|q| {
             (0..self.doc.shapes.len())
                 .filter_map(|i| {
@@ -337,15 +336,13 @@ impl Studio {
                         return None;
                     }
                     let zigzag::svg::Geometry::Fill { rings, rule } = &x.geometry else { return None };
-                    let gap = if zigzag::geom::point_inside(rings, *rule, q) { 0.0 } else { nearest(rings, q).map_or(f64::INFINITY, |n| n.1) };
-                    if gap >= 30.0 {
+                    if !zigzag::geom::point_inside(rings, *rule, q) && !nearest(rings, q).is_some_and(|n| n.1 < 30.0) {
                         return None;
                     }
-                    let inside = probes.iter().filter(|&&p| zigzag::geom::point_inside(rings, *rule, p)).count();
-                    let area: f64 = rings.iter().map(|r| zigzag::boolean::ring_area(r).abs()).sum();
-                    Some((i, inside, gap, area))
+                    let off: f64 = along.iter().filter_map(|&p| nearest(rings, p).map(|n| n.1)).sum::<f64>() / along.len().max(1) as f64;
+                    Some((i, off))
                 })
-                .max_by(|a, b| a.1.cmp(&b.1).then(b.2.total_cmp(&a.2)).then(b.3.total_cmp(&a.3)))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|c| c.0)
         });
         let Some(src) = src else {
