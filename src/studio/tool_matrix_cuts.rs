@@ -1458,20 +1458,24 @@ fn y_wall_dragged_in_its_middle_curves_even_unselected() {
     let mut h = harness(&shape_svg("sq_fill", "M20 20 L80 20 L80 80 L20 80 Z"));
     key(&mut h, Key::Y);
     settle(&mut h);
-    click(&mut h, P::new(20.0, 50.0));
-    click(&mut h, P::new(80.0, 50.0));
+    let (lo, hi) = bounds(&h, 0);
+    let y = (lo.y + hi.y) / 2.0;
+    click(&mut h, P::new(lo.x, y));
+    click(&mut h, P::new(hi.x, y));
     settle(&mut h);
     let walls = |h: &Harness<'_, Studio>| h.state().doc.shapes[0].params.splits.clone().unwrap_or_default();
     assert_eq!(walls(&h).len(), 1, "a wall: {}", h.state().status);
     h.state_mut().set_selection(&[]);
     h.run_steps(2);
     settle(&mut h);
-    drag_path(&mut h, &[P::new(50.0, 50.0), P::new(50.0, 40.0), P::new(50.0, 35.0)]);
+    let x = (lo.x + hi.x) / 2.0;
+    let tall = hi.y - lo.y;
+    drag_path(&mut h, &[P::new(x, y), P::new(x, y - tall * 0.15), P::new(x, y - tall * 0.25)]);
     settle(&mut h);
     // (Bent: the wall now passes well above where it was straight.)
     let w = walls(&h);
     let top = w.iter().flat_map(|l| [l[1] * 10.0, l[3] * 10.0]).fold(f64::INFINITY, f64::min);
-    assert!(top < 46.0, "the wall bent up: {w:?}");
+    assert!(top < y - tall * 0.08, "the wall bent up from {y}: {w:?}");
 }
 
 /// Shift+Y point to point with nothing selected, from an edge two shapes
@@ -1491,9 +1495,9 @@ fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     shift_key(&mut h, Key::Y);
     settle(&mut h);
     println!("before: tool {:?} trim {} status {}", h.state().tool, h.state().view_tools.split_trim, h.state().status);
-    click(&mut h, P::new(20.0, 50.0));
+    click(&mut h, P::new(200.0, 500.0));
     println!("after the first click: from {:?} on {:?} sel {:?} status {}", h.state().view_tools.split_from, h.state().view_tools.split_on, h.state().sel_indices(), h.state().status);
-    click(&mut h, P::new(40.0, 50.0));
+    click(&mut h, P::new(400.0, 500.0));
     println!("after the second click: {}", h.state().status);
     for s in &h.state().doc.shapes {
         println!("  {} splits {:?}", s.id, s.params.splits);
