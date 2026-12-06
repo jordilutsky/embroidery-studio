@@ -4767,12 +4767,6 @@ impl Studio {
                             );
                             // Pointed at, or clicked (it stays lit): the piece
                             // lit on the canvas.
-                            if std::env::var_os("TQ_TRACE").is_some() && (resp.clicked() || resp.drag_started() || resp.is_pointer_button_down_on()) {
-                                eprintln!(
-                                    "TQ piece row: clicked={} drag_started={} down_on={} on_eye={on_eye} off={} entry={} outline={} stitches={}",
-                                    resp.clicked(), resp.drag_started(), resp.is_pointer_button_down_on(), visit.off, visit.entry.is_some(), visit.outline.is_some(), visit.stitches.is_some()
-                                );
-                            }
                             if resp.clicked() {
                                 self.dock_ui.piece_lit = visit.outline.clone().or_else(|| visit.stitches.clone());
                                 // (Its outline found now when the list has
@@ -4788,7 +4782,7 @@ impl Studio {
                                     // the canvas, and she's told how it comes
                                     // apart.)
                                     self.status = tr!(
-                                        "Section {n} is one stretch of this object's stitching (between thread cuts), lit on the canvas — not a piece of its own. To make it its own object, cut it off with Shift+Y.",
+                                        "Section {n} is one stretch of this object's stitching (between thread cuts), not a piece of its own. To make it its own object, cut it off with Shift+Y.",
                                         n = k + 1
                                     );
                                 }
@@ -5525,9 +5519,6 @@ impl Studio {
         }
         // A piece's eye: hide it on the canvas (or show it again). One
         // switched off by an older version is switched back on.
-        if std::env::var_os("TQ_TRACE").is_some() && piece_apart.is_some() {
-            eprintln!("TQ piece_apart set, cut_clicked={cut_clicked}");
-        }
         if piece_apart.is_some() && cut_clicked {
             self.status = tr("That click was on the red cut line above the piece: click the piece's row itself.").into();
         }
