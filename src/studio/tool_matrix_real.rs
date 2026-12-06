@@ -1319,6 +1319,9 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
             many.push(i);
         }
     }
+    // (Her borders first — continuous-base-2, digit-3's, is the one she
+    // clicks by hand.)
+    many.sort_by_key(|&i| !h.state().names.get(i).is_some_and(|n| n.starts_with("continuous-base")));
     println!("{} objects sewn in pieces", many.len());
     let mut tried = 0;
     let mut problems: Vec<String> = Vec::new();
