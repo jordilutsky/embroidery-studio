@@ -1526,16 +1526,24 @@ fn shift_y_through_a_fan_satin_halves_it_into_two_columns() {
         h.run_steps(2);
         shift_key(&mut h, Key::Y);
         settle(&mut h);
-        click(&mut h, P::new(240.0, 420.0));
-        click(&mut h, P::new(420.0, 240.0));
+        // (Where a point of the drawing, in mm, is: the outer L's box is
+        // 20..52 mm both ways.)
+        let r = zigzag::design::satin_rails(&h.state().doc.shapes[i]).into_iter().find_map(|r| r.ok()).unwrap();
+        let (lo, hi) = r.b.iter().fold((P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN)), |(lo, hi), z| {
+            (P::new(lo.x.min(z.x), lo.y.min(z.y)), P::new(hi.x.max(z.x), hi.y.max(z.y)))
+        });
+        let at = |x: f64, y: f64| P::new(lo.x + (x - 20.0) / 32.0 * (hi.x - lo.x), lo.y + (y - 20.0) / 32.0 * (hi.y - lo.y));
+        click(&mut h, at(24.0, 42.0));
+        click(&mut h, at(42.0, 24.0));
         settle(&mut h);
         assert_eq!(by_hand(&h), 2, "selected {selected}: halved: {}", h.state().status);
         let pieces: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&k| h.state().doc.shapes[k].params.rails.is_some()).collect();
         let boxes: Vec<(P, P)> = pieces.iter().map(|&k| bounds(&h, k)).collect();
         // The inside half reaches half way out (36 mm), the outside one all
         // the way (52 mm).
-        assert!(boxes.iter().any(|(_, hi)| hi.x < 390.0 && hi.y < 390.0), "selected {selected}: an inside half: {boxes:?}");
-        assert!(boxes.iter().any(|(_, hi)| hi.x > 500.0 && hi.y > 500.0), "selected {selected}: an outside half: {boxes:?}");
+        let (inner, outer) = (at(39.0, 39.0), at(50.0, 50.0));
+        assert!(boxes.iter().any(|(_, b)| b.x < inner.x && b.y < inner.y), "selected {selected}: an inside half: {boxes:?}");
+        assert!(boxes.iter().any(|(_, b)| b.x > outer.x && b.y > outer.y), "selected {selected}: an outside half: {boxes:?}");
         for _ in 0..3 {
             esc(&mut h);
         }

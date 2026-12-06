@@ -2541,10 +2541,16 @@ mod tests {
         assert!((w - 113.1).abs() < 3.0, "{w}");
         let r = crate::design::satin_rails(&d.shapes[i]).into_iter().find_map(|r| r.ok()).unwrap();
         let ring: Vec<P> = r.a.iter().copied().chain(r.b.iter().rev().copied()).collect();
+        // (Where a point of the drawing, in mm, is: the outer L's box is
+        // 20..28 mm both ways.)
+        let (lo, hi) = r.b.iter().fold((P::new(f64::MAX, f64::MAX), P::new(f64::MIN, f64::MIN)), |(lo, hi), z| {
+            (P::new(lo.x.min(z.x), lo.y.min(z.y)), P::new(hi.x.max(z.x), hi.y.max(z.y)))
+        });
+        let at = |x: f64, y: f64| P::new(lo.x + (x - 20.0) / 8.0 * (hi.x - lo.x), lo.y + (y - 20.0) / 8.0 * (hi.y - lo.y));
         // Through the middle, corner to corner of the inside.
-        let (p, q) = (P::new(210.0, 245.0), P::new(245.0, 210.0));
+        let (p, q) = (at(21.0, 24.5), at(24.5, 21.0));
         assert!(d.line_lies_along(i, p, q), "through its inside: lengthwise");
-        assert!(!d.line_lies_along(i, P::new(205.0, 205.0), P::new(270.0, 270.0)), "out from the corner, as its angle lines: not");
+        assert!(!d.line_lies_along(i, at(20.5, 20.5), at(27.0, 27.0)), "out from the corner, as its angle lines: not");
         let (x, y) = d.split_lengthwise(i, p, q).unwrap();
         assert_ne!(x, y);
         assert_eq!(d.shapes.iter().filter(|s| s.params.rails.is_some()).count(), 2);
