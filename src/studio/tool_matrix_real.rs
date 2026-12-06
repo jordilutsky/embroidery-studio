@@ -1909,3 +1909,53 @@ fn no_satin_piece_in_her_design_is_a_speck() {
     // it its own object and Cmd+Z both work; more than that would be new.)
     assert!(specks.len() <= 1, "{} specks:\n{}", specks.len(), specks.join("\n"));
 }
+
+/// Layers, on her design: her border continuous-base-2 (digit-3's) is sewn
+/// in stretches between thread cuts, listed 1, 2, 3…; clicking one (not its
+/// eye or cut line) always answers — it says what the stretch is and how to
+/// cut it off — never nothing.
+#[test]
+fn a_section_row_of_her_border_answers_when_clicked() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    for _ in 0..40 {
+        h.run_steps(5);
+        if !h.state().design.satin_columns.is_empty() {
+            break;
+        }
+    }
+    let Some(i) = h.state().names.iter().position(|n| n == "continuous-base-2") else {
+        println!("no continuous-base-2 in her design: skipped");
+        return;
+    };
+    let uid = h.state().doc.shapes[i].uid;
+    h.state_mut().set_selection(&[i]);
+    h.state_mut().dock_ui.open_texts.insert(uid);
+    h.run_steps(6);
+    let visits = h.state().piece_visits(i);
+    println!("continuous-base-2: {} rows, satin pieces {}", visits.len(), visits.iter().filter(|v| v.entry.is_some()).count());
+    let left = h.state().canvas_rect.right() - 5.0;
+    let row = h
+        .query_all_by_label("Piece 2")
+        .map(|n| n.rect())
+        .find(|r| r.left() > left && r.bottom() < 990.0);
+    let Some(r) = row else {
+        panic!("its rows aren't on screen");
+    };
+    let n0 = h.state().doc.shapes.len();
+    let at = egui::pos2(r.center().x + 20.0, r.center().y + 3.0);
+    h.state_mut().status.clear();
+    h.hover_at(at);
+    h.run_steps(1);
+    h.drag_at(at);
+    h.run_steps(1);
+    h.drop_at(at);
+    h.run_steps(4);
+    let n1 = h.state().doc.shapes.len();
+    let said = h.state().status.clone();
+    println!("clicked row 2: objects {n0} → {n1}, said: {said}");
+    assert!(!said.is_empty(), "clicking a section row said nothing and did {}", if n1 == n0 { "nothing" } else { "something" });
+}

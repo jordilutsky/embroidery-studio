@@ -4782,6 +4782,15 @@ impl Studio {
                                     self.status = tr("That piece is switched off: click its eye to sew it again first.").into();
                                 } else if !on_eye && visit.entry.is_some() {
                                     piece_apart = Some((i, visit.column, visit.outline.as_ref().map(|r| r.as_ref().clone())));
+                                } else if !on_eye {
+                                    // (A stretch of its stitching between two
+                                    // thread cuts, not a satin piece: lit on
+                                    // the canvas, and she's told how it comes
+                                    // apart.)
+                                    self.status = tr!(
+                                        "Section {n} is one stretch of this object's stitching (between thread cuts), lit on the canvas — not a piece of its own. To make it its own object, cut it off with Shift+Y.",
+                                        n = k + 1
+                                    );
                                 }
                             }
                             if resp.hovered()
