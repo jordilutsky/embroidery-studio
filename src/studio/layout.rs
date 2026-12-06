@@ -2485,6 +2485,16 @@ impl Studio {
             b.width() / 10.0,
             b.height() / 10.0,
         ];
+        // (A field being typed in belongs to what was selected then: when
+        // the selection changes, it's dropped — never put on the next one
+        // picked as the field lets go of the keys.)
+        let picked: Vec<usize> = self.sel_indices().iter().filter_map(|&k| self.doc.shapes.get(k).map(|s| s.uid)).collect();
+        let picked_id = egui::Id::new("transform fields: picked");
+        let switched = ui.data(|d| d.get_temp::<Vec<usize>>(picked_id)).is_some_and(|p| p != picked);
+        ui.data_mut(|d| d.insert_temp(picked_id, picked));
+        if switched {
+            self.layout.fields = None;
+        }
         let mut f = self.layout.fields.unwrap_or(now);
         let mut commit: Option<[f64; 4]> = None;
         let mut interacting = false;
@@ -2674,7 +2684,7 @@ impl Studio {
             return;
         }
         self.layout.fields = if interacting { Some(f) } else { None };
-        if let Some(t) = commit {
+        if let Some(t) = commit.filter(|_| !switched) {
             let m = panel_transform(
                 &b,
                 refp,
