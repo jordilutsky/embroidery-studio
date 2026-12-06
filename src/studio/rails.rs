@@ -1926,10 +1926,23 @@ impl Studio {
                 // ones side by side, as Wilcom's knife does): lengthwise;
                 // across it: cut there. Whichever the line does.
                 let along = d.line_lies_along(k, a, b);
+                // (Each try starts from the design as it was: one that fails
+                // half-way never leaves a half-made piece for the next.)
+                let start = d.clone();
+                let lengthwise = |d: &mut zigzag::document::Document| {
+                    let r = d.split_lengthwise(k, a, b);
+                    if r.is_err() { *d = start.clone(); }
+                    r
+                };
+                let across = |d: &mut zigzag::document::Document| {
+                    let r = d.cut_satin(k, a, b);
+                    if r.is_err() { *d = start.clone(); }
+                    r
+                };
                 let tried = if along {
-                    d.split_lengthwise(k, a, b).or_else(|_| d.cut_satin(k, a, b))
+                    lengthwise(d).or_else(|_| across(d))
                 } else {
-                    d.cut_satin(k, a, b).or_else(|_| d.split_lengthwise(k, a, b))
+                    across(d).or_else(|_| lengthwise(d))
                 };
                 if let Ok((x, y)) = tried {
                     if trim {
