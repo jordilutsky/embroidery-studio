@@ -4772,7 +4772,9 @@ impl Studio {
                                 // (Its outline found now when the list has
                                 // none yet — the stitches still being worked
                                 // out: a click is never lost.)
-                                if !on_eye && !visit.off && visit.entry.is_some() {
+                                if !on_eye && visit.off {
+                                    self.status = tr("That piece is switched off: click its eye to sew it again first.").into();
+                                } else if !on_eye && visit.entry.is_some() {
                                     piece_apart = Some((i, visit.column, visit.outline.as_ref().map(|r| r.as_ref().clone())));
                                 }
                             }
@@ -5508,6 +5510,9 @@ impl Studio {
         }
         // A piece's eye: hide it on the canvas (or show it again). One
         // switched off by an older version is switched back on.
+        if piece_apart.is_some() && cut_clicked {
+            self.status = tr("That click was on the red cut line above the piece: click the piece's row itself.").into();
+        }
         if let Some((i, column, ring)) = piece_apart
             && !cut_clicked
         {

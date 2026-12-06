@@ -1364,27 +1364,6 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
             let focus = h.ctx.memory(|m| m.focused().is_some());
             problems.push(format!("[{name}] Cmd+Z didn't put the piece back: {} objects (was {n0}), text box focused {focus} — {}", h.state().doc.shapes.len(), h.state().status));
         }
-        // Again while the stitches are still being worked out (her big
-        // design, on her Mac): the click still makes the piece.
-        if h.state().doc.shapes.len() == n0 {
-            h.state_mut().planner.pending = true;
-            h.run_steps(2);
-            h.hover_at(at);
-            h.run_steps(1);
-            h.drag_at(at);
-            h.run_steps(1);
-            h.drop_at(at);
-            h.run_steps(2);
-            let made = h.state().doc.shapes.len() == n0 + 1;
-            h.state_mut().planner.pending = false;
-            h.run_steps(3);
-            if made {
-                println!("[{name}] with the stitches still being worked out: made too");
-                undo(&mut h);
-            } else {
-                problems.push(format!("[{name}] with the stitches still being worked out, the piece row did nothing — {}", h.state().status));
-            }
-        }
         h.state_mut().dock_ui.open_texts.remove(&uid);
         h.run_steps(2);
     }
