@@ -339,6 +339,25 @@ impl Studio {
         {
             self.select_index(Some(k));
         }
+        // N, nothing selected, a click inside a satin built from scratch:
+        // back into it, to add angle lines (as with it selected) — not a
+        // rail line started on top of it.
+        if n_tool
+            && !cutting
+            && self.sel_indices().is_empty()
+            && resp.clicked()
+            && let Some(at) = resp.interact_pointer_pos().map(|q| self.view.to_design(rect, q))
+            && let Some(k) = (0..self.doc.shapes.len()).rev().find(|&k| {
+                let s = &self.doc.shapes[k];
+                s.params.rails.is_some()
+                    && s.id.contains("scratch")
+                    && !s.params.hidden()
+                    && zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, at))
+            })
+            && self.carry_on_stroke(k)
+        {
+            return;
+        }
         if self.tool == Tool::Rails && !on_satin && (cutting || target.is_none()) {
             self.free_rails_canvas(ui, resp, painter, rect, cutting);
             return;

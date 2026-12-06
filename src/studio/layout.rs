@@ -1884,10 +1884,18 @@ impl Studio {
                     .map(|j| (r[j] + r[n - 1 - j]) * 0.5)
                     .find(|&q| zigzag::geom::point_inside(rings, *rule, q));
             }
-            let (ra, _) = s.params.rails?;
+            // (Halfway between its two rails' middles: a rail runs along
+            // the shape's edge, where "inside" is a coin toss.)
+            let (ra, rb) = s.params.rails?;
             let path = d.edit_path(k).ok()?;
-            let r = path.get(ra as usize - 1)?;
-            r.anchors.get(r.anchors.len() / 2).map(|a| a.p)
+            let mid = |r: u32| -> Option<P> {
+                let r = path.get((r as usize).checked_sub(1)?)?;
+                r.anchors.get(r.anchors.len() / 2).map(|a| a.p)
+            };
+            match (mid(ra), mid(rb)) {
+                (Some(a), Some(b)) => Some((a + b) * 0.5),
+                (a, b) => a.or(b),
+            }
         };
         let under = |d: &zigzag::document::Document, q: P| -> Option<usize> {
             (0..d.shapes.len()).find(|&i| {
