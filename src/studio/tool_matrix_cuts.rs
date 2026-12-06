@@ -1505,3 +1505,42 @@ fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     assert!(h.state().doc.shapes[blue].id.contains("cuts="), "the line waits on the blue: {said} — {ids:?}");
     assert!(!said.starts_with("Nothing cut"), "{said}");
 }
+
+/// Her pump-jack arm's corner (Dec 6): a fan-shaped satin built by hand —
+/// one rail all but a point (the inside corner), the other the outer L,
+/// its angle lines spreading out from the corner — too wide. Shift+Y,
+/// a click on each side of its inside, through the middle: two satins
+/// side by side, each half as wide (Wilcom's split). Selected or not.
+#[test]
+fn shift_y_through_a_fan_satin_halves_it_into_two_columns() {
+    const FAN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="corner satin rails=1+2" d="M 19.8 20.2 L 20.2 19.8 M 20 52 L 52 52 L 52 20 M 20 19.7 L 20 52.4 M 19.866 19.732 L 36.179 52.358 M 19.788 19.788 L 52.283 52.283 M 19.732 19.866 L 52.358 36.179 M 19.7 20 L 52.4 20" fill="none" stroke="#000" stroke-width="0.5"/>
+    </svg>"##;
+    for selected in [true, false] {
+        let mut h = harness(FAN);
+        assert_eq!(by_hand(&h), 1, "a satin built by hand");
+        let i = h.state().doc.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        assert!(h.state().doc.fan_width(i).is_some(), "a fan");
+        h.state_mut().set_selection(if selected { &[i][..] } else { &[][..] });
+        h.run_steps(2);
+        shift_key(&mut h, Key::Y);
+        settle(&mut h);
+        click(&mut h, P::new(240.0, 420.0));
+        click(&mut h, P::new(420.0, 240.0));
+        settle(&mut h);
+        assert_eq!(by_hand(&h), 2, "selected {selected}: halved: {}", h.state().status);
+        let pieces: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&k| h.state().doc.shapes[k].params.rails.is_some()).collect();
+        let boxes: Vec<(P, P)> = pieces.iter().map(|&k| bounds(&h, k)).collect();
+        // The inside half reaches half way out (36 mm), the outside one all
+        // the way (52 mm).
+        assert!(boxes.iter().any(|(_, hi)| hi.x < 390.0 && hi.y < 390.0), "selected {selected}: an inside half: {boxes:?}");
+        assert!(boxes.iter().any(|(_, hi)| hi.x > 500.0 && hi.y > 500.0), "selected {selected}: an outside half: {boxes:?}");
+        for _ in 0..3 {
+            esc(&mut h);
+        }
+        settle(&mut h);
+        for &k in &pieces {
+            assert_eq!(columns_of(&h, k), 1, "selected {selected}: piece {k} sewn as one column");
+        }
+    }
+}

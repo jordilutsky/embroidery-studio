@@ -186,6 +186,11 @@ impl Document {
     /// first — a wall — and only the stretch the line runs along is split
     /// in two. The rest stays one column, as it was.)
     fn split_lengthwise_in(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        // (A fan — one rail all but a point, its angle lines spread out from
+        // there, as at an arm's corner: halved, every stitch, Wilcom's way.)
+        if self.fan_width(i).is_some() {
+            return self.halve_lengthwise_in(i);
+        }
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
         if s.params.rails.is_some() && s.params.kind == Some(Kind::Satin)
             && let Some(r) = crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())
@@ -265,8 +270,6 @@ impl Document {
         if line.len() < 2 {
             bail!("draw the line along the satin, from near one end to near the other");
         }
-        let mut first: BezPath = vec![rail(&r.a), rail(&line)];
-        let mut second: BezPath = vec![rail(&line), rail(&r.b)];
         // Its angle lines, each cut where it crosses the line: one half to
         // each column (a ladder either side).
         let (ra, rb) = s.params.rails.map_or((0, 1), |(x, y)| (x as usize - 1, y as usize - 1));
@@ -287,6 +290,7 @@ impl Document {
         };
         let near_a = |x: P| r.a.iter().map(|q| q.dist(x)).fold(f64::INFINITY, f64::min);
         let near_b = |x: P| r.b.iter().map(|q| q.dist(x)).fold(f64::INFINITY, f64::min);
+        let mut cuts = Vec::new();
         for (k, sp) in path.iter().enumerate() {
             if k == ra || k == rb || sp.anchors.len() < 2 {
                 continue;
@@ -295,11 +299,26 @@ impl Document {
             // (Its end on the first rail first.)
             let (u, v) = if near_a(u) + near_b(v) <= near_a(v) + near_b(u) { (u, v) } else { (v, u) };
             if let Some(m) = crossing(u, v) {
-                first.push(open(&[u, m]));
-                second.push(open(&[m, v]));
+                cuts.push((u, m, v));
             }
         }
-        let uid = s.uid;
+        self.split_on_line(i, &r, &line, &cuts)
+    }
+
+    /// The end of a lengthwise split, whatever the middle line: satin `i`
+    /// (its column `r`) made two side by side, the first between its first
+    /// rail and `line`, the second between `line` and its second rail, and
+    /// each angle line `(u, m, v)` cut at `m` (on the line), `u`..`m` to the
+    /// first and `m`..`v` to the second. The second is a copy of the
+    /// object, in its group and next in the sewing order.
+    fn split_on_line(&mut self, i: usize, r: &Rails, line: &[P], cuts: &[(P, P, P)]) -> Result<(usize, usize)> {
+        let mut first: BezPath = vec![rail(&r.a), rail(line)];
+        let mut second: BezPath = vec![rail(line), rail(&r.b)];
+        for &(u, m, v) in cuts {
+            first.push(open(&[u, m]));
+            second.push(open(&[m, v]));
+        }
+        let uid = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?.uid;
         let j = self.duplicate_beside(i)?;
         let uid_j = self.shapes[j].uid;
         let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
@@ -313,6 +332,146 @@ impl Document {
         Ok((find(self, uid)?, find(self, uid_j)?))
     }
 
+
+    /// Hand-built satin `i` split lengthwise into two side by side of equal
+    /// width: the new rail between them runs through the middle of every
+    /// stitch (each angle line's middle, and between them half way across
+    /// from rail to rail), so every stitch is halved, and each angle line is
+    /// cut there, a half to each. The halves never overlap and never leave
+    /// the satin. All or nothing. Returns both.
+    pub fn halve_lengthwise(&mut self, i: usize) -> Result<(usize, usize)> {
+        let mut next = self.clone();
+        let made = next.halve_lengthwise_in(i)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn halve_lengthwise_in(&mut self, i: usize) -> Result<(usize, usize)> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if s.params.rails.is_none() || s.params.kind != Some(Kind::Satin) {
+            bail!("select a hand-built satin (Manual, O, makes one)");
+        }
+        let r = crate::design::satin_rails(s)
+            .into_iter()
+            .find_map(|r| r.ok())
+            .ok_or_else(|| anyhow!("no column"))?;
+        if r.closed {
+            bail!("a ring can't be split lengthwise yet");
+        }
+        let (ra, rb) = s.params.rails.map_or((0, 1), |(x, y)| (x as usize - 1, y as usize - 1));
+        let path = self.edit_path(i)?;
+        // How far along each rail its points are.
+        let cum = |rail: &[P]| -> Vec<f64> {
+            let mut c = vec![0.0];
+            for w in rail.windows(2) {
+                c.push(c.last().unwrap() + w[0].dist(w[1]));
+            }
+            c
+        };
+        let (ca, cb) = (cum(&r.a), cum(&r.b));
+        let (la, lb) = (*ca.last().unwrap(), *cb.last().unwrap());
+        // How far along a rail the point on it nearest `x` is.
+        let arc_of = |rail: &[P], c: &[f64], x: P| -> f64 {
+            let mut best = (f64::INFINITY, 0.0);
+            for (k, w) in rail.windows(2).enumerate() {
+                let e = w[1] - w[0];
+                let l2 = e.x * e.x + e.y * e.y;
+                let t = if l2 > 1e-12 { (((x - w[0]).x * e.x + (x - w[0]).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let d = w[0].lerp(w[1], t).dist(x);
+                if d < best.0 {
+                    best = (d, c[k] + t * (c[k + 1] - c[k]));
+                }
+            }
+            best.1
+        };
+        // The point that far along a rail.
+        let point_at = |rail: &[P], c: &[f64], at: f64| -> P {
+            let at = at.clamp(0.0, *c.last().unwrap());
+            let k = (1..c.len()).find(|&k| c[k] >= at).unwrap_or(c.len() - 1);
+            let span = c[k] - c[k - 1];
+            if span < 1e-12 { rail[k] } else { rail[k - 1].lerp(rail[k], (at - c[k - 1]) / span) }
+        };
+        let mid_of = |sa: f64, sb: f64| (point_at(&r.a, &ca, sa) + point_at(&r.b, &cb, sb)) * 0.5;
+        let near = |rail: &[P], x: P| rail.iter().map(|q| q.dist(x)).fold(f64::INFINITY, f64::min);
+        // Its angle lines: their ends, and where on each rail they are.
+        let mut rungs: Vec<(f64, f64, P, P)> = Vec::new();
+        for (k, sp) in path.iter().enumerate() {
+            if k == ra || k == rb || sp.anchors.len() < 2 {
+                continue;
+            }
+            let (u, v) = (sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p);
+            let (u, v) = if near(&r.a, u) + near(&r.b, v) <= near(&r.a, v) + near(&r.b, u) { (u, v) } else { (v, u) };
+            rungs.push((arc_of(&r.a, &ca, u), arc_of(&r.b, &cb, v), u, v));
+        }
+        // The stitches' pairings down the column, ends included, in order
+        // along its longer rail (a fan's short rail is all one place).
+        let by_b = lb >= la;
+        let mut stops: Vec<(f64, f64)> = rungs.iter().map(|x| (x.0, x.1)).collect();
+        stops.push((0.0, 0.0));
+        stops.push((la, lb));
+        stops.sort_by(|x, y| if by_b { x.1.total_cmp(&y.1) } else { x.0.total_cmp(&y.0) });
+        let (mut ha, mut hb) = (0.0f64, 0.0f64);
+        for x in stops.iter_mut() {
+            ha = ha.max(x.0);
+            hb = hb.max(x.1);
+            *x = (ha, hb);
+        }
+        // The middle line: half way across at every pairing, and between
+        // them at each corner of either rail.
+        let mut line: Vec<P> = Vec::new();
+        for w in stops.windows(2) {
+            let ((s0, t0), (s1, t1)) = (w[0], w[1]);
+            line.push(mid_of(s0, t0));
+            let mut fs: Vec<f64> = Vec::new();
+            if s1 - s0 > 1e-6 {
+                fs.extend(ca.iter().filter(|&&c| c > s0 && c < s1).map(|&c| (c - s0) / (s1 - s0)));
+            }
+            if t1 - t0 > 1e-6 {
+                fs.extend(cb.iter().filter(|&&c| c > t0 && c < t1).map(|&c| (c - t0) / (t1 - t0)));
+            }
+            fs.sort_by(|x, y| x.total_cmp(y));
+            for f in fs {
+                line.push(mid_of(s0 + (s1 - s0) * f, t0 + (t1 - t0) * f));
+            }
+        }
+        line.push(mid_of(la, lb));
+        line.dedup_by(|x, y| x.dist(*y) < 0.5);
+        if line.len() < 2 {
+            bail!("this satin is too small to halve");
+        }
+        // Each angle line cut where it meets the middle line.
+        let on_line = |x: P| -> P {
+            line.windows(2)
+                .map(|w| {
+                    let e = w[1] - w[0];
+                    let l2 = e.x * e.x + e.y * e.y;
+                    let t = if l2 > 1e-12 { (((x - w[0]).x * e.x + (x - w[0]).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                    w[0].lerp(w[1], t)
+                })
+                .min_by(|p, q| p.dist(x).total_cmp(&q.dist(x)))
+                .unwrap_or(x)
+        };
+        let cuts: Vec<(P, P, P)> = rungs.iter().map(|&(sa, sb, u, v)| (u, on_line(mid_of(sa, sb)), v)).collect();
+        self.split_on_line(i, &r, &line, &cuts)
+    }
+
+    /// A fan: hand-built satin `i` with one rail all but a point (shorter
+    /// than ~30% of how wide it gets), its angle lines spreading out from
+    /// there — an arm's corner. How wide it gets at its widest, if so.
+    pub fn fan_width(&self, i: usize) -> Option<f64> {
+        let s = self.shapes.get(i)?;
+        if s.params.rails.is_none() || s.params.kind != Some(Kind::Satin) {
+            return None;
+        }
+        let r = crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())?;
+        if r.closed {
+            return None;
+        }
+        let (la, lb) = (crate::geom::polyline_length(&r.a), crate::geom::polyline_length(&r.b));
+        let (short, long) = if la <= lb { (&r.a, &r.b) } else { (&r.b, &r.a) };
+        let width = long.iter().map(|&x| dist_to_line(short, x)).fold(0.0, f64::max);
+        (width > 1.0 && la.min(lb) < width * 0.3).then_some(width)
+    }
 
     /// Whether the line from `p` to `q` runs along hand-built satin `i`
     /// (lengthwise) rather than across it from rail to rail.
@@ -347,6 +506,22 @@ impl Document {
         let Some(r) = self.shapes.get(i).and_then(|s| crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())) else {
             return false;
         };
+        // A fan (one rail all but a point): any line through its inside
+        // that doesn't head out from the point, as its angle lines do.
+        if let Some(width) = self.fan_width(i) {
+            let (la, lb) = (crate::geom::polyline_length(&r.a), crate::geom::polyline_length(&r.b));
+            let short = if la <= lb { &r.a } else { &r.b };
+            let pivot = short.iter().fold(P::new(0.0, 0.0), |acc, &x| acc + x) * (1.0 / short.len() as f64);
+            let ring: Vec<P> = r.a.iter().copied().chain(r.b.iter().rev().copied()).collect();
+            let ring = [ring];
+            let inside = (0..=20)
+                .filter(|&k| crate::geom::point_inside(&ring, FillRule::NonZero, p.lerp(q, k as f64 / 20.0)))
+                .count();
+            let (l, out) = (q - p, (p + q) * 0.5 - pivot);
+            let n = l.len() * out.len();
+            let heads_out = n > 1e-9 && ((l.x * out.x + l.y * out.y) / n).abs() > 0.77;
+            return inside >= 13 && !heads_out && p.dist(q) > width * 0.3;
+        }
         let width = r.a[r.a.len() / 2].dist(r.b[r.b.len() / 2]).max(1.0);
         let dir_at = |rail: &[P], x: P| -> Option<P> {
             rail.windows(2)
@@ -1848,6 +2023,21 @@ fn rails_maybe_ring(rail_a: &[P], rail_b: &[P], tol: f64) -> (SubPath, SubPath) 
     (rail(rail_a), rail(rail_b))
 }
 
+/// How far `x` is from the nearest point of the line through `pts`.
+fn dist_to_line(pts: &[P], x: P) -> f64 {
+    if pts.len() == 1 {
+        return pts[0].dist(x);
+    }
+    pts.windows(2)
+        .map(|w| {
+            let e = w[1] - w[0];
+            let l2 = e.x * e.x + e.y * e.y;
+            let t = if l2 > 1e-12 { (((x - w[0]).x * e.x + (x - w[0]).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            w[0].lerp(w[1], t).dist(x)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
 fn open(pts: &[P]) -> SubPath {
     SubPath {
         anchors: pts.iter().map(|&p| Anchor::corner(p)).collect(),
@@ -2330,6 +2520,66 @@ mod tests {
         let after = d.rail_width(made).unwrap();
         assert!(after > before + 0.05, "{before} -> {after}");
         assert!((after - whole.rail_width(made).unwrap()).abs() < 1e-6, "same as nothing picked");
+    }
+
+    /// A fan-shaped corner (her pump-jack arm, Dec 6): one rail all but a
+    /// point (the inside corner), the other the outer L, its angle lines
+    /// spreading out from the corner. 11 mm across at the outer corner.
+    const FAN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="corner satin rails=1+2" d="M 19.8 20.2 L 20.2 19.8 M 20 28 L 28 28 L 28 20 M 20 19.7 L 20 28.4 M 19.866 19.732 L 24.179 28.358 M 19.788 19.788 L 28.283 28.283 M 19.732 19.866 L 28.358 24.179 M 19.7 20 L 28.4 20" fill="none" stroke="#000" stroke-width="0.5"/>
+    </svg>"##;
+
+    /// Shift+Y through the inside of a fan (Wilcom's split): two satins
+    /// side by side, each half as wide — every stitch halved — neither
+    /// over the other nor outside the corner, in its group, both sewn.
+    #[test]
+    fn shift_y_through_a_fan_satin_halves_every_stitch() {
+        let mut d = Document::from_svg(FAN, "t", None).unwrap();
+        let i = d.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
+        let groups = d.shapes[i].groups.clone();
+        let w = d.fan_width(i).expect("a fan");
+        assert!((w - 113.1).abs() < 3.0, "{w}");
+        let r = crate::design::satin_rails(&d.shapes[i]).into_iter().find_map(|r| r.ok()).unwrap();
+        let ring: Vec<P> = r.a.iter().copied().chain(r.b.iter().rev().copied()).collect();
+        // Through the middle, corner to corner of the inside.
+        let (p, q) = (P::new(210.0, 245.0), P::new(245.0, 210.0));
+        assert!(d.line_lies_along(i, p, q), "through its inside: lengthwise");
+        assert!(!d.line_lies_along(i, P::new(205.0, 205.0), P::new(270.0, 270.0)), "out from the corner, as its angle lines: not");
+        let (x, y) = d.split_lengthwise(i, p, q).unwrap();
+        assert_ne!(x, y);
+        assert_eq!(d.shapes.iter().filter(|s| s.params.rails.is_some()).count(), 2);
+        let mut outlines = Vec::new();
+        for k in [x, y] {
+            assert_eq!(d.shapes[k].groups, groups, "piece {k} in the group");
+            let path = d.edit_path(k).unwrap();
+            let (r0, r1) = (rail_line(&path[0]), rail_line(&path[1]));
+            let wide = r0.iter().map(|&z| dist_to_line(&r1, z)).chain(r1.iter().map(|&z| dist_to_line(&r0, z))).fold(0.0, f64::max);
+            assert!(wide > w * 0.4 && wide < w * 0.6, "piece {k} half as wide: {wide} of {w}");
+            for z in r0.iter().chain(&r1) {
+                let ok = crate::geom::point_inside(&[ring.clone()], FillRule::NonZero, *z) || dist_to_line(&ring, *z) < 1.5;
+                assert!(ok, "piece {k} stays in the corner: {z:?}");
+            }
+            let pr = crate::design::satin_rails(&d.shapes[k]).into_iter().find_map(|r| r.ok()).unwrap();
+            outlines.push(pr.a.iter().copied().chain(pr.b.iter().rev().copied()).collect::<Vec<P>>());
+        }
+        // Neither over the other: the middle of each one's angle lines is
+        // outside the other.
+        for (n, k) in [x, y].into_iter().enumerate() {
+            let path = d.edit_path(k).unwrap();
+            let other = &outlines[1 - n];
+            let rungs: Vec<&SubPath> = path.iter().skip(2).filter(|sp| sp.anchors.len() >= 2).collect();
+            assert!(rungs.len() >= 3, "piece {k} keeps its angle lines: {}", rungs.len());
+            for sp in rungs {
+                let (u, v) = (sp.anchors[0].p, sp.anchors[sp.anchors.len() - 1].p);
+                let m = (u + v) * 0.5;
+                assert!(!crate::geom::point_inside(&[other.clone()], FillRule::NonZero, m), "piece {k}'s angle line {u:?}-{v:?} lies in the other");
+                assert!(u.dist(v) < w * 0.65, "piece {k}'s angle line halved: {}", u.dist(v));
+            }
+        }
+        let plan = d.plan();
+        for k in [x, y] {
+            assert!(plan.per_shape[k] > 0, "piece {k} sewn: {:?}", plan.notes);
+        }
     }
 
     /// Her pump-jack head (Dec 5): a satin too wide, Shift+Y down its
