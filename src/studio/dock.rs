@@ -6146,6 +6146,15 @@ impl Studio {
             let last_id = ui.id().with("selection size: picked");
             let switched = ui.data(|d| d.get_temp::<Vec<usize>>(last_id)).is_some_and(|p| p != picked);
             ui.data_mut(|d| d.insert_temp(last_id, picked.clone()));
+            // (A press begun before this selection — on the Layers row that
+            // made it — isn't an edit of its size, wherever it lets go.)
+            let since_id = ui.id().with("selection size: since");
+            let now_t = ui.input(|i| i.time);
+            if switched || ui.data(|d| d.get_temp::<f64>(since_id)).is_none() {
+                ui.data_mut(|d| d.insert_temp(since_id, now_t));
+            }
+            let since = ui.data(|d| d.get_temp::<f64>(since_id)).unwrap_or(now_t);
+            let stale_press = ui.input(|i| i.pointer.any_down() && i.pointer.press_start_time().is_some_and(|t| t <= since));
             let now = (b.width() / 10.0, b.height() / 10.0);
             // (Only an edit begun on this selection — typed or dragged in a
             // frame before — is put on it: a click that lets go over the box
@@ -6168,6 +6177,9 @@ impl Studio {
                     .on_hover_text(tr("Height of what's selected: type or drag to resize"));
                 rh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr("Selection height")));
                 for r in [&rw, &rh] {
+                    if stale_press {
+                        continue;
+                    }
                     editing |= r.has_focus() || r.dragged();
                     done |= r.lost_focus() || r.drag_stopped() || (r.changed() && !r.has_focus() && !r.dragged());
                 }
