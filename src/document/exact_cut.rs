@@ -722,9 +722,23 @@ pub(super) fn join(a: &BezPath, b: &BezPath, wall: &[(P, P)]) -> Option<BezPath>
         }
         None
     };
+    if std::env::var_os("TRACE_JOIN").is_some() {
+        for (name, path) in [("a", a), ("b", b)] {
+            for (s, sp) in path.iter().enumerate() {
+                let w: Vec<bool> = sp.anchors.iter().map(|x| on(x.p)).collect();
+                let runs = (0..w.len()).filter(|&k| w[k] && !w[(k + w.len() - 1) % w.len()]).count();
+                eprintln!("TRACE join {name} sub {s}: closed {} points {} on wall {} runs {runs}", sp.closed, w.len(), w.iter().filter(|&&x| x).count());
+            }
+        }
+        eprintln!("TRACE join wall stretches {}", wall.len());
+    }
     let (sa, mut va) = arc(a)?;
     let (sb, mut vb) = arc(b)?;
     let near = |x: P, y: P| x.dist(y) < ONE * 2.0;
+    if std::env::var_os("TRACE_JOIN").is_some() {
+        let ends = |v: &Vec<Anchor>, w: &Vec<Anchor>| (v.last().unwrap().p.dist(w.first().unwrap().p), v.last().unwrap().p.dist(w.last().unwrap().p));
+        eprintln!("TRACE join arcs: a {} pts, b {} pts; a end→b first/last {:?}; a start→b first/last {:?}", va.len(), vb.len(), ends(&va, &vb), (va[0].p.dist(vb[0].p), va[0].p.dist(vb.last().unwrap().p)));
+    }
     // B's way round has to start where A's ends.
     if !near(va.last()?.p, vb.first()?.p) {
         vb.reverse();
