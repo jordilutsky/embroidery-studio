@@ -776,23 +776,6 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 let d = p.dist(q) / 10.0 * 3.0 + 2.0;
                 h.state_mut().view.fit(r, mid, d, d);
             }
-            if ci < 3 {
-                // (Why a line doesn't cut: yes/no only, nothing of her design.)
-                let d0 = &h.state().doc;
-                let mut t = d0.clone();
-                let direct = t.add_split(k, p, q).and_then(|()| t.cut_at_wall(k, (p, q)).map(|_| ()));
-                let mut t2 = d0.clone();
-                let wait = t2.add_split(k, p, q).and_then(|()| t2.wall_to_cut_or_wait(k, (p, q)));
-                println!("    line {ci}: wait or cut: {:?}", wait.map(|o| o.map(|m| m.len())).map_err(|e| format!("{e:#}")));
-                println!(
-                    "    line {ci}: on outline {} {}, spans {}, built satins over it {}, direct cut {:?}",
-                    d0.on_outline(k, p, 0.5),
-                    d0.on_outline(k, q, 0.5),
-                    d0.spans_across(k, p, q),
-                    d0.shapes.iter().filter(|x| x.params.rails.is_some()).count(),
-                    direct.err().map(|e| format!("{e:#}"))
-                );
-            }
             h.state_mut().set_tool(Tool::Select);
             h.run_steps(1);
             h.state_mut().set_selection(&[k]);
@@ -801,21 +784,12 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             h.run_steps(2);
             let before = h.state().doc.shapes.len();
             click(&mut h, p);
-            if ci < 3 {
-                let st = h.state();
-                println!(
-                    "    line {ci}: first click: line starts {:?} from the corner, on {}, tool {:?}, status {}",
-                    st.view_tools.split_from.map(|a| (a.dist(p) * 100.0).round() / 100.0),
-                    st.view_tools.split_on.is_some_and(|u| st.doc.shapes.get(k).is_some_and(|x| x.uid == u)),
-                    st.tool,
-                    st.status
-                );
-            }
             click(&mut h, q);
-            if ci < 3 {
-                println!("    line {ci}: second click: {}", h.state().status);
-            }
-            if h.state().doc.shapes.len() <= before {
+            // (A line right across one side of a ring parts nothing yet: it
+            // waits, pink, for the others — that's right.)
+            if h.state().status.starts_with("Pink") {
+                println!("    line {ci}: waits, pink");
+            } else if h.state().doc.shapes.len() <= before {
                 problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
             } else {
                 for k in h.state().sel_indices() {

@@ -1131,14 +1131,42 @@ impl Studio {
             // Shift+Y: drawn as Y draws a wall; when it lets go, a cut.
             if self.tool == Tool::Split && self.view_tools.split_trim && !alt {
                 let mut made = Vec::new();
+                let mut waiting = false;
                 let done = self.structural(|d| {
+                    let before = d.clone();
                     d.add_closing_line(owner, a, q)?;
                     let l = *d.shapes[owner].params.splits.as_ref().and_then(|v| v.last()).ok_or_else(|| anyhow::anyhow!("no line"))?;
-                    made = d.cut_at_wall(owner, (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))?;
+                    let line = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    match d.cut_at_wall(owner, line) {
+                        Ok(m) => made = m,
+                        Err(e) => {
+                            // Right across one side of a ring (or one
+                            // junction of several): nothing parts yet, so
+                            // the line stays, pink, and waits for the
+                            // others — as it does on a shape with no satin
+                            // built on it.
+                            *d = before.clone();
+                            if !d.spans_across(owner, a, q) {
+                                return Err(e);
+                            }
+                            match d.add_closing_line(owner, a, q).and_then(|()| d.wall_to_cut_or_wait(owner, line)) {
+                                Ok(Some(m)) => made = m,
+                                Ok(None) => waiting = true,
+                                Err(_) => {
+                                    *d = before;
+                                    return Err(e);
+                                }
+                            }
+                        }
+                    }
                     Ok(())
                 });
                 self.view_tools.close_from = None;
                 match done {
+                    Ok(()) if waiting => {
+                        self.status = tr("Pink: this line waits. Draw the line across the other side (or the other junctions); when they part the shape, it separates.").into();
+                        self.scratch_reselect(&uids);
+                    }
                     Ok(()) => {
                         self.view_tools.cut_flash = Some(((a, q), std::time::Instant::now()));
                         self.set_selection(&made);
