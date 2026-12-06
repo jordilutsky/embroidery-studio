@@ -278,6 +278,13 @@ impl Document {
             let j = find(self, uid_j)?;
             self.regroup(&[j], Some(&g))?;
         }
+        // (Sewn right after it, not at the end of the design.)
+        let (i, j) = (find(self, uid)?, find(self, uid_j)?);
+        if j != i + 1 {
+            let half = self.shapes.remove(j);
+            let i = find(self, uid)?;
+            self.shapes.insert(i + 1, half);
+        }
         let (i, j) = (find(self, uid)?, find(self, uid_j)?);
         for k in [i, j] {
             self.shapes[k].params.rails = Some((1, 2));
