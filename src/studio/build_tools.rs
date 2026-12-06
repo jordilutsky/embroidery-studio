@@ -399,7 +399,28 @@ impl Studio {
                                 let (ca, cb) = (*a + back, *b - back);
                                 for uid in &hit {
                                     if let Some(i) = d.shapes.iter().position(|s| s.uid == *uid) {
-                                        let got = d.cut_at_wall(i, (ca, cb)).or_else(|_| d.cut_at_wall(i, (*a, *b)))?;
+                                        // (Then as Shift+Y does it: the line laid as a
+                                        // wall and cut along — through a corner point
+                                        // exactly, a hair, 0.05 mm, to one side.)
+                                        let before = d.clone();
+                                        let l = a.dist(*b).max(1e-9);
+                                        let n = P::new(-(b.y - a.y) / l, (b.x - a.x) / l);
+                                        let mut got = d.cut_at_wall(i, (ca, cb)).or_else(|_| {
+                                            *d = before.clone();
+                                            d.cut_at_wall(i, (*a, *b))
+                                        });
+                                        for off in [0.0, 0.5, -0.5] {
+                                            if got.is_ok() {
+                                                break;
+                                            }
+                                            *d = before.clone();
+                                            let (x, y) = (*a + n * off, *b + n * off);
+                                            got = d.add_split(i, x, y).and_then(|()| d.cut_at_wall(i, (x, y)));
+                                        }
+                                        if got.is_err() {
+                                            *d = before.clone();
+                                        }
+                                        let got = got?;
                                         made.extend(got.into_iter().map(|k| d.shapes[k].uid));
                                     }
                                 }

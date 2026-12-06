@@ -604,6 +604,17 @@ fn n_on_every_shape_of_digit_3_in_her_design() {
             (ys.len() >= 2 && ys[1] - ys[0] > 5.0).then(|| (P { x: x, y: ys[0] }, P { x: x, y: ys[1] }))
         };
         let (Some((a1, b1)), Some((a2, b2))) = (across(0.35), across(0.65)) else { continue };
+        // (Both lines on one stretch of the shape, as she'd put them — not
+        // one on each of two arms with a gap between: there N rightly asks
+        // for a wall first.)
+        {
+            let zigzag::svg::Geometry::Fill { rule, .. } = &h.state().doc.shapes[i].geometry else { continue };
+            let (m1, m2) = (a1.lerp(b1, 0.5), a2.lerp(b2, 0.5));
+            if !(1..40).all(|k| zigzag::geom::point_inside(&rings, *rule, m1.lerp(m2, k as f64 / 40.0))) {
+                println!("[{i}] {name}: the two lines would be on two arms — skipped");
+                continue;
+            }
+        }
         tried += 1;
         let uid = h.state().doc.shapes[i].uid;
         println!("[{i}/{n}] {name}");
