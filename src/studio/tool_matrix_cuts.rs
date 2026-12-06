@@ -978,7 +978,15 @@ fn o_at(h: &Harness<'_, Studio>, x: f64, y: f64) -> P {
 fn o_rung(h: &mut Harness<'_, Studio>, a: (f64, f64), b: (f64, f64)) {
     let (p, q) = (o_at(h, a.0, a.1), o_at(h, b.0, b.1));
     click(h, p);
+    {
+        let v = &h.state().view_tools;
+        println!("o_rung {a:?}: after 1st click rungs {} from {} closed-from {} | {}", v.scratch_rungs.len(), v.scratch_from.is_some(), v.close_from.is_some(), h.state().status);
+    }
     click(h, q);
+    {
+        let v = &h.state().view_tools;
+        println!("o_rung {a:?}: after 2nd click rungs {} from {} made {:?} | {}", v.scratch_rungs.len(), v.scratch_from.is_some(), v.scratch_made, h.state().status);
+    }
 }
 
 /// N all the way round her O and back to the first angle line: closed,
