@@ -860,9 +860,6 @@ impl Studio {
 
     /// Transform the selection by `m` (design units) as one undo step.
     pub fn transform_selected(&mut self, m: Affine, what: &str) -> bool {
-        if std::env::var_os("TRACE_TRANSFORM").is_some() {
-            eprintln!("TRACE transform_selected {what}:\n{}", std::backtrace::Backtrace::force_capture());
-        }
         let idx = self.sel_indices();
         if idx.is_empty() || m == IDENTITY {
             return false;
@@ -2498,6 +2495,7 @@ impl Studio {
         if switched {
             self.layout.fields = None;
         }
+        let stale = stale_press(ui, "transform fields", switched);
         let mut f = self.layout.fields.unwrap_or(now);
         let mut commit: Option<[f64; 4]> = None;
         let mut interacting = false;
@@ -2685,6 +2683,17 @@ impl Studio {
             self.layout.reference = r;
             self.layout.fields = None;
             return;
+        }
+        if stale {
+            // (The press that made this selection — a Layers row — let go
+            // over a field: that's no edit, and the keys stay the design's.)
+            interacting = false;
+            commit = None;
+            ui.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
         }
         self.layout.fields = if interacting { Some(f) } else { None };
         if let Some(t) = commit.filter(|_| !switched) {
@@ -3761,4 +3770,32 @@ fn units_one(sel: &[usize], shapes: &[zigzag::svg::Shape]) -> Vec<Vec<usize>> {
         }
     }
     units
+}
+
+/// Whether the pointer press now going on (or the click it ended in) began
+/// before the selection last changed — the Layers row that made it, its
+/// release landing on a size field as the panel changes under it. Such a
+/// press edits nothing; a new press clears it.
+pub(crate) fn stale_press(ui: &egui::Ui, key: &str, switched: bool) -> bool {
+    let since_id = egui::Id::new((key, "stale press: since"));
+    let stale_id = egui::Id::new((key, "stale press"));
+    let now_t = ui.input(|i| i.time);
+    if switched || ui.data(|d| d.get_temp::<f64>(since_id)).is_none() {
+        ui.data_mut(|d| d.insert_temp(since_id, now_t));
+    }
+    let since = ui.data(|d| d.get_temp::<f64>(since_id)).unwrap_or(now_t);
+    let (before, fresh) = ui.input(|i| {
+        let t = i.pointer.press_start_time();
+        (
+            (i.pointer.any_down() || i.pointer.any_released()) && t.is_some_and(|t| t <= since) && switched
+                || i.pointer.any_down() && t.is_some_and(|t| t < since),
+            i.pointer.any_pressed() && t.is_some_and(|t| t > since),
+        )
+    });
+    if before {
+        ui.data_mut(|d| d.insert_temp(stale_id, true));
+    } else if fresh {
+        ui.data_mut(|d| d.remove::<bool>(stale_id));
+    }
+    ui.data(|d| d.get_temp::<bool>(stale_id)).unwrap_or(false)
 }
