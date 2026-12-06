@@ -1379,17 +1379,17 @@ fn shift_y_off_the_shape_leaves_no_pink_line() {
 /// narrower satins side by side. And a cut that does nothing changes
 /// nothing.
 #[test]
-fn shift_y_down_an_n_satin_from_past_its_end_slices_it_in_half() {
-    let mut h = harness(&shape_svg("head_skip", "M20 40 L80 40 L80 60 L20 60 Z"));
+fn shift_y_end_to_end_on_an_n_satin_slices_it_in_half() {
+    let mut h = harness(&shape_svg("head_skip", "M20 30 L80 30 L80 70 L20 70 Z"));
     let at = |h: &Harness<'_, Studio>, x: f64, y: f64| {
         let (lo, hi) = bounds(h, 0);
-        P::new(lo.x + (x - 20.0) / 60.0 * (hi.x - lo.x), lo.y + (y - 40.0) / 20.0 * (hi.y - lo.y))
+        P::new(lo.x + (x - 20.0) / 60.0 * (hi.x - lo.x), lo.y + (y - 30.0) / 40.0 * (hi.y - lo.y))
     };
     h.state_mut().set_selection(&[0]);
     h.run_steps(2);
     key(&mut h, Key::N);
     settle(&mut h);
-    for (a, b) in [((25.0, 40.0), (25.0, 60.0)), ((75.0, 40.0), (75.0, 60.0))] {
+    for (a, b) in [((25.0, 30.0), (25.0, 70.0)), ((75.0, 30.0), (75.0, 70.0))] {
         let (p, q) = (at(&h, a.0, a.1), at(&h, b.0, b.1));
         click(&mut h, p);
         click(&mut h, q);
@@ -1426,12 +1426,21 @@ fn shift_y_down_an_n_satin_from_past_its_end_slices_it_in_half() {
     h.run_steps(2);
     shift_key(&mut h, Key::Y);
     settle(&mut h);
-    // From past its left end, down its middle, nearly to its right end.
-    let (p, q) = (at(&h, 15.0, 50.0), at(&h, 72.0, 50.0));
+    // Point to point, as the pen tool: a click on its left end, a click
+    // on its right end — down its middle.
+    let (p, q) = (at(&h, 25.0, 50.0), at(&h, 75.0, 50.0));
     click(&mut h, p);
     click(&mut h, q);
     settle(&mut h);
     assert_eq!(built(&h), 2, "sliced in half lengthwise: {}", h.state().status);
+    // Side by side, each half as long as the satin and half as wide.
+    let halves: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&k| h.state().doc.shapes[k].params.rails.is_some()).collect();
+    for &k in &halves {
+        let (lo, hi) = bounds(&h, k);
+        let (a, b) = (at(&h, 25.0, 30.0), at(&h, 75.0, 70.0));
+        assert!(hi.x - lo.x > (b.x - a.x) * 0.8, "as long as the satin: {lo:?} {hi:?}");
+        assert!(hi.y - lo.y < (b.y - a.y) * 0.75, "half as wide: {lo:?} {hi:?}");
+    }
     for _ in 0..3 {
         esc(&mut h);
     }
