@@ -490,9 +490,9 @@ fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
             let before = built(&h);
             let y = (lo.y + hi.y) / 2.0;
             click(&mut h, P::new(lo.x - 3.0, y));
-            println!("{shift} / {setup}: after click 1 tool {:?}, status {}", h.state().tool, h.state().status);
+            println!("{shift} / {setup}: after click 1 tool {:?}, status {}, sel {:?}, split_on {:?}, from {:?}, shapes {}, j {}, rails on {:?}", h.state().tool, h.state().status, h.state().sel_indices(), h.state().view_tools.split_on, h.state().view_tools.split_from.is_some(), h.state().doc.shapes.len(), j, h.state().doc.shapes.iter().enumerate().filter(|(_, s)| s.params.rails.is_some()).map(|(k, s)| (k, s.uid)).collect::<Vec<_>>());
             click(&mut h, P::new(hi.x + 3.0, y));
-            println!("{shift} / {setup}: after click 2 tool {:?}, status {}", h.state().tool, h.state().status);
+            println!("{shift} / {setup}: after click 2 tool {:?}, status {}, sel {:?}, from {:?}, shapes {}", h.state().tool, h.state().status, h.state().sel_indices(), h.state().view_tools.split_from.is_some(), h.state().doc.shapes.len());
             if !shift {
                 // Plain Y never separates anything (walls go in filled shapes).
                 assert_eq!(built(&h), before, "Y / {setup}: not split: {}", h.state().status);
