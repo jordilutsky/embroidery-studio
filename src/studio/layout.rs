@@ -860,6 +860,10 @@ impl Studio {
 
     /// Transform the selection by `m` (design units) as one undo step.
     pub fn transform_selected(&mut self, m: Affine, what: &str) -> bool {
+        #[cfg(test)]
+        if std::env::var("TRACE_TRANSFORM").is_ok() {
+            println!("TRACE transform {what} {m:?}\n{}", std::backtrace::Backtrace::force_capture());
+        }
         let idx = self.sel_indices();
         if idx.is_empty() || m == IDENTITY {
             return false;
