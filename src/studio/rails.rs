@@ -245,10 +245,7 @@ impl Studio {
             .view_tools
             .split_on
             .and_then(|u| self.doc.shapes.iter().position(|s| s.uid == u))
-            // (A line already started on it: its second click finishes it
-            // there — even on the shape a satin was taken over from by
-            // hand, which isn't sewn itself now.)
-            .filter(|&k| self.doc.shapes.get(k).is_some_and(filled_satin) || self.view_tools.split_from.is_some())
+            .filter(|&k| self.doc.shapes.get(k).is_some_and(filled_satin))
             .or(self.sel_index().filter(|&i| self.doc.shapes.get(i).is_some_and(filled_satin)))
             // (Whatever's selected: the satin under the pointer, so its
             // split lines light up and Delete takes them away.)
