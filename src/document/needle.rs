@@ -317,6 +317,35 @@ impl Document {
         self.shapes.iter().position(|s| s.uid == ui).ok_or_else(|| anyhow!("lost"))
     }
 
+    /// A cut line of hers that stops short of the outline (a click on an
+    /// inside corner, or just inside the edge): each end carried on
+    /// straight, the way the line runs, until it leaves the shape — as
+    /// Wilcom/Hatch's knife does — so point to point always cuts. None if
+    /// neither end needed it.
+    pub fn reach_to_outline(&self, i: usize, a: P, b: P) -> Option<(P, P)> {
+        let (rings, rule) = self.fill_area(i).ok()?;
+        let l = a.dist(b);
+        if l < 1e-6 {
+            return None;
+        }
+        let dir = (b - a) * (1.0 / l);
+        let inside = |p: P| crate::geom::point_inside(&rings, rule, p);
+        // Out from `end` the way `way` points: just past where it leaves.
+        let carry = |end: P, way: P| -> P {
+            let step = 0.25;
+            let max = (l * 0.75).max(20.0);
+            let mut t = 0.0;
+            // (On an inside corner the point itself may read either way:
+            // look a hair on.)
+            while t < max && inside(end + way * (t + step)) {
+                t += step;
+            }
+            end + way * (t + 1.0)
+        };
+        let (na, nb) = (carry(a, dir * -1.0), carry(b, dir));
+        (na.dist(a) > 1.01 || nb.dist(b) > 1.01).then_some((na, nb))
+    }
+
     pub fn cut_at_wall(&mut self, i: usize, line: (P, P)) -> Result<Vec<usize>> {
         // (TQ_TIME set: how long each part of a cut takes, for the tests.)
         let t0 = std::time::Instant::now();

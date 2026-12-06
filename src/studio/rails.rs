@@ -1429,9 +1429,22 @@ impl Studio {
                 let alt = going;
                 let mut made = Vec::new();
                 let done = self.structural(|d| {
+                    let before = (!alt).then(|| d.clone());
                     d.add_split(i, a, q)?;
                     if !alt {
-                        made = d.cut_at_wall(i, (a, q))?;
+                        match d.cut_at_wall(i, (a, q)) {
+                            Ok(m) => made = m,
+                            Err(e) => {
+                                // Point to point, an end short of the edge
+                                // (an inside corner): carried on to the
+                                // edge, then cut.
+                                let Some(snap) = before else { return Err(e) };
+                                *d = snap;
+                                let Some((a2, q2)) = d.reach_to_outline(i, a, q) else { return Err(e) };
+                                d.add_split(i, a2, q2)?;
+                                made = d.cut_at_wall(i, (a2, q2)).map_err(|_| e)?;
+                            }
+                        }
                     }
                     Ok(())
                 });

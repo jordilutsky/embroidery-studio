@@ -1154,3 +1154,24 @@ fn shift_y_rail_to_rail_on_a_selected_n_satin_cuts_it_in_two() {
     let now: Vec<usize> = (0..h.state().doc.shapes.len()).filter(|&i| h.state().doc.shapes[i].params.rails.is_some()).collect();
     assert_eq!(now.len(), 2, "cut in two: {} (objects {n0} → {})", h.state().status, h.state().doc.shapes.len());
 }
+
+/// Her pump jack's ground (5:45 pm hand test): Shift+Y point to point from
+/// the outline to an inside corner (the tip of a hole), where the shape
+/// goes on past it — the line is carried on to the edge and cuts it off.
+#[test]
+fn shift_y_to_an_inside_corner_carries_on_to_the_edge_and_cuts() {
+    // A slab with a hole whose tip points down at y=40; solid to its right.
+    let d = "M10 10 L90 10 L90 60 L10 60 Z M30 20 L70 20 L50 40 Z";
+    let mut h = harness_sized(&shape_svg("ground", d), Vec2::new(1400.0, 1500.0));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(3);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    shift_key(&mut h, Key::Y);
+    h.run_steps(2);
+    let before = h.state().doc.shapes.len();
+    click(&mut h, at(10.0, 40.0));
+    click(&mut h, at(50.0, 40.0));
+    h.run_steps(2);
+    assert!(h.state().doc.shapes.len() > before, "cut off: {}", h.state().status);
+}
