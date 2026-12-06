@@ -759,6 +759,10 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
         }
         jobs += 1;
         let uid0 = s.uid;
+        // (Don't Stitch in her file to begin with: nothing to give back
+        // when a satin built on it is deleted — it stays as it was.)
+        let was_off = s.params.kind == Some(zigzag::params::Kind::Skip);
+        println!("    sewn in her file: {}", !was_off);
         println!("[{i}] {name}: {} lines to cut along", chords.len());
         let mut h = harness(&src);
         let mut family = vec![uid0];
@@ -819,10 +823,6 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             })
             .collect();
         println!("    cut into {} pieces", pieces.len());
-        for &(k, _) in &pieces {
-            let x = &h.state().doc.shapes[k];
-            println!("    DEBUG piece {}: kind {:?} was {:?}", h.state().names.get(k).cloned().unwrap_or_default(), x.params.kind, x.params.was);
-        }
         if pieces.len() < parted + 1 {
             problems.push(format!("{name}: {} pieces after {} cuts that parted it", pieces.len(), parted));
             continue;
@@ -917,7 +917,6 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 xs.sort_by(f64::total_cmp);
                 (xs.len() >= 2 && xs[1] - xs[0] > 3.0).then(|| if tall { (P { x: xs[0], y: v }, P { x: xs[1], y: v }) } else { (P { x: v, y: xs[0] }, P { x: v, y: xs[1] }) })
             };
-            println!("    DEBUG leg {li} before N: kind {:?} was {:?}", h.state().doc.shapes[k].params.kind, h.state().doc.shapes[k].params.was);
             let (Some((a1, b1)), Some((a2, b2))) = (across(0.3), across(0.7)) else {
                 println!("    leg {li}: too small to cross, skipped");
                 continue;
@@ -950,11 +949,6 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 } else {
                     println!("    leg {li}: N satin");
                     let m_uid = h.state().view_tools.scratch_made.unwrap();
-                    {
-                        let lg = h.state().doc.shapes.iter().find(|x| x.uid == *leg);
-                        let sat = h.state().doc.shapes.iter().find(|x| x.uid == m_uid);
-                        println!("    DEBUG leg {li}: leg kind {:?} was {:?}; satin id has scratch {} rails {:?}", lg.and_then(|x| x.params.kind), lg.and_then(|x| x.params.was), sat.is_some_and(|x| x.id.contains("scratch")), sat.and_then(|x| x.params.rails));
-                    }
                     for _ in 0..3 {
                         h.key_press(Key::Escape);
                         h.run_steps(1);
@@ -1002,7 +996,26 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         problems.push(format!("{name}: leg {li}: N click on the satin didn't go back into it — {}", h.state().status));
                     } else {
                         let n0 = h.state().view_tools.scratch_rungs.len();
-                        let (p3, q3) = (a1.lerp(a2, 0.8), b1.lerp(b2, 0.8));
+                        // (Halfway between her two lines, on the leg's
+                        // edge — as she'd click: snapped onto the outline,
+                        // well away from both lines.)
+                        let on_edge = |q: P| -> P {
+                            let mut best = (f64::INFINITY, q);
+                            for r in &rings {
+                                for j in 0..r.len() {
+                                    let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                                    let uv = v - u;
+                                    let l2 = uv.x * uv.x + uv.y * uv.y;
+                                    let t = if l2 > 0.0 { (((q - u).x * uv.x + (q - u).y * uv.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                                    let w = u + uv * t;
+                                    if w.dist(q) < best.0 {
+                                        best = (w.dist(q), w);
+                                    }
+                                }
+                            }
+                            best.1
+                        };
+                        let (p3, q3) = (on_edge(a1.lerp(a2, 0.5)), on_edge(b1.lerp(b2, 0.5)));
                         click(&mut h, p3);
                         click(&mut h, q3);
                         let n1 = h.state().view_tools.scratch_rungs.len();
@@ -1168,7 +1181,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                                 h.run_steps(2);
                                 match h.state().doc.shapes.iter().find(|x| x.uid == *leg) {
                                     None => problems.push(format!("{name}: leg {li}: deleting the filled N satin deleted the leg")),
-                                    Some(x) if x.params.kind == Some(Kind::Skip) => {
+                                    Some(x) if !was_off && x.params.kind == Some(Kind::Skip) => {
                                         problems.push(format!("{name}: leg {li}: filled N satin deleted, the leg is left as Don't Stitch"))
                                     }
                                     Some(x) => println!("    leg {li}: filled N satin deleted, leg back as {:?}", x.params.kind),
@@ -1193,8 +1206,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         h.run_steps(2);
                         match h.state().doc.shapes.iter().find(|x| x.uid == *leg) {
                             None => problems.push(format!("{name}: leg {li}: deleting its N satin deleted the leg too")),
-                            Some(x) if x.params.kind == Some(zigzag::params::Kind::Skip) => {
-                                println!("    DEBUG leg {li}: was {:?}, rails {:?}, id has scratch {}, status {}", x.params.was, x.params.rails, x.id.contains("scratch"), h.state().status);
+                            Some(x) if !was_off && x.params.kind == Some(zigzag::params::Kind::Skip) => {
                                 problems.push(format!("{name}: leg {li}: its N satin deleted, the leg is left as Don't Stitch"))
                             }
                             Some(x) => println!("    leg {li}: N satin deleted, the leg sewn as {:?} again", x.params.kind),
