@@ -517,7 +517,19 @@ impl Studio {
         if cutting {
             // Y, Shift+N: one rail, then the other; cut across there.
             match self.view_tools.rail_from {
-                Some(from) if from.rail != hit.rail || hit.rail == usize::MAX => {
+                // (Both clicks on one rail — the two ends of a satin, say —
+                // with the line between them down its middle, off both rails:
+                // it's sliced lengthwise, point to point.)
+                Some(from)
+                    if from.rail != hit.rail
+                        || hit.rail == usize::MAX
+                        || (self.tool == Tool::Split && from.at.dist(hit.at) > 1.0 && {
+                            let mid = (from.at + hit.at) * 0.5;
+                            r.on_rail(r.a, mid, tol).is_none()
+                                && r.on_rail(r.b, mid, tol).is_none()
+                                && (self.doc.line_runs_along(r.i, from.at, hit.at) || self.doc.line_lies_along(r.i, from.at, hit.at))
+                        }) =>
+                {
                     self.view_tools.rail_from = None;
                     let mut made = None;
                     // Y and Shift+N: each half ends on the line (a mitred
@@ -565,7 +577,7 @@ impl Studio {
                 _ => {
                     self.view_tools.rail_from = Some(hit);
                     self.status = if self.tool == Tool::Split {
-                        tr("Now click the tip of the point.").into()
+                        tr("Now click the other side: across, it's cut in two there; at the far end, it's sliced in half lengthwise.").into()
                     } else {
                         tr("Now click the point on the other rail, where the cut ends.").into()
                     };
