@@ -107,3 +107,7 @@ Still open:
 81. (Dec 5, 6:42 pm) "Run the test again on the edge and the width for the outer and inner borders of the number."
 82. (Dec 5, 6:45 pm) "if it's off by a few pixels, it should auto jump to the line. That's the whole purpose." → Y/Shift+Y clicks snap onto the corner point / the outline.
 83. (Dec 5, 6:41 pm) "test to see if you can select that ground now as a separate section from the upper portion of the jack"
+- (Dec 6) "i dont care if it doesnt need it the tools have to allowit that iswhy it is a test. test it and make sure it works" — split the pump-jack top satin with our tools even though Auto split already covers it.
+- (Dec 6, 3:50 am) "It seems like our split Y tool does not work like the pen tool, since every time you use it and it works, you go beyond the bounds, and I'm confused. That's not how my brain works or how I would like it to work. I want it to be point-to-point, easy snap clicks. Can you fix it?"
+- (Dec 6) "slice it vertically in half so it isnt as wide" (the pump-jack head satin)
+- (Dec 6) "keep going make sure everything works ... I want to wake up and have all manual test function approved verified and working"

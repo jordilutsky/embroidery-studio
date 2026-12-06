@@ -36,9 +36,9 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Last 0: split THE WHITE ARENA SATIN (digit-4 (45), the white sweep by the counter — her 5:25 pm picture) in half with Shift+Y. Claude split the outer white border by mistake | WORKS (build 89): white arena digit-4 (44) selected, Shift+Y straight down its middle → "Cut into 2 objects", 959 + 862 stitches, both in its Group |
 | Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | BUILT — test running (her_pump_jack) |
 | Satin border on the inside of the white (N all the way round + Close the loop) | WORKS (build 90): N round the ring inside the 3rd digit's white, back to the first line → closed, no gap |
-| Width + grows that border's thickness, same shape, sharp corners | TO DO (test) |
+| Width + grows that border's thickness, same shape, sharp corners | WORKS (build 90): the N ring, whole satin selected, + twice → 2.8 → 3.1 mm, same shape, corners sharp. With only an angle line's point picked it said "pick points on the rails" — FIXED, WORKS (build 91, by hand): angle-line point picked, + twice → 2.8 → 3.1 mm, whole ring, corners sharp |
 | Rule (5:25 pm): every build is hand-tested by Claude in her app with her tools before it reaches her | ALWAYS |
-| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | WORKS (build 89): the jack's head satin is 7.8 mm wide, its beam 8.3 mm; Auto split (7 mm, on) breaks every stitch longer than 7 mm so nothing snags (Wilcom's way). One jack line is the opposite: 0.2 mm, too thin (her art, left as is) |
+| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | TO DO (hand test) — she wants it split WITH OUR TOOLS even though Auto split covers it (Dec 6) |
 
 ## Found by Claude hand-digitizing build 76 (5:05–5:16 pm)
 | What went wrong | Status |
@@ -62,10 +62,10 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | e | Every ask tested by hand, then a rundown: worked / didn't; didn't → fix it automatically | ALWAYS |
 | g | Claude 1000 = our BLANK test file: never save it; each build, reset it from 1000 UGH and redo the whole job from scratch by hand (cuts, Y tools, satin, Width) | ALWAYS |
 | 78/79 | Junction splits: green Y walls at each joint (red points), each made a cut; they wait pink and the last one separates the piece | BUILT (build 79) — found on build 77: Make it a cut on one junction wall said "Couldn't cut there" |
-| 79 | Delete the stray green Y lines scattered over the art (Claude 1000 hand test) | TO DO (hand, on build 79) |
+| 79 | Delete the stray green Y lines scattered over the art (Claude 1000 hand test) | WORKS (build 84, by hand: 4 stray walls deleted) |
 | 80 | Shift+Y point to point to an inside corner stopped short ("Nothing cut") — now carried on to the edge | BUILT (build 78/79) |
 | 80 | Full job again on blank Claude 1000: split last-0 white section; jack in satin + fill everything; split satin on the jack where too wide; whole design stitched | TO DO (hand, build 81) |
-| 81 | Edge (border) + Width on the outer and inner borders of the numbers | TO DO (hand, build 81) |
+| 81 | Edge (border) + Width on the outer and inner borders of the numbers | WORKS (build 82: last 0 outer white 2.9 → 3.3 mm with +, inner 3.3 mm typed and ±, corners sharp; build 91: Width + on an N ring) |
 | 82 | Y/Shift+Y clicks a few pixels off jump onto the corner point / outline | BUILT (build 81) |
 | 83 | After the junction cuts: click the ground — it selects on its own, separate from the jack | WORKS (build 83, again build 84) |
 | 84 | Width box: typed width applies | BUILT (build 81) |
@@ -88,3 +88,6 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 100 | (found by tests) a pink cut clicked → Make it a wall didn't join the pieces back (worse since build 85) | WORKS (build 88, by hand) |
 | 101 | (old, found by tests) N all the way round an O: the 4th angle line was filed before the first, so clicking back on the first never closed the ring; J joining two N strokes round an O picked the same piece twice | WORKS (build 90, by hand): ring round the 3rd digit's hole, N top/right/bottom/left, click back on the first → "Closed all the way round", white satin, no gap |
 | 102 | (found by tests) The lengthwise-split test fails sometimes in the full run but passes alone: something shared between tests. The agent-panel header test (old ZigZag code) fails on CI with "Setup" | TO DO — investigate (not a tool bug) |
+| 103 | Y / Shift+Y like the pen tool: click ON the edge, click ON the other edge, each click snaps; every split (across, lengthwise down a too-wide satin) works edge to edge, never needing a click past the shape | BUILT (build 92): end-to-end clicks on a satin slice it lengthwise (even both on one rail); prompt reworded — hand test |
+| 104 | Shift+Y lengthwise on her pump-jack head (N satin): first try said "Nothing cut" and the head turned into an unstitched outline (undo fixed it) | TO DO |
+| 105 | Lengthwise split of the jack head: the second half lands in a new group outside the jack's group | BUILT (build 92) — halves made beside the shape in its group, across and lengthwise |

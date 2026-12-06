@@ -1993,10 +1993,19 @@ mod tests {
         // A stem of the H, taken over by hand: a two-rail satin.
         let made = d.manual_piece(0, 0).unwrap();
         let path = d.edit_path(made).unwrap();
+        // (Halfway along each rail, measured along it: a rail can turn a
+        // corner onto the stem's end, so the middle of its two ends needn't
+        // lie on it.)
         let mid = |sp: &SubPath| {
-            let n = sp.anchors.len();
-            let (a, b) = (sp.anchors[0].p, sp.anchors[n - 1].p);
-            a + (b - a) * 0.5
+            let ps: Vec<P> = sp.anchors.iter().map(|a| a.p).collect();
+            let len: f64 = ps.windows(2).map(|w| w[0].dist(w[1])).sum();
+            let mut left = len * 0.5;
+            for w in ps.windows(2) {
+                let l = w[0].dist(w[1]);
+                if left <= l && l > 0.0 { return w[0] + (w[1] - w[0]) * (left / l); }
+                left -= l;
+            }
+            ps[ps.len() - 1]
         };
         let (p, q) = (mid(&path[0]), mid(&path[1]));
         let before = d.shapes.len();
