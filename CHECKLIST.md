@@ -8,7 +8,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 
 | # | What she asked | Status |
 |---|---|---|
-| 52 | Y walls curve like Illustrator: the wall's points are anchors; Option on a point pulls out handles | BUILT (drag a wall's middle → curve with a handle out of each end; Option on an end pulls one out) — testing |
+| 52 | Y walls curve like Illustrator: the wall's points are anchors; Option on a point pulls out handles | FIXED (build 94): on build 92 a wall's middle dragged did nothing unless its shape was selected — now any wall bends; test added |
 | 55 | Click a pink cut line and switch it back to a green wall (and green → pink) | WORKS (build 88, hand: pink line → Make it a wall → "Joined again") |
 | 56 | Shift+Y from a corner point across cuts exactly (her arena, her pump jack ground) | BUILT — testing |
 | 57/61 | Knife: drag unchanged; click-click snaps to the outline; short cuts exact | WORKS (build 92, hand: K drag across an N satin → 23 + 81; click edge, click edge → 41 + 72; both in its group) |
@@ -18,7 +18,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 59 | Don't Stitch only after an overlay ("remove the stitching under it?"), never forced by N | WORKS (build 92, hand: N on the 2nd 0's white ring → "Remove the stitching under it" button shows; N didn't force Don't Stitch) |
 | 60 | Ungroup (Cmd+Shift+G) on her design | WORKS (build 92, hand: Group selected, Cmd+Shift+G → "Took 16 layers out of their group"; undo puts them back) |
 | 62 | Wall end dots only in Y; Z adds/edits angle lines on N satins; click an N satin to go back in | WORKS (build 92, hand: N satin selected, Z, click rail to rail → "Angle line added") |
-| 63 | Y wall end dots draggable; Width keeps shape + sharp corners; Shift+Y separates ground from pump jack | BUILT — testing |
+| 63 | Y wall end dots draggable; Width keeps shape + sharp corners; Shift+Y separates ground from pump jack | WORKS (build 92, hand: Y wall across the 2nd 0's blue, end dot dragged → "Wall moved"; Width b91; Shift+Y ground earlier) |
 | 64 | Delete an N satin → the shape under it comes back, ready to redo | WORKS (build 92, hand: N satin on the white ring, deleted → design back to 91,913 stitches, ring still there) |
 | 65 | N satins take any stitch (Fill, Contour, Motif…) | WORKS (build 92, hand: N satin → Fill → 136 stitches) |
 | 68 | N satins never go out of bounds | WORKS (build 92, hand: N on the white ring stays inside its edges) |
@@ -27,7 +27,7 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | 72/74 | No rounded points on varsity / straight shapes; Width doesn't blow shapes up | WORKS (build 91, hand: Width + twice 2.8 → 3.1 mm, same shape, corners sharp) |
 | 73 | Borders are one satin all the way round (number 1, inside of the O) | WORKS (build 90/91, hand: ring round the 3rd digit's hole = one white satin all the way round) |
 | — | Shift+Y / Y across an N satin while the whole group is selected (her 4:13 pm screenshot) | BUILT — test to add |
-| — | Shift+Y across a closed ring satin opens it; again → two pieces | BUILT — testing |
+| — | Shift+Y across a closed ring satin opens it; again → two pieces | WORKS (build 92, hand: N ring round the 2nd 0's hole (1,047 st); Shift+Y edge to edge → opened, still one; again → 635 + 419, same group. Message said "two columns" on the first — fixed to "Ring opened", build 94) |
 
 ## Her test job (5:30 pm) — must run start to finish on a fresh copy of her 1000 before install
 | Step | Status |
