@@ -1675,3 +1675,52 @@ fn her_pump_jack_five_junction_pinks_part_the_ground() {
     }
     assert!(last.is_some_and(|v| v.len() >= 2), "the fifth pink should part the ground off");
 }
+
+/// Her last 0's white border (build 85 hand test): Shift+Y across its left
+/// side waited pink, and across its right side waited too — the ring never
+/// parted. Both lines across, it must part in two.
+#[test]
+fn her_last_0_white_border_parts_with_a_line_across_each_side() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut doc = zigzag::document::Document::from_svg(&src, "t", None).unwrap();
+    // The white satin ring furthest right, the biggest there.
+    let white = |s: &zigzag::svg::Shape| s.color[0] > 240 && s.color[1] > 240 && s.color[2] > 240;
+    let mut best: Option<(usize, f64)> = None;
+    for (k, s) in doc.shapes.iter().enumerate() {
+        let zigzag::svg::Geometry::Fill { rings, .. } = &s.geometry else { continue };
+        if !white(s) || rings.len() != 2 {
+            continue;
+        }
+        let (lo, hi) = shape_box(s);
+        let score = hi.x + (hi.x - lo.x);
+        if best.is_none_or(|(_, b)| score > b) {
+            best = Some((k, score));
+        }
+    }
+    let (i, _) = best.expect("a white ring");
+    let s = &doc.shapes[i];
+    let (lo, hi) = shape_box(s);
+    println!("ring: kind {:?}, {:.0} x {:.0} units, splits {:?} cuts {:?}", s.params.kind, hi.x - lo.x, hi.y - lo.y, s.params.splits.as_ref().map(|v| v.len()), s.params.cuts.as_ref().map(|v| v.len()));
+    doc.shapes[i].params.splits = None;
+    doc.shapes[i].params.cuts = None;
+    doc.sync().unwrap();
+    let y = (lo.y + hi.y) / 2.0;
+    let w = hi.x - lo.x;
+    let left = (P::new(lo.x - 10.0, y), P::new(lo.x + 0.12 * w, y));
+    let right = (P::new(hi.x + 10.0, y), P::new(hi.x - 0.12 * w, y));
+    for (n, l) in [left, right].into_iter().enumerate() {
+        println!("line {n}: spans across {}", doc.spans_across(i, l.0, l.1));
+        println!("line {n}: reach {:?}", doc.reach_to_outline(i, l.0, l.1).map(|(a, b)| (a.dist(l.0), b.dist(l.1))));
+        doc.add_split(i, l.0, l.1).unwrap();
+        let got = doc.shapes[i].params.splits.clone().unwrap_or_default();
+        println!("line {n}: stored {} walls; last end gaps {:?}", got.len(), got.last().map(|v| (P::new(v[0] * 10.0, v[1] * 10.0).dist(l.0), P::new(v[2] * 10.0, v[3] * 10.0).dist(l.1))));
+        let r = doc.wall_to_cut_or_wait(i, l);
+        println!("line {n}: {:?}", r.as_ref().map(|o| o.as_ref().map(|v| v.len())).map_err(|e| e.to_string()));
+        if n == 1 {
+            assert!(matches!(r, Ok(Some(ref v)) if v.len() == 2), "the second line parts the ring");
+        }
+    }
+}

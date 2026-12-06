@@ -1309,6 +1309,31 @@ mod tests {
     }
 
     #[test]
+    fn a_satin_ring_parts_with_a_line_across_each_side() {
+        for kind in ["fill", "satin"] {
+            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="80mm" viewBox="0 0 100 80">
+                <path id="ring {kind}" d="M10 10 L90 10 L90 70 L10 70 Z M13 13 L13 67 L87 67 L87 13 Z" fill="#ffffff"/>
+            </svg>"##);
+            let mut d = Document::from_svg(&svg, "t", None).unwrap();
+            let i = find(&d, "ring");
+            let (lo, hi) = xs(&d, i);
+            let ys: Vec<f64> = match &d.shapes[i].geometry {
+                Geometry::Fill { rings, .. } => rings.iter().flatten().map(|p| p.y).collect(),
+                _ => unreachable!(),
+            };
+            let y = (ys.iter().cloned().fold(f64::MAX, f64::min) + ys.iter().cloned().fold(f64::MIN, f64::max)) / 2.0;
+            let w = hi - lo;
+            let left = (P::new(lo - 10.0, y), P::new(lo + 0.12 * w, y));
+            let right = (P::new(hi + 10.0, y), P::new(hi - 0.12 * w, y));
+            d.add_split(i, left.0, left.1).unwrap();
+            assert!(d.wall_to_cut_or_wait(i, left).unwrap().is_none(), "{kind}: one side waits");
+            d.add_split(i, right.0, right.1).unwrap();
+            let got = d.wall_to_cut_or_wait(i, right).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            assert_eq!(got.map(|v| v.len()), Some(2), "{kind}: the other side parts it");
+        }
+    }
+
+    #[test]
     fn deboss_presses_a_shape_into_a_fill() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
             <rect id="base fill" x="0" y="0" width="50" height="50" fill="#c00000"/>
