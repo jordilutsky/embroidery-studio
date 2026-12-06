@@ -955,12 +955,9 @@ impl Studio {
             // Back round to the first angle line (three or more drawn, not
             // closed yet): the loop closes there, as O does.
             let rungs = &self.view_tools.scratch_rungs;
-            // (The click on the first line itself, whichever line it lit
-            // first: several meet near there.)
-            let on_first = rungs.first().is_some_and(|&(a, b)| hover.is_some_and(|h| project(a, b, h).1 <= tol));
-            if on_rung.is_some()
-                && on_first
+            if let Some(r) = on_rung
                 && rungs.len() >= 3
+                && rungs.first() == Some(&r)
                 && !scratch_closed(rungs)
             {
                 self.close_loop();
