@@ -1020,7 +1020,9 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                         click(&mut h, q3);
                         let n1 = h.state().view_tools.scratch_rungs.len();
                         if n1 <= n0 {
-                            problems.push(format!("{name}: leg {li}: back in with N, no line added ({n0} → {n1}) — {}", h.state().status));
+                            let sel: Vec<usize> = h.state().sel_indices();
+                            let on_leg = sel.iter().any(|&k| h.state().doc.shapes[k].uid == *leg);
+                            problems.push(format!("{name}: leg {li}: back in with N, no line added ({n0} → {n1}); picked the leg itself: {on_leg}, {} picked, line {:.1} mm long — {}", sel.len(), p3.dist(q3) / 10.0, h.state().status));
                         } else {
                             println!("    leg {li}: N back in, a line added");
                         }
