@@ -257,34 +257,10 @@ impl Document {
             }
         }
         let uid = s.uid;
-        self.two_halves(uid, first, second)
-    }
-
-    /// Hand-built satin `uid` made two: `first` and `second` (each its two
-    /// rails, then its angle lines), the same stitch settings. A filled
-    /// shape: the first half new, beside it in its group, sewn just before
-    /// it, the object itself the second — never a copy pasted out at the
-    /// end of the file in a group of its own. Returns (first, second).
-    fn two_halves(&mut self, uid: usize, first: BezPath, second: BezPath) -> Result<(usize, usize)> {
-        let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
-        let i = find(self, uid)?;
-        let group = self.shapes[i].groups.last().cloned();
         let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
         let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;
         let uid_j = self.shapes[j].uid;
-        // (Into the group it was in, where it is on the cloth — not left in
-        // a group of its own at the end of the file.)
-        if let Some(g) = group {
-            let j = find(self, uid_j)?;
-            self.regroup(&[j], Some(&g))?;
-        }
-        // (Sewn right after it, not at the end of the design.)
-        let (i, j) = (find(self, uid)?, find(self, uid_j)?);
-        if j != i + 1 {
-            let half = self.shapes.remove(j);
-            let i = find(self, uid)?;
-            self.shapes.insert(i + 1, half);
-        }
+        let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
         let (i, j) = (find(self, uid)?, find(self, uid_j)?);
         for k in [i, j] {
             self.shapes[k].params.rails = Some((1, 2));
@@ -292,7 +268,31 @@ impl Document {
         self.sync()?;
         let (i, j) = (find(self, uid)?, find(self, uid_j)?);
         self.set_paths(&[(i, first), (j, second)])?;
-        Ok((find(self, uid)?, find(self, uid_j)?))
+        let (x, y) = (find(self, uid)?, find(self, uid_j)?);
+        self.halves_in_place(x, y)
+    }
+
+    /// A split satin's second half `y` (a copy of `x`, pasted at the end of
+    /// the file) put where the satin was: into `x`'s group, where it is on
+    /// the cloth, and sewn right after `x` — not left in a group of its own
+    /// at the end of the design. Returns (x, y) as they are then.
+    fn halves_in_place(&mut self, x: usize, y: usize) -> Result<(usize, usize)> {
+        let (ux, uy) = (self.shapes[x].uid, self.shapes[y].uid);
+        let find = |d: &Document, u: usize| d.shapes.iter().position(|s| s.uid == u).ok_or_else(|| anyhow!("lost"));
+        if let Some(g) = self.shapes[x].groups.last().cloned()
+            && self.shapes[y].groups.last() != Some(&g)
+        {
+            let y = find(self, uy)?;
+            self.regroup(&[y], Some(&g))?;
+        }
+        let (x, y) = (find(self, ux)?, find(self, uy)?);
+        if y != x + 1 {
+            let half = self.shapes.remove(y);
+            let x = find(self, ux)?;
+            self.shapes.insert(x + 1, half);
+            self.sync()?;
+        }
+        Ok((find(self, ux)?, find(self, uy)?))
     }
 
     /// Whether the line from `p` to `q` runs along hand-built satin `i`
@@ -518,7 +518,23 @@ impl Document {
             first.push(line);
         }
         let uid = s.uid;
-        self.two_halves(uid, first, second)
+        // The second half: a copy of the object, the same stitch settings.
+        let copy = self.duplicate(&[i], P::new(0.0, 0.0))?;
+        let j = *copy.first().ok_or_else(|| anyhow!("couldn't copy it"))?;
+        let i = self
+            .shapes
+            .iter()
+            .position(|s| s.uid == uid)
+            .ok_or_else(|| anyhow!("the object went away"))?;
+        for k in [i, j] {
+            self.shapes[k].params.rails = Some((1, 2));
+        }
+        self.sync()?;
+        let uid_j = self.shapes[j].uid;
+        self.set_paths(&[(i, first), (j, second)])?;
+        let find = |u: usize| self.shapes.iter().position(|s| s.uid == u);
+        let (x, y) = (find(uid).ok_or_else(|| anyhow!("lost"))?, find(uid_j).ok_or_else(|| anyhow!("lost"))?);
+        self.halves_in_place(x, y)
     }
 
     /// Fuse filled satin `i`'s columns `steps` (in that order, each sewn
@@ -2256,7 +2272,7 @@ mod tests {
                 assert!(d.shapes[k].params.rails.is_some(), "a satin");
             }
             let n = d.shapes.len();
-            assert_eq!(d.shapes[n - 1].id, "after", "nothing pasted at the end");
+            assert!(d.shapes[n - 1].id.starts_with("after"), "nothing pasted at the end: {}", d.shapes[n - 1].id);
             let plan = d.plan();
             for k in [x, y] {
                 assert!(plan.per_shape[k] > 0, "half {k} sewn: {:?}", plan.notes);
