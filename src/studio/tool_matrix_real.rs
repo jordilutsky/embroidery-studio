@@ -163,7 +163,17 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
             if pink {
                 let after = outlines(&h);
                 if after.len() <= n {
-                    problems.push(format!("{name} (Shift+Y): not split{why}"));
+                    // (Counts only — no places in her design.)
+                    let shape = h.state().doc.shapes.iter().find(|x| x.uid == uid);
+                    let clue = match shape.map(|x| &x.geometry) {
+                        Some(zigzag::svg::Geometry::Fill { rings, rule }) => {
+                            let ins: Vec<bool> = (1..400).map(|k| zigzag::geom::point_inside(rings, *rule, P { x: lo.x - 1.0 + (hi.x - lo.x + 2.0) * k as f64 / 400.0, y })).collect();
+                            let runs = (0..ins.len()).filter(|&k| ins[k] && (k == 0 || !ins[k - 1])).count();
+                            format!("{} rings, {} parts, line inside it {runs} times", rings.len(), zigzag::stitch::satin::components(rings, *rule).len())
+                        }
+                        _ => "not filled".into(),
+                    };
+                    problems.push(format!("{name} (Shift+Y): not split ({clue}){why}"));
                 } else {
                     // Every other object exactly as it was.
                     for (u, g) in &before {
@@ -411,7 +421,14 @@ fn snapshot(h: &Harness<'_, Studio>) -> (Vec<(usize, String)>, String) {
 }
 
 fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
-    let Some(at) = h.query_by_label(label).map(|n| n.rect().center()) else {
+    // (Two can say it — the floating bar's stitch menu and the panel's
+    // button: the panel's button, the taller one.)
+    let Some(at) = h
+        .query_all_by_label(label)
+        .map(|n| n.rect())
+        .max_by(|a, b| a.height().total_cmp(&b.height()))
+        .map(|r| r.center())
+    else {
         return false;
     };
     h.hover_at(at);
