@@ -801,7 +801,20 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             h.run_steps(2);
             let before = h.state().doc.shapes.len();
             click(&mut h, p);
+            if ci < 3 {
+                let st = h.state();
+                println!(
+                    "    line {ci}: first click: line starts {:?} from the corner, on {}, tool {:?}, status {}",
+                    st.view_tools.split_from.map(|a| (a.dist(p) * 100.0).round() / 100.0),
+                    st.view_tools.split_on.is_some_and(|u| st.doc.shapes.get(k).is_some_and(|x| x.uid == u)),
+                    st.tool,
+                    st.status
+                );
+            }
             click(&mut h, q);
+            if ci < 3 {
+                println!("    line {ci}: second click: {}", h.state().status);
+            }
             if h.state().doc.shapes.len() <= before {
                 problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
             } else {
