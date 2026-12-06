@@ -2496,6 +2496,7 @@ impl Studio {
             self.layout.fields = None;
         }
         let stale = stale_press(ui, "transform fields", switched);
+        let trace_ctx = ui.ctx().clone();
         let mut f = self.layout.fields.unwrap_or(now);
         let mut commit: Option<[f64; 4]> = None;
         let mut interacting = false;
@@ -2566,8 +2567,8 @@ impl Studio {
                 }
             }
             if std::env::var_os("TRACE_TRANSFORM").is_some() {
-                let p = ui.input(|i| (i.pointer.any_down(), i.pointer.any_pressed(), i.pointer.any_released()));
-                let fo = ui.memory(|m| m.focused().is_some());
+                let p = trace_ctx.input(|i| (i.pointer.any_down(), i.pointer.any_pressed(), i.pointer.any_released()));
+                let fo = trace_ctx.memory(|m| m.focused().is_some());
                 eprintln!("TRACE fields switched={switched} stale={stale} x={x:?} y={y:?} w={w:?} h={h:?} held={} down/pressed/released={p:?} focus={fo}", self.layout.fields.is_some());
             }
             for (changed, active, done) in [x, y, w, h] {
