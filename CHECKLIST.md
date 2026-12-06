@@ -37,3 +37,15 @@ Status words: TO DO · BUILT (not yet tested on her file) · DONE (tested on her
 | Pump jack: Shift+Y the bottom off into its own object; hill satin; legs filled with N/Y; Shift+Y the top half | BUILT — test running (her_pump_jack) |
 | Satin border on the inside of the white (N all the way round + Close the loop) | TO DO (test) |
 | Width + grows that border's thickness, same shape, sharp corners | TO DO (test) |
+| Then in "1000 UGH - Claude's copy" (her satin already done): split the too-wide satin at the top of the pump jack with our tools, show it works | TO DO (hand test) |
+
+## Found by Claude hand-digitizing build 76 (5:05–5:16 pm)
+| What went wrong | Status |
+|---|---|
+| WORKED: last 0 split in half (Shift+Y) · pump jack ground off (Shift+Y) · Y walls on the legs · Shift+Y top half (3 objects, beam is satin) · N all round the inside of the white + O closes it · Width + (2.8→3.3 mm, shape kept) | DONE |
+| Splitting a too-wide existing satin lengthwise (her pump-jack head, 4 mm): Shift+Y says "the line has to cross the satin" — can't split a satin along its length into two narrower ones | TO DO (fix) |
+| Cmd+click on the canvas zooms in and selects the whole group, not the one shape (white-arrow Direct Selection does pick one) | TO DO (fix) |
+| In Y, one Shift tap doesn't switch green ↔ pink (window doesn't redraw on Shift alone) | BUILT (fix written) |
+| Clicking an N satin on the canvas picks the Don't Stitch shape under it, not the satin | TO DO (fix) |
+| A new N satin / Shift+Y pieces land in a new top-level group instead of staying in their letter's group | TO DO (fix) |
+| Escape doesn't clear the selection | TO DO (fix) |

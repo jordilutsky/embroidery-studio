@@ -1656,6 +1656,10 @@ impl Studio {
                 };
             }
             self.view_tools.shift_was = shift;
+            // (A Shift press alone sends no key event, and the window only
+            // redraws on events: keep frames coming while in Y so a tap is
+            // seen — down in one frame, up in a later one.)
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
         } else {
             self.view_tools.shift_was = false;
             self.view_tools.shift_clean = false;

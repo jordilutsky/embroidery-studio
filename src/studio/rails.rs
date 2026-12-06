@@ -518,7 +518,10 @@ impl Studio {
                         return;
                     }
                     let done = self.structural(|d| {
-                        let (x, y) = if split && d.line_runs_along(r.i, from.at, hit.at) {
+                        // (Shift+Y down a too-wide satin's length: two
+                        // narrower ones side by side, as Wilcom's knife.)
+                        let along = split && (d.line_runs_along(r.i, from.at, hit.at) || d.line_lies_along(r.i, from.at, hit.at));
+                        let (x, y) = if along {
                             d.split_lengthwise(r.i, from.at, hit.at)?
                         } else {
                             d.cut_satin(r.i, from.at, hit.at)?
@@ -1738,7 +1741,16 @@ impl Studio {
         let mut made = None;
         let done = self.structural(|d| {
             for &k in &cands {
-                if let Ok((x, y)) = d.cut_satin(k, a, b) {
+                // Along the satin (a too-wide one split into two narrower
+                // ones side by side, as Wilcom's knife does): lengthwise;
+                // across it: cut there. Whichever the line does.
+                let along = d.line_lies_along(k, a, b);
+                let tried = if along {
+                    d.split_lengthwise(k, a, b).or_else(|_| d.cut_satin(k, a, b))
+                } else {
+                    d.cut_satin(k, a, b).or_else(|_| d.split_lengthwise(k, a, b))
+                };
+                if let Ok((x, y)) = tried {
                     if trim {
                         d.shapes[y].params.trim_before = Some(true);
                     }

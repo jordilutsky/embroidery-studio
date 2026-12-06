@@ -294,6 +294,42 @@ impl Document {
         !across && p.dist(q) > width
     }
 
+    /// Shift+Y on a satin built by hand: whether the line lies along its
+    /// rails where it crosses it (within ~40°), so it splits a too-wide
+    /// satin down its length into two narrower ones side by side (Wilcom's
+    /// knife), even with its ends out past the satin's end. (Only Shift+Y
+    /// on a built satin asks this; Y's corner-to-tip keeps
+    /// [`Document::line_runs_along`].)
+    pub fn line_lies_along(&self, i: usize, p: P, q: P) -> bool {
+        let Some(r) = self.shapes.get(i).and_then(|s| crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())) else {
+            return false;
+        };
+        let width = r.a[r.a.len() / 2].dist(r.b[r.b.len() / 2]).max(1.0);
+        let dir_at = |rail: &[P], x: P| -> Option<P> {
+            rail.windows(2)
+                .min_by(|u, v| {
+                    let d = |w: &[P]| {
+                        let e = w[1] - w[0];
+                        let l2 = e.x * e.x + e.y * e.y;
+                        let t = if l2 > 1e-12 { (((x - w[0]).x * e.x + (x - w[0]).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                        (w[0] + e * t).dist(x)
+                    };
+                    d(u).total_cmp(&d(v))
+                })
+                .map(|w| w[1] - w[0])
+        };
+        let mid = (p + q) * 0.5;
+        let lined_up = dir_at(&r.a, mid).zip(dir_at(&r.b, mid)).is_some_and(|(da, db)| {
+            let l = q - p;
+            let cos = |d: P| {
+                let n = (d.x * d.x + d.y * d.y).sqrt() * (l.x * l.x + l.y * l.y).sqrt();
+                if n > 1e-9 { ((d.x * l.x + d.y * l.y) / n).abs() } else { 0.0 }
+            };
+            cos(da).max(cos(db)) > 0.77
+        });
+        lined_up && p.dist(q) > width
+    }
+
     /// Split (Y): hand-built satin `i` split along the line from `p` (the
     /// inner corner of a point) to `q` (its tip), the line a SIDE of each
     /// half: on each half the rail `p` is on runs on down the line to `q`,
@@ -2172,6 +2208,30 @@ mod tests {
         }
         // Across, rail to rail, is not along.
         assert!(!d.line_runs_along(x, r.a[r.a.len() / 2], r.b[r.b.len() / 2]));
+    }
+
+    /// Her pump-jack head (Dec 5): a satin too wide, Shift+Y down its
+    /// length from past its end — two narrower satins side by side.
+    #[test]
+    fn shift_y_down_a_too_wide_satin_from_past_its_end_splits_it_lengthwise() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
+        let mid = |f: f64| {
+            let a = r.a[((r.a.len() - 1) as f64 * f) as usize];
+            let b = r.b.iter().copied().min_by(|x, y| x.dist(a).total_cmp(&y.dist(a))).unwrap();
+            (a + b) * 0.5
+        };
+        let (m0, m1) = (mid(0.0), mid(0.95));
+        let p = m0 + (m0 - m1) * 0.08;
+        assert!(d.line_lies_along(made, p, m1), "down its middle from past its end lies along it");
+        assert!(!d.line_lies_along(made, r.a[r.a.len() / 2], r.b[r.b.len() / 2]), "rail to rail does not");
+        let (x, y) = d.split_lengthwise(made, p, m1).unwrap();
+        let plan = d.plan();
+        for k in [x, y] {
+            assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
+            assert!(plan.per_shape[k] > 0, "{:?}", plan.notes);
+        }
     }
 
     #[test]
