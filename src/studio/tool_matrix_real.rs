@@ -531,9 +531,7 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                     }
                     click(&mut h, p.lerp(q, 0.4));
                     let picked = h.state().view_tools.cut_pick.is_some();
-                    unsafe { std::env::set_var("TRACE_JOIN", "1") };
                     let joined = picked && press_button(&mut h, "Make it a wall");
-                    unsafe { std::env::remove_var("TRACE_JOIN") };
                     if !joined || h.state().doc.shapes.len() >= pieces {
                         problems.push(format!("{what}: pink cut → green wall didn't join them (picked {picked}) — {}", h.state().status));
                     } else {
