@@ -678,28 +678,42 @@ impl Document {
     /// once, the design read back in once (one at a time it was twice per
     /// piece: very slow with many). Returns their uids, in order.
     fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
-        let like = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
+        let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
         let mut made = vec![uid];
-        let new = if paths.len() > 1 {
-            let one = self.copy(&[like])?;
-            let many: Vec<super::Fragment> = (1..paths.len()).flat_map(|_| one.iter().cloned()).collect();
-            self.paste(&many, P::new(0.0, 0.0))?
-        } else {
-            Vec::new()
-        };
-        if new.len() != paths.len() - 1 {
-            bail!("couldn't make the pieces");
-        }
-        made.extend(new.iter().map(|&j| self.shapes[j].uid));
-        for &j in &new {
-            let s = &mut self.shapes[j];
-            s.params.kind = Some(kind);
-            (s.params.rails, s.params.splits, s.params.pieces, s.params.held, s.params.off) = (None, None, None, None, None);
+        if paths.len() > 1 {
+            // The other pieces go in beside it: in the same group, sewn just
+            // before it (as the Knife does) — not out at the end of the file.
+            let (color, name) = (self.shapes[i].color, self.name_of(i));
+            let mut params = self.made_params(i);
+            params.kind = Some(kind);
+            (params.rails, params.splits, params.pieces, params.held, params.off) = (None, None, None, None, None);
+            let mut first = params.clone();
+            // (A trim before the shape comes before the first of its pieces.)
+            first.trim_before = self.shapes[i].params.trim_before;
+            let more: Vec<super::build::Made> = paths[1..]
+                .iter()
+                .enumerate()
+                .map(|(k, p)| super::build::Made {
+                    path: p.clone(),
+                    beside: i,
+                    color,
+                    params: if k == 0 { first.clone() } else { params.clone() },
+                    name: name.clone(),
+                    keep: None,
+                    line: None,
+                })
+                .collect();
+            let new = self.insert_made(more, &[])?;
+            if new.len() != paths.len() - 1 {
+                bail!("couldn't make the pieces");
+            }
+            made.extend(new.iter().map(|&j| self.shapes[j].uid));
+            if let Some(j) = self.shapes.iter().position(|s| s.uid == uid) {
+                self.shapes[j].params.trim_before = None;
+            }
         }
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
-        let mut edits = vec![(i, paths[0].clone())];
-        edits.extend(new.iter().zip(paths.into_iter().skip(1)).map(|(&j, p)| (j, p)));
-        self.set_paths(&edits)?;
+        self.set_paths(&[(i, paths[0].clone())])?;
         self.sync()?;
         Ok(made)
     }
@@ -1238,6 +1252,40 @@ mod tests {
         assert_eq!(d.shapes.len(), n + 1);
         // Already one piece: left as it is.
         assert_eq!(d.separate_parts(made[0]).unwrap(), vec![made[0]]);
+    }
+
+    #[test]
+    fn cut_pieces_stay_in_their_group_and_sew_where_the_shape_was() {
+        // A border in a group, sewn before a shape that comes after it:
+        // its pieces stay in that group, beside it, not out at the end.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="40mm" viewBox="0 0 100 40">
+            <g id="letter">
+              <rect id="base fill" x="50" y="0" width="20" height="20" fill="#0000c0"/>
+              <g id="border">
+                <path id="two satin" d="M0 5 H10 V15 H0 Z M30 5 H40 V15 H30 Z" fill="#ffffff"/>
+              </g>
+            </g>
+            <rect id="last fill" x="80" y="0" width="10" height="10" fill="#00c000"/>
+        </svg>"##;
+        let mut d = Document::from_svg(svg, "t", None).unwrap();
+        let i = find(&d, "two");
+        let groups = d.shapes[i].groups.clone();
+        assert!(!groups.is_empty());
+        let made = d.separate_parts(i).unwrap();
+        assert_eq!(made.len(), 2);
+        for &k in &made {
+            assert_eq!(d.shapes[k].groups, groups, "each piece in the border's group");
+            assert_eq!(d.shapes[k].params.kind, Some(Kind::Satin));
+        }
+        let (lo, hi) = (*made.iter().min().unwrap(), *made.iter().max().unwrap());
+        assert_eq!(hi - lo, 1, "the pieces sewn one after the other");
+        let last = find(&d, "last");
+        assert!(last > hi, "the shape after the group still sews after them");
+        // And so it comes back from the file.
+        d.sync().unwrap();
+        let back = Document::from_svg(&d.xml, "t", None).unwrap();
+        let in_group = back.shapes.iter().filter(|s| s.groups == groups).count();
+        assert_eq!(in_group, 2, "both pieces in the group in the file");
     }
 
     #[test]
