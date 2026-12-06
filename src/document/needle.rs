@@ -292,6 +292,23 @@ impl Document {
             .collect()
     }
 
+    /// Whether the line from `a` to `b` runs across shape `i`'s stitched
+    /// area from edge to edge: some of it over the shape, and each end on
+    /// the outline or off the shape (one side of a ring, say — a cut that
+    /// waits, pink, for the line across the other side).
+    pub fn spans_across(&self, i: usize, a: P, b: P) -> bool {
+        let Ok((rings, rule)) = self.fill_area(i) else { return false };
+        let inside = |q: P| crate::geom::point_inside(&rings, rule, q);
+        let near_edge = |q: P| {
+            rings.iter().any(|r| {
+                let n = r.len();
+                (0..n).any(|k| super::build::off_segment(q, r[k], r[(k + 1) % n]) <= 1.0)
+            })
+        };
+        let over = (1..20).any(|k| inside(a + (b - a) * (k as f64 / 20.0)));
+        over && [a, b].iter().all(|&q| !inside(q) || near_edge(q))
+    }
+
     /// A green wall made a cut (Y: click the wall, Make it a cut). If it
     /// parts the shape on its own, cut there. If not, it turns pink and
     /// waits; the moment the pink lines together part the shape (her

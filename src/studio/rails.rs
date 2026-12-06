@@ -1456,6 +1456,7 @@ impl Studio {
                 // from: a closed shape drawn inside is cut out).
                 let alt = going;
                 let mut made = Vec::new();
+                let mut waiting = false;
                 let done = self.structural(|d| {
                     if alt {
                         return d.add_split(i, a, q);
@@ -1468,14 +1469,16 @@ impl Studio {
                             // Point to point, an end short of the edge (an
                             // inside corner): carried on to the edge, then cut.
                             *d = before.clone();
-                            let Some((a2, q2)) = d.reach_to_far_edge(i, a, q) else { return Err(e) };
+                            let far = d.reach_to_far_edge(i, a, q);
+                            let (a2, q2) = far.unwrap_or((a, q));
                             // (Through a corner point exactly, the cut can
                             // read as only touching there: a hair to one side
                             // of it then — 0.05 mm, nothing to see.)
                             let l = a2.dist(q2).max(1e-9);
                             let n = P::new(-(q2.y - a2.y) / l, (q2.x - a2.x) / l);
                             let mut got = None;
-                            for off in [0.0, 0.5, -0.5] {
+                            for off in if far.is_some() { &[0.0, 0.5, -0.5][..] } else { &[][..] } {
+                                let off = *off;
                                 *d = before.clone();
                                 let (x, y) = (a2 + n * off, q2 + n * off);
                                 if let Ok(m) = d.add_split(i, x, y).and_then(|()| d.cut_at_wall(i, (x, y))) {
@@ -1484,7 +1487,26 @@ impl Studio {
                                 }
                             }
                             let Some(m) = got else {
-                                *d = before;
+                                // Right across one side of a ring (or one
+                                // junction of several): nothing parts yet,
+                                // so the line stays, pink, and waits for the
+                                // others — as a wall turned pink does.
+                                *d = before.clone();
+                                if d.spans_across(i, a, q) {
+                                    match d.add_split(i, a, q).and_then(|()| d.wall_to_cut_or_wait(i, (a, q))) {
+                                        Ok(Some(m)) => {
+                                            made = m;
+                                            return Ok(());
+                                        }
+                                        Ok(None) => {
+                                            waiting = true;
+                                            return Ok(());
+                                        }
+                                        Err(_) => *d = before,
+                                    }
+                                } else {
+                                    *d = before;
+                                }
                                 return Err(e);
                             };
                             made = m;
@@ -1498,6 +1520,11 @@ impl Studio {
                         self.view_tools.split_on = Some(uid);
                         self.view_tools.last_wall = Some((uid, (a, q)));
                         self.status = tr("Line goes on (Option held): click the next point. A click without Option cuts.").into();
+                    }
+                    Ok(()) if waiting => {
+                        self.view_tools.split_from = None;
+                        self.view_tools.split_on = None;
+                        self.status = tr("Pink: this line waits. Draw the line across the other side (or the other junctions); when they part the shape, it separates.").into();
                     }
                     Ok(()) => {
                         self.view_tools.split_from = None;

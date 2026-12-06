@@ -1317,3 +1317,50 @@ fn junction_pinks_that_only_graze_their_corners_still_separate() {
     }
     assert_eq!(last.expect("the last pink parts it").len(), 2, "the ground and the rest");
 }
+
+/// Her white border on the last 0 (build 84 hand test): Shift+Y right
+/// across one side of a ring said "Nothing cut". Now it waits, pink, and
+/// the line across the other side parts the ring in two.
+#[test]
+fn shift_y_across_one_side_of_a_ring_waits_then_the_other_side_parts_it() {
+    let d = "M10 10 L90 10 L90 60 L10 60 Z M20 20 L80 20 L80 50 L20 50 Z";
+    let mut h = harness_sized(&shape_svg("border", d), Vec2::new(1400.0, 1500.0));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(3);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    shift_key(&mut h, Key::Y);
+    h.run_steps(2);
+    let before = h.state().doc.shapes.len();
+    // Left side: from off the ring into its hole.
+    click(&mut h, at(5.0, 35.0));
+    click(&mut h, at(25.0, 35.0));
+    h.run_steps(2);
+    assert_eq!(h.state().doc.shapes.len(), before, "one side alone: waits — {}", h.state().status);
+    assert_eq!(h.state().doc.waiting_pinks(0).len(), 1, "pink, waiting: {}", h.state().status);
+    // Right side.
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(2);
+    click(&mut h, at(95.0, 35.0));
+    click(&mut h, at(75.0, 35.0));
+    h.run_steps(2);
+    assert_eq!(h.state().doc.shapes.len(), before + 1, "parted in two: {}", h.state().status);
+}
+
+/// Shift+Y in empty space beside a shape leaves no stray pink line.
+#[test]
+fn shift_y_off_the_shape_leaves_no_pink_line() {
+    let d = "M10 10 L90 10 L90 60 L10 60 Z M20 20 L80 20 L80 50 L20 50 Z";
+    let mut h = harness_sized(&shape_svg("border", d), Vec2::new(1400.0, 1500.0));
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(3);
+    let (lo, hi) = bounds(&h, 0);
+    let at = |x: f64, y: f64| P::new(lo.x + (x - 10.0) / 80.0 * (hi.x - lo.x), lo.y + (y - 10.0) / 50.0 * (hi.y - lo.y));
+    shift_key(&mut h, Key::Y);
+    h.run_steps(2);
+    // Inside the hole only.
+    click(&mut h, at(30.0, 30.0));
+    click(&mut h, at(60.0, 30.0));
+    h.run_steps(2);
+    assert_eq!(h.state().doc.waiting_pinks(0).len(), 0, "{}", h.state().status);
+}
