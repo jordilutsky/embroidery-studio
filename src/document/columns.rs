@@ -180,7 +180,50 @@ impl Document {
         Ok(made)
     }
 
+    /// (Her rule, Dec 6: "split the head in half … so it doesn't fuck up
+    /// everything below it". A line that stops well short of an end of the
+    /// satin splits only as far as it goes: the satin is cut across there
+    /// first — a wall — and only the stretch the line runs along is split
+    /// in two. The rest stays one column, as it was.)
     fn split_lengthwise_in(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if s.params.rails.is_some() && s.params.kind == Some(Kind::Satin)
+            && let Some(r) = crate::design::satin_rails(s).into_iter().find_map(|r| r.ok())
+            && !r.closed
+            && r.a.len() == r.b.len()
+            && r.a.len() >= 2
+        {
+            let mid: Vec<P> = r.a.iter().zip(&r.b).map(|(&x, &y)| (x + y) * 0.5).collect();
+            let mut along = vec![0.0];
+            for w in mid.windows(2) {
+                along.push(along.last().unwrap() + w[0].dist(w[1]));
+            }
+            let total = *along.last().unwrap();
+            // How far down the column a point is, and how wide it is there.
+            let at = |x: P| -> (f64, f64) {
+                let k = (0..mid.len()).min_by(|&u, &v| mid[u].dist(x).total_cmp(&mid[v].dist(x))).unwrap_or(0);
+                (along[k], r.a[k].dist(r.b[k]).max(1.0))
+            };
+            let ((sp, wp), (sq, wq)) = (at(p), at(q));
+            let (p, q, sp, sq, wp, wq) = if sp <= sq { (p, q, sp, sq, wp, wq) } else { (q, p, sq, sp, wq, wp) };
+            let short_end = total - sq > wq * 1.5;
+            let short_start = sp > wp * 1.5;
+            if short_end || short_start {
+                let mut k = i;
+                if short_end {
+                    // (The first piece is the start's side: the line's.)
+                    k = self.cut_satin_at(k, q)?.0;
+                }
+                if short_start {
+                    k = self.cut_satin_at(k, p)?.1;
+                }
+                return self.split_lengthwise_core(k, p, q);
+            }
+        }
+        self.split_lengthwise_core(i, p, q)
+    }
+
+    fn split_lengthwise_core(&mut self, i: usize, p: P, q: P) -> Result<(usize, usize)> {
         let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
         if s.params.rails.is_none() || s.params.kind != Some(Kind::Satin) {
             bail!("select a hand-built satin (Manual, O, makes one)");
@@ -2310,6 +2353,33 @@ mod tests {
         for k in [x, y] {
             assert_eq!(plan.satin_columns.iter().filter(|c| c.0 == k).count(), 1);
             assert!(plan.per_shape[k] > 0, "{:?}", plan.notes);
+        }
+    }
+
+    /// Her pump-jack head (Dec 6): Shift+Y down only part of a satin — the
+    /// head, not the rod below it — splits just that stretch; the rest is
+    /// cut off at the line's end and stays one column.
+    #[test]
+    fn shift_y_down_part_of_a_satin_splits_only_that_part() {
+        let mut d = Document::from_svg(H, "t", None).unwrap();
+        let made = d.manual_piece(0, 0).unwrap();
+        let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
+        let mid = |f: f64| {
+            let a = r.a[((r.a.len() - 1) as f64 * f) as usize];
+            let b = r.b.iter().copied().min_by(|x, y| x.dist(a).total_cmp(&y.dist(a))).unwrap();
+            (a + b) * 0.5
+        };
+        let n = d.shapes.len();
+        let (x, y) = d.split_lengthwise(made, mid(0.0), mid(0.5)).unwrap();
+        assert_eq!(d.shapes.len(), n + 2, "the rest cut off, and the part split in two");
+        let plan = d.plan();
+        let sewn = d.shapes.iter().enumerate().filter(|(k, s)| s.params.rails.is_some() && plan.per_shape[*k] > 0).count();
+        assert_eq!(sewn, 3, "{:?}", plan.notes);
+        // The halves stop at the line's end: neither reaches the far end.
+        let far = mid(1.0);
+        for k in [x, y] {
+            let pk = d.edit_path(k).unwrap();
+            assert!(pk.iter().all(|sp| sp.anchors.iter().all(|a| a.p.dist(far) > 1.0)), "half {k} stops short");
         }
     }
 

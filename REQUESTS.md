@@ -111,3 +111,5 @@ Still open:
 - (Dec 6, 3:50 am) "It seems like our split Y tool does not work like the pen tool, since every time you use it and it works, you go beyond the bounds, and I'm confused. That's not how my brain works or how I would like it to work. I want it to be point-to-point, easy snap clicks. Can you fix it?"
 - (Dec 6) "slice it vertically in half so it isnt as wide" (the pump-jack head satin)
 - (Dec 6) "keep going make sure everything works ... I want to wake up and have all manual test function approved verified and working"
+
+- (Dec 6) "1000 guh 3 is the one i've dont that is the closest to done if you can just go in a fix the jack where the satin is too wide" / "and the head of the jack can you run that lengthwise" — DONE by hand in the app on a copy: ~/Threadquarters Tests/1000 UGH3 - final cut.svg; DST on her Desktop. Her UGH3 untouched.
