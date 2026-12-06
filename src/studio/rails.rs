@@ -1876,6 +1876,17 @@ impl Studio {
             };
             seg_hits(&r.a, r.closed) && seg_hits(&r.b, r.closed)
         };
+        // (Or down its length, from past an end — her too-wide satin
+        // sliced in half: it crosses no rail, only the end.)
+        let over = |k: usize| -> bool {
+            // (Its middle over the satin: between the rails.)
+            let Some(r) = zigzag::design::satin_rails(&self.doc.shapes[k]).into_iter().find_map(|r| r.ok()) else {
+                return false;
+            };
+            let ring: Vec<P> = r.a.iter().copied().chain(r.b.iter().rev().copied()).collect();
+            zigzag::geom::point_inside(&[ring], zigzag::geom::FillRule::NonZero, (a + b) * 0.5)
+        };
+        let crosses = |k: usize| -> bool { crosses(k) || (over(k) && self.doc.line_lies_along(k, a, b)) };
         let cands: Vec<usize> = if !sel.is_empty() {
             sel.into_iter().filter(|&k| crosses(k)).collect()
         } else if !picked.is_empty() {

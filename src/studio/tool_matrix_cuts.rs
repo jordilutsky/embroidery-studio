@@ -1373,3 +1373,69 @@ fn shift_y_off_the_shape_leaves_no_pink_line() {
     h.run_steps(2);
     assert_eq!(h.state().doc.waiting_pinks(0).len(), 0, "{}", h.state().status);
 }
+
+/// Her pump-jack head (Dec 6): a satin built with N, too wide; Shift+Y
+/// down its length from past its end slices it in half lengthwise — two
+/// narrower satins side by side. And a cut that does nothing changes
+/// nothing.
+#[test]
+fn shift_y_down_an_n_satin_from_past_its_end_slices_it_in_half() {
+    let mut h = harness(&shape_svg("head_skip", "M20 40 L80 40 L80 60 L20 60 Z"));
+    let at = |h: &Harness<'_, Studio>, x: f64, y: f64| {
+        let (lo, hi) = bounds(h, 0);
+        P::new(lo.x + (x - 20.0) / 60.0 * (hi.x - lo.x), lo.y + (y - 40.0) / 20.0 * (hi.y - lo.y))
+    };
+    h.state_mut().set_selection(&[0]);
+    h.run_steps(2);
+    key(&mut h, Key::N);
+    settle(&mut h);
+    for (a, b) in [((25.0, 40.0), (25.0, 60.0)), ((75.0, 40.0), (75.0, 60.0))] {
+        let (p, q) = (at(&h, a.0, a.1), at(&h, b.0, b.1));
+        click(&mut h, p);
+        click(&mut h, q);
+    }
+    settle(&mut h);
+    let uid = h.state().view_tools.scratch_made.unwrap_or_else(|| panic!("no satin: {}", h.state().status));
+    pointer_away(&mut h);
+    for _ in 0..3 {
+        esc(&mut h);
+    }
+    settle(&mut h);
+    let built = |h: &Harness<'_, Studio>| h.state().doc.shapes.iter().filter(|s| s.params.rails.is_some()).count();
+    assert_eq!(built(&h), 1);
+    let m = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(1);
+    h.state_mut().set_selection(&[m]);
+    h.run_steps(2);
+    let before = h.state().doc.to_svg().unwrap();
+    shift_key(&mut h, Key::Y);
+    settle(&mut h);
+    // A short line inside it, touching nothing: nothing changes.
+    let (p, q) = (at(&h, 40.0, 50.0), at(&h, 45.0, 50.0));
+    click(&mut h, p);
+    click(&mut h, q);
+    settle(&mut h);
+    assert_eq!(h.state().doc.to_svg().unwrap(), before, "nothing cut, nothing changed: {}", h.state().status);
+    esc(&mut h);
+    settle(&mut h);
+    let m = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(1);
+    h.state_mut().set_selection(&[m]);
+    h.run_steps(2);
+    shift_key(&mut h, Key::Y);
+    settle(&mut h);
+    // From past its left end, down its middle, nearly to its right end.
+    let (p, q) = (at(&h, 15.0, 50.0), at(&h, 72.0, 50.0));
+    click(&mut h, p);
+    click(&mut h, q);
+    settle(&mut h);
+    assert_eq!(built(&h), 2, "sliced in half lengthwise: {}", h.state().status);
+    for _ in 0..3 {
+        esc(&mut h);
+    }
+    settle(&mut h);
+    let sewn: usize = h.state().design.blocks.iter().flat_map(|b| &b.runs).map(|r| r.pts.len()).sum();
+    assert!(sewn > 20, "both halves sewn: {sewn}");
+}
