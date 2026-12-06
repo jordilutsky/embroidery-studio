@@ -1530,7 +1530,9 @@ impl Studio {
                                 act = Some(Do::Auto);
                             }
                         });
-                    } else if let Some(m) = self.sel_index().filter(|&i| {
+                    } else if self.tool != Tool::Split && let Some(m) = self.sel_index().filter(|&i| {
+                        // (Not while Y / Shift+Y is out: no question in the
+                        // way of a split.)
                         self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some() && x.id.contains("scratch"))
                     }) {
                         ui.label(tr("A satin you built: carry on its stroke?"));
