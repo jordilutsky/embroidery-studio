@@ -1521,7 +1521,8 @@ fn shift_y_through_a_fan_satin_halves_it_into_two_columns() {
         assert_eq!(by_hand(&h), 1, "a satin built by hand");
         let i = h.state().doc.shapes.iter().position(|s| s.params.rails.is_some()).unwrap();
         assert!(h.state().doc.fan_width(i).is_some(), "a fan");
-        h.state_mut().set_selection(if selected { &[i][..] } else { &[][..] });
+        let sel: Vec<usize> = if selected { vec![i] } else { Vec::new() };
+        h.state_mut().set_selection(&sel);
         h.run_steps(2);
         shift_key(&mut h, Key::Y);
         settle(&mut h);
