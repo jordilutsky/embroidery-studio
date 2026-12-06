@@ -1927,16 +1927,25 @@ fn a_section_row_of_her_border_answers_when_clicked() {
             break;
         }
     }
-    let Some(i) = h.state().names.iter().position(|n| n == "continuous-base-2") else {
-        println!("no continuous-base-2 in her design: skipped");
+    // (Hers on her Mac, in four stretches; planned here it can be one — then
+    // any object of hers listed in stretches.)
+    let n = h.state().doc.shapes.len();
+    let listed = |h: &Harness<'_, Studio>, i: usize| {
+        let v = h.state().piece_visits(i);
+        v.len() >= 2 && v.iter().all(|v| v.entry.is_none())
+    };
+    let named = h.state().names.iter().position(|n| n == "continuous-base-2").filter(|&i| listed(&h, i));
+    let Some(i) = named.or_else(|| (0..n).find(|&i| listed(&h, i))) else {
+        println!("no object in her design is listed in stretches here: skipped");
         return;
     };
+    println!("trying {}", h.state().names.get(i).cloned().unwrap_or_default());
     let uid = h.state().doc.shapes[i].uid;
     h.state_mut().set_selection(&[i]);
     h.state_mut().dock_ui.open_texts.insert(uid);
     h.run_steps(6);
     let visits = h.state().piece_visits(i);
-    println!("continuous-base-2: {} rows, satin pieces {}", visits.len(), visits.iter().filter(|v| v.entry.is_some()).count());
+    println!("{} rows, satin pieces {}", visits.len(), visits.iter().filter(|v| v.entry.is_some()).count());
     let left = h.state().canvas_rect.right() - 5.0;
     let row = h
         .query_all_by_label("Piece 2")
