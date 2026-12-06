@@ -1256,3 +1256,29 @@ fn junction_walls_a_hair_short_of_the_corners_still_separate() {
     let made = h.state_mut().doc.wall_to_cut_or_wait(0, l2).unwrap().expect("the last one parts it");
     assert_eq!(made.len(), 3, "two legs and the ground");
 }
+
+/// Build 81 by hand, 7:15 pm: selecting her pump jack made it grow every
+/// frame (the Width box clamped its near-zero width up to 0.3 and that
+/// counted as a typed change). Selecting any shape and leaving it selected
+/// must never change its size.
+#[test]
+fn selecting_a_shape_never_changes_its_width() {
+    for (name, d) in [
+        ("thin", "M10 10 L90 10 L90 12 L10 12 Z"),
+        ("legs", "M10 10 L30 10 L30 40 L50 40 L50 10 L70 10 L70 40 L90 40 L90 60 L10 60 Z"),
+        ("slab", "M10 10 L90 10 L90 60 L10 60 Z"),
+    ] {
+        let mut h = harness_sized(&shape_svg(name, d), Vec2::new(1400.0, 1500.0));
+        h.run_steps(2);
+        let b0 = bounds(&h, 0);
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(40);
+        let b1 = bounds(&h, 0);
+        assert!(
+            (b1.0.x - b0.0.x).abs() < 0.01 && (b1.1.x - b0.1.x).abs() < 0.01
+                && (b1.0.y - b0.0.y).abs() < 0.01 && (b1.1.y - b0.1.y).abs() < 0.01,
+            "{name}: grew on its own while selected: {b0:?} -> {b1:?}: {}",
+            h.state().status
+        );
+    }
+}
