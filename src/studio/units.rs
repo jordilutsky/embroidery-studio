@@ -330,6 +330,10 @@ pub fn drag_mm(value: &mut f64, range: RangeInclusive<f64>, speed: f64) -> egui:
         *value * k
     })
     .range(range.start() * k..=range.end() * k)
+    // (Shown, a value outside the range stays as it is — a piece under
+    // 0.5 mm isn't resized just by its size being on screen; only a typed
+    // or dragged value is kept in range.)
+    .clamp_existing_to_range(false)
     .speed(speed * k)
     .fixed_decimals(u.decimals())
     .suffix(format!(" {}", u.suffix()))

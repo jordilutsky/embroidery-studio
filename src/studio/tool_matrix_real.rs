@@ -1342,8 +1342,6 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
         tried += 1;
         // The middle of the row, clear of its eye and its cut line.
         let at = egui::pos2(r.center().x + 20.0, r.center().y + 3.0);
-        eprintln!("TRACE click on the piece row");
-        unsafe { std::env::set_var("TRACE_TRANSFORM", "1") };
         h.hover_at(at);
         h.run_steps(1);
         h.drag_at(at);
@@ -1359,7 +1357,6 @@ fn a_piece_row_in_layers_becomes_its_own_object_on_her_design() {
         } else {
             println!("[{name}] piece 2 is its own object, selected; the object no longer sews it");
         }
-        unsafe { std::env::remove_var("TRACE_TRANSFORM") };
         let (said, steps) = (h.state().status.clone(), h.state().undo.len());
         undo(&mut h);
         if h.state().doc.shapes.len() != n0 {
