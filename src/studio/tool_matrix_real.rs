@@ -323,6 +323,13 @@ fn corner_cuts(knife: bool) {
                     if zigzag::geom::point_inside(&rings, rule, at(mid)) { inside = mid } else { outside = mid }
                 }
                 end = at((inside + outside) / 2.0);
+                // (A line that leaves the arena within a click's snap of the
+                // corner can't be drawn: the second click lands back on it.)
+                let st = h.state();
+                if st.view.to_screen(st.canvas_rect, c).distance(st.view.to_screen(st.canvas_rect, end)) < 12.0 {
+                    tried -= 1;
+                    continue;
+                }
                 click(&mut h, c);
                 click(&mut h, end);
             }
@@ -333,6 +340,14 @@ fn corner_cuts(knife: bool) {
                 // (Across one side of the ring, Shift+Y's pink waits for the
                 // other side — her rule; that's right.)
                 if !knife && st.status.starts_with("Pink: this line waits") {
+                    waits += 1;
+                    continue;
+                }
+                // (The Knife across one side only — in the arena, out, never
+                // back in — parts nothing: a ring stays one piece.)
+                let ins: Vec<bool> = (1..400).map(|k| zigzag::geom::point_inside(&rings, rule, c.lerp(end, k as f64 / 400.0))).collect();
+                let runs = (0..ins.len()).filter(|&k| ins[k] && (k == 0 || !ins[k - 1])).count();
+                if knife && runs < 2 && st.status.starts_with("Nothing cut") {
                     waits += 1;
                     continue;
                 }
@@ -362,7 +377,7 @@ fn corner_cuts(knife: bool) {
         }
     }
     assert!(tried > 0, "some corner points to cut from");
-    println!("{tried} lines, {waits} pink lines waiting for the other side (right)");
+    println!("{tried} lines, {waits} across one side of the ring only (pink waits / knife parts nothing: right)");
     assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
 }
 
