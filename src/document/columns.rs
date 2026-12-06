@@ -2007,9 +2007,12 @@ mod tests {
         // Each half's rails end (or begin) on the line, and the line is a
         // rung of both.
         let (px, py) = (d.edit_path(x).unwrap(), d.edit_path(y).unwrap());
-        let on = |path: &BezPath, at: P| path.iter().any(|sp| sp.anchors.iter().any(|a| a.p.dist(at) < 1e-6));
+        // (Within half a unit: the line's ends land on the rail nearest
+        // the click, and a stem's rail need not pass exactly through the
+        // middle of its two ends.)
+        let on = |path: &BezPath, at: P| path.iter().any(|sp| sp.anchors.iter().any(|a| a.p.dist(at) < 0.5));
         let cut = |path: &BezPath| path[2..].iter().any(|sp| sp.anchors.len() == 2);
-        assert!(on(&px, p) && on(&px, q) && cut(&px));
+        assert!(on(&px, p) && on(&px, q) && cut(&px), "{px:?}");
         assert!(on(&py, p) && on(&py, q) && cut(&py));
         // Both sew, as satins.
         let plan = d.plan();
