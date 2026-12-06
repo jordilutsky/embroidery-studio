@@ -776,6 +776,20 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 let d = p.dist(q) / 10.0 * 3.0 + 2.0;
                 h.state_mut().view.fit(r, mid, d, d);
             }
+            if ci < 3 {
+                // (Why a line doesn't cut: yes/no only, nothing of her design.)
+                let d0 = &h.state().doc;
+                let mut t = d0.clone();
+                let direct = t.add_split(k, p, q).and_then(|()| t.cut_at_wall(k, (p, q)).map(|_| ()));
+                println!(
+                    "    line {ci}: on outline {} {}, spans {}, built satins over it {}, direct cut {:?}",
+                    d0.on_outline(k, p, 0.5),
+                    d0.on_outline(k, q, 0.5),
+                    d0.spans_across(k, p, q),
+                    d0.shapes.iter().filter(|x| x.params.rails.is_some()).count(),
+                    direct.err().map(|e| format!("{e:#}"))
+                );
+            }
             h.state_mut().set_tool(Tool::Select);
             h.run_steps(1);
             h.state_mut().set_selection(&[k]);
