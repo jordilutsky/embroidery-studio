@@ -1,0 +1,564 @@
+//! Raster logos (PNG, JPEG, WebP, GIF, BMP, TIFF) traced into SVG artwork for
+//! stitching, with VectorCraft's Image Trace (vendor/vectorcraft-trace).
+//!
+//! Embroidery wants a few flat colours, clean closed regions without specks,
+//! smooth outlines, and thin lines as single lines (run or satin stitches),
+//! so the options here are said in those terms and mapped onto the tracer's:
+//! flat art goes through its Flat Logo mode (edges placed to a fraction of a
+//! pixel, corners restored, lines and circles exact); anything else, or a
+//! request for centre lines, through its Color mode.
+
+use anyhow::{Result, anyhow};
+use vectorcraft_trace::{Method, Mode, Palette, Raster, TraceError, TraceParams, TraceResult};
+
+/// File extensions that open as traced images.
+pub const IMAGE_FORMATS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff"];
+
+/// Whether `ext` (no dot, any case) is an image this module traces.
+pub fn is_image(ext: &str) -> bool {
+    let e = ext.to_ascii_lowercase();
+    IMAGE_FORMATS.contains(&e.as_str()) || e == "tif"
+}
+
+/// How to trace an image for embroidery.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TraceOptions {
+    /// How many thread colours, 2–10; 0 finds them.
+    pub colors: u32,
+    /// Leave out the white background (and other white areas).
+    pub remove_background: bool,
+    /// Trace lines no wider than `line_width_mm` as single lines (run or
+    /// satin stitches) instead of thin filled shapes.
+    pub lines: bool,
+    pub line_width_mm: f64,
+    /// 0–100: how closely outlines follow the pixels (more detail, more points).
+    pub detail: f64,
+    /// Areas smaller than this across (mm) are dropped as specks.
+    pub speckle_mm: f64,
+    /// Width of the traced artwork (mm).
+    pub width_mm: f64,
+    /// Thread colours to use: each traced colour becomes the nearest of these.
+    /// Empty keeps the image's own colours.
+    pub threads: Vec<[u8; 3]>,
+    /// Threads already in use (a design's own): a traced colour within
+    /// `palette_reach` of one becomes it, before `threads` are looked at.
+    pub palette: Vec<[u8; 3]>,
+    /// How far (CIEDE2000) a colour may be from a palette thread and still
+    /// become it.
+    pub palette_reach: f64,
+    /// Each colour whole, extending under the colours over it (a disc
+    /// with a bar across it is a whole disc and the bar), as a hand
+    /// draws it; not pieces that meet edge to edge.
+    pub stacked: bool,
+}
+
+impl Default for TraceOptions {
+    fn default() -> Self {
+        TraceOptions {
+            colors: 0,
+            remove_background: true,
+            lines: false,
+            line_width_mm: 1.5,
+            detail: 60.0,
+            speckle_mm: 1.0,
+            width_mm: 80.0,
+            threads: Vec::new(),
+            palette: Vec::new(),
+            palette_reach: 10.0,
+            stacked: false,
+        }
+    }
+}
+
+/// A decoded image, ready to trace (decode once, trace many times).
+#[derive(Clone)]
+pub struct Image {
+    raster: Raster,
+}
+
+impl Image {
+    pub fn decode(bytes: &[u8]) -> Result<Image> {
+        let raster = Raster::decode_to_fit(bytes).map_err(|e| anyhow!("{e}"))?;
+        Ok(Image { raster })
+    }
+    pub fn size(&self) -> (u32, u32) {
+        (self.raster.width, self.raster.height)
+    }
+    /// The image as RGBA bytes (for showing it).
+    pub fn rgba(&self) -> &[u8] {
+        &self.raster.rgba
+    }
+    /// How wide it's made when nobody says, mm: as big as fits 80% of the
+    /// hoop both ways, to the half millimeter.
+    pub fn width_for(&self, hoop_mm: (f64, f64)) -> f64 {
+        let (w, h) = self.size();
+        let aspect = h as f64 / w.max(1) as f64;
+        let width = (hoop_mm.0 * 0.8).min(hoop_mm.1 * 0.8 / aspect).max(5.0);
+        (width * 2.0).round() / 2.0
+    }
+}
+
+/// A picture on white cut down to its subject, with a margin of a
+/// twentieth of its size, as PNG bytes: a generated picture tends to leave
+/// much of its square empty, and a lesson imports it at a set size, so the
+/// subject is drawn large. A picture with nothing but white comes back
+/// whole.
+pub fn crop_to_subject(bytes: &[u8]) -> Result<(Vec<u8>, (u32, u32))> {
+    let img = Raster::decode(bytes).map_err(|e| anyhow!("{e}"))?;
+    let (w, h) = (img.width, img.height);
+    // (Nearly white, or see-through: ground. JPEG leaves faint specks in
+    // white, so a pixel counts only well off it.)
+    let ink = |x: u32, y: u32| {
+        let p = img.pixel(x, y);
+        p[3] > 32 && p[..3].iter().any(|&c| c < 225)
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            if ink(x, y) {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    if x0 > x1 || y0 > y1 {
+        return Ok((img.encode_png(), (w, h)));
+    }
+    let m = ((x1 - x0).max(y1 - y0) / 20).max(2);
+    let (x0, y0) = (x0.saturating_sub(m), y0.saturating_sub(m));
+    let (x1, y1) = ((x1 + m).min(w - 1), (y1 + m).min(h - 1));
+    let out = Raster::from_fn(x1 - x0 + 1, y1 - y0 + 1, |x, y| img.pixel(x0 + x, y0 + y));
+    Ok((out.encode_png(), (out.width, out.height)))
+}
+
+/// A trace, as SVG text in millimetres.
+#[derive(Clone, Debug)]
+pub struct Traced {
+    pub svg: String,
+    /// The thread colours used, most area first.
+    pub colors: Vec<[u8; 3]>,
+    pub shapes: usize,
+    pub lines: usize,
+    /// How it was traced, for the person: "flat logo" or "posterized".
+    pub method: &'static str,
+}
+
+/// The most anchor points a trace may have before it is refused (a photo
+/// traced in detail makes far more stitch-objects than anyone could sew).
+const MAX_ANCHORS: usize = 60_000;
+
+/// Trace an image file's bytes.
+pub fn trace_bytes(bytes: &[u8], o: &TraceOptions) -> Result<Traced> {
+    trace(&Image::decode(bytes)?, o)
+}
+
+/// Trace `img` with `o`.
+pub fn trace(img: &Image, o: &TraceOptions) -> Result<Traced> {
+    let r = &img.raster;
+    let width_mm = if o.width_mm.is_finite() && o.width_mm > 1.0 {
+        o.width_mm
+    } else {
+        80.0
+    };
+    // Millimetres per pixel.
+    let mm = width_mm / f64::from(r.width.max(1));
+    let px = |v_mm: f64| (v_mm / mm).max(0.0);
+    let detail = if o.detail.is_finite() {
+        o.detail.clamp(0.0, 100.0)
+    } else {
+        60.0
+    };
+    let speck_area = px(o.speckle_mm.max(0.0)).powi(2);
+    let colors = if (2..=10).contains(&o.colors) {
+        Some(o.colors)
+    } else {
+        None
+    };
+
+    let color_params = |method_colors: Option<u32>| TraceParams {
+        mode: Mode::Color,
+        palette: if method_colors.is_some() {
+            Palette::Limited
+        } else {
+            Palette::Automatic
+        },
+        colors: method_colors.unwrap_or(6),
+        color_detail: 85.0,
+        paths: detail,
+        corners: 60.0,
+        noise: speck_area.round().clamp(0.0, 1e6) as u32,
+        ignore_white: o.remove_background,
+        snap_curves_to_lines: true,
+        fills: true,
+        strokes: o.lines,
+        stroke_width: px(o.line_width_mm).max(1.0),
+        method: if o.stacked { Method::Overlapping } else { Method::Abutting },
+        ..TraceParams::default()
+    };
+    let logo_params = TraceParams {
+        mode: Mode::Logo,
+        colors: colors.unwrap_or(8),
+        paths: detail,
+        corners: 50.0,
+        // Logo mode drops areas under noise/10 px².
+        noise: (speck_area * 10.0).round().clamp(0.0, 1e7) as u32,
+        ignore_white: o.remove_background,
+        snap_curves_to_lines: true,
+        method: if o.stacked { Method::Overlapping } else { Method::Abutting },
+        ..TraceParams::default()
+    };
+
+    // Flat Logo first (it has no centre lines); anything that isn't flat art
+    // is posterized instead.
+    let (result, method) = if o.lines {
+        (run(r, &color_params(colors))?, "posterized")
+    } else {
+        match vectorcraft_trace::trace_within(r, &logo_params, MAX_ANCHORS) {
+            Ok(t) => (t, "flat logo"),
+            Err(TraceError::NotFlat { .. }) => (run(r, &color_params(colors))?, "posterized"),
+            Err(e) => return Err(explain(e)),
+        }
+    };
+    Ok(to_svg(
+        &result,
+        r,
+        mm,
+        &o.threads,
+        (&o.palette, o.palette_reach),
+        o.remove_background,
+        method,
+    ))
+}
+
+fn run(r: &Raster, p: &TraceParams) -> Result<TraceResult> {
+    vectorcraft_trace::trace_within(r, p, MAX_ANCHORS).map_err(explain)
+}
+
+fn explain(e: TraceError) -> anyhow::Error {
+    match e {
+        TraceError::TooComplex { .. } => anyhow!(
+            "this image has too much detail to stitch. Try fewer colours, less detail or a bigger speck size, or start from a simpler logo"
+        ),
+        e => anyhow!("{e}"),
+    }
+}
+
+fn nearest_with_dist(c: [u8; 3], threads: &[[u8; 3]]) -> ([u8; 3], f64) {
+    let mut best: Option<([u8; 3], f64)> = None;
+    for &t in threads {
+        let d = crate::formats::perceptual_distance(c, t);
+        if best.is_none_or(|(_, bd)| d.total_cmp(&bd) == std::cmp::Ordering::Less) {
+            best = Some((t, d));
+        }
+    }
+    best.unwrap_or((c, 0.0))
+}
+
+/// Write SVG path data for a kurbo path directly into `d`, numbers to 3 decimal places.
+fn write_svg_d(d: &mut String, path: &kurbo::BezPath) {
+    use crate::bezier::write_num;
+    use kurbo::PathEl;
+    let pt = |d: &mut String, p: kurbo::Point| {
+        write_num(d, p.x);
+        d.push(' ');
+        write_num(d, p.y);
+    };
+    let mut first = true;
+    for el in path.elements() {
+        if !first {
+            d.push(' ');
+        }
+        first = false;
+        match *el {
+            PathEl::MoveTo(p) => {
+                d.push('M');
+                pt(d, p);
+            }
+            PathEl::LineTo(p) => {
+                d.push('L');
+                pt(d, p);
+            }
+            PathEl::QuadTo(a, p) => {
+                d.push('Q');
+                pt(d, a);
+                d.push(' ');
+                pt(d, p);
+            }
+            PathEl::CurveTo(a, b, p) => {
+                d.push('C');
+                pt(d, a);
+                d.push(' ');
+                pt(d, b);
+                d.push(' ');
+                pt(d, p);
+            }
+            PathEl::ClosePath => d.push('Z'),
+        }
+    }
+}
+
+fn to_svg(
+    t: &TraceResult,
+    r: &Raster,
+    mm: f64,
+    threads: &[[u8; 3]],
+    palette: (&[[u8; 3]], f64),
+    remove_white: bool,
+    method: &'static str,
+) -> Traced {
+    use std::collections::HashMap;
+    use std::fmt::Write as _;
+
+    let (w, h) = (f64::from(r.width), f64::from(r.height));
+    let mut svg = String::with_capacity(128 + t.paths.len() * 128);
+    let _ = writeln!(
+        svg,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{:.2}mm\" height=\"{:.2}mm\" viewBox=\"0 0 {w} {h}\">",
+        w * mm,
+        h * mm,
+    );
+    let mut color_cache: HashMap<[u8; 3], [u8; 3]> = HashMap::new();
+    let mut used: Vec<([u8; 3], usize)> = Vec::new();
+    let (mut shapes, mut lines) = (0, 0);
+    for (k, p) in t.paths.iter().enumerate() {
+        // White parts of lines (inside lettering, say) are background too.
+        // (Within 30 levels of white, as the tracer's own Ignore White.)
+        let white = p
+            .color
+            .iter()
+            .map(|&v| (255.0 - f64::from(v)).powi(2))
+            .sum::<f64>()
+            <= 900.0;
+        if remove_white && white && p.stroke.is_some() {
+            continue;
+        }
+        // Thousandths of a pixel: plenty, and a third the size of kurbo's
+        // full-precision numbers (every parse, undo step and save is faster).
+        let bp = p.path.to_bezpath();
+        if bp.elements().is_empty() {
+            continue;
+        }
+        // A thread already in use if one is near, else the chart's nearest (cached per unique color).
+        let c = *color_cache.entry(p.color).or_insert_with(|| {
+            if !palette.0.is_empty() {
+                let (n, d) = nearest_with_dist(p.color, palette.0);
+                if d <= palette.1 {
+                    n
+                } else {
+                    nearest_with_dist(p.color, threads).0
+                }
+            } else {
+                nearest_with_dist(p.color, threads).0
+            }
+        });
+        match used.iter_mut().find(|(u, _)| *u == c) {
+            Some(u) => u.1 += p.pixels,
+            None => used.push((c, p.pixels)),
+        }
+        match p.stroke {
+            Some(sw) => {
+                lines += 1;
+                let cap = if p.square_caps { "square" } else { "round" };
+                let _ = write!(svg, "  <path id=\"trace_line_{k}\" d=\"");
+                write_svg_d(&mut svg, &bp);
+                let _ = writeln!(
+                    svg,
+                    "\" fill=\"none\" stroke=\"#{:02x}{:02x}{:02x}\" stroke-width=\"{sw:.2}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\"/>",
+                    c[0], c[1], c[2]
+                );
+            }
+            None => {
+                shapes += 1;
+                let _ = write!(svg, "  <path id=\"trace_{k}\" d=\"");
+                write_svg_d(&mut svg, &bp);
+                let _ = writeln!(svg, "\" fill=\"#{:02x}{:02x}{:02x}\"/>", c[0], c[1], c[2]);
+            }
+        }
+    }
+    svg.push_str("</svg>\n");
+    used.sort_by_key(|u| std::cmp::Reverse(u.1));
+    Traced {
+        svg,
+        colors: used.into_iter().map(|u| u.0).collect(),
+        shapes,
+        lines,
+        method,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_cut_down_to_its_subject() {
+        // A 40 × 20 red block in a 200 × 200 white square, off to one side.
+        let r = Raster::from_fn(200, 200, |x, y| {
+            if (120..160).contains(&x) && (30..50).contains(&y) { [200, 20, 20, 255] } else { [252, 252, 250, 255] }
+        });
+        let (png, (w, h)) = crop_to_subject(&r.encode_png()).unwrap();
+        // A margin of a twentieth of the subject's longer side (2 px) each way.
+        assert_eq!((w, h), (39 + 4 + 1, 19 + 4 + 1));
+        let back = Raster::decode(&png).unwrap();
+        assert_eq!(back.pixel(0, 0)[0], 252);
+        assert_eq!(back.pixel(w / 2, h / 2), [200, 20, 20, 255]);
+        // All white: left whole.
+        let blank = Raster::from_fn(50, 30, |_, _| [255, 255, 255, 255]);
+        assert_eq!(crop_to_subject(&blank.encode_png()).unwrap().1, (50, 30));
+    }
+
+    /// A red disc and a blue bar on white, drawn in code.
+    fn logo(w: u32, h: u32) -> Image {
+        let raster = Raster::from_fn(w, h, |x, y| {
+            let (fx, fy) = (x as f64 - w as f64 * 0.35, y as f64 - h as f64 * 0.5);
+            if fx * fx + fy * fy < (h as f64 * 0.3).powi(2) {
+                [220, 30, 40, 255]
+            } else if x > w * 7 / 10 && x < w * 9 / 10 && y > h / 5 && y < h * 4 / 5 {
+                [20, 60, 200, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        });
+        Image { raster }
+    }
+
+    #[test]
+    fn an_image_is_made_as_wide_as_fits_most_of_the_hoop() {
+        // Wide, the hoop's width decides; tall, its height.
+        assert_eq!(logo(300, 200).width_for((100.0, 100.0)), 80.0);
+        assert_eq!(logo(200, 300).width_for((100.0, 100.0)), 53.5);
+        assert_eq!(logo(300, 200).width_for((260.0, 160.0)), 192.0);
+        assert_eq!(logo(300, 200).width_for((130.0, 180.0)), 104.0);
+    }
+
+    #[test]
+    fn a_colour_near_a_palette_thread_becomes_it_and_a_far_one_stays_its_own() {
+        // The logo's red is a shade off the palette's; its blue is far from it.
+        let o = TraceOptions {
+            palette: vec![[200, 20, 35]],
+            ..Default::default()
+        };
+        let t = trace(&logo(200, 100), &o).unwrap();
+        assert!(t.colors.contains(&[200, 20, 35]), "{:?}", t.colors);
+        assert!(!t.colors.contains(&[220, 30, 40]));
+        assert!(
+            t.colors.iter().any(|c| c[2] > 150),
+            "the blue is kept: {:?}",
+            t.colors
+        );
+        // Out of reach: the red keeps its own colour.
+        let near = TraceOptions {
+            palette_reach: 0.5,
+            ..o
+        };
+        let t = trace(&logo(200, 100), &near).unwrap();
+        assert!(!t.colors.contains(&[200, 20, 35]), "{:?}", t.colors);
+    }
+
+    #[test]
+    fn a_flat_logo_traces_to_its_colours_at_the_asked_size() {
+        let t = trace(&logo(200, 100), &TraceOptions::default()).unwrap();
+        assert_eq!(t.method, "flat logo");
+        assert_eq!(t.colors.len(), 2, "{:?}", t.colors);
+        assert_eq!(t.shapes, 2);
+        assert!(
+            t.svg.contains("width=\"80.00mm\" height=\"40.00mm\""),
+            "{}",
+            t.svg
+        );
+        // It opens as a document with two filled objects.
+        let d = crate::document::Document::from_svg(&t.svg, "logo", None).unwrap();
+        assert_eq!(d.shapes.len(), 2);
+        let b = crate::svg::shapes_bounds(&d.shapes);
+        assert!(b.width() > 400.0 && b.width() < 800.0, "{b:?}");
+    }
+
+    #[test]
+    fn colours_snap_to_the_threads_given() {
+        let threads = vec![[0, 0, 0], [200, 0, 0], [0, 0, 180]];
+        let o = TraceOptions {
+            threads: threads.clone(),
+            ..TraceOptions::default()
+        };
+        let t = trace(&logo(200, 100), &o).unwrap();
+        assert!(
+            t.colors.iter().all(|c| threads.contains(c)),
+            "{:?}",
+            t.colors
+        );
+        assert!(t.svg.contains("#c80000") && t.svg.contains("#0000b4"));
+    }
+
+    #[test]
+    fn keeping_the_background_traces_white_too() {
+        let o = TraceOptions {
+            remove_background: false,
+            ..TraceOptions::default()
+        };
+        let t = trace(&logo(200, 100), &o).unwrap();
+        assert!(t.colors.contains(&[255, 255, 255]), "{:?}", t.colors);
+    }
+
+    #[test]
+    fn thin_lines_become_stroked_lines() {
+        // A 3 px black line on white, with a solid block.
+        let raster = Raster::from_fn(200, 100, |x, y| {
+            if (48..51).contains(&y) && (10..120).contains(&x) {
+                [0, 0, 0, 255]
+            } else if (160..164).contains(&x) && (30..70).contains(&y) {
+                // A thin white bar cut into the block: background, not a line.
+                [255, 255, 255, 255]
+            } else if x > 140 && x < 190 && y > 20 && y < 80 {
+                [0, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        });
+        let o = TraceOptions {
+            lines: true,
+            // 200 px = 80 mm: 3 px is 1.2 mm.
+            line_width_mm: 2.0,
+            ..TraceOptions::default()
+        };
+        let t = trace(&Image { raster }, &o).unwrap();
+        assert!(t.lines >= 1, "{}", t.svg);
+        assert!(
+            !t.colors.iter().any(|c| c.iter().all(|&v| v > 200)),
+            "no white lines: {:?}",
+            t.colors
+        );
+        assert!(t.shapes >= 1, "{}", t.svg);
+        let d = crate::document::Document::from_svg(&t.svg, "lines", None).unwrap();
+        assert!(
+            d.shapes
+                .iter()
+                .any(|s| matches!(s.geometry, crate::svg::Geometry::Stroke { .. }))
+        );
+    }
+
+    #[test]
+    fn a_photo_is_posterized_not_refused() {
+        let raster = Raster::from_fn(96, 64, |x, y| {
+            [(x * 2) as u8, (255 - y * 3) as u8, ((x + y) * 2) as u8, 255]
+        });
+        let o = TraceOptions {
+            colors: 4,
+            remove_background: false,
+            ..TraceOptions::default()
+        };
+        let t = trace(&Image { raster }, &o).unwrap();
+        assert_eq!(t.method, "posterized");
+        assert!(
+            !t.colors.is_empty() && t.colors.len() <= 4,
+            "{:?}",
+            t.colors
+        );
+    }
+
+    #[test]
+    fn garbage_is_an_error() {
+        assert!(trace_bytes(b"not an image", &TraceOptions::default()).is_err());
+    }
+}

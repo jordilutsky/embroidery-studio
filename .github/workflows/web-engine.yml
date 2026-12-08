@@ -1,0 +1,42 @@
+name: Web engine (Stitch Studio)
+
+on:
+  push:
+    branches: [stitch-studio]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust for the web
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          rustc --version
+
+      - name: wasm-bindgen (the same version the crate uses)
+        run: |
+          V=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/,""); print; exit}' web/Cargo.lock)
+          echo "wasm-bindgen $V"
+          cargo install wasm-bindgen-cli --version "$V" --locked
+
+      - name: Build ZigZag's engine as WebAssembly
+        run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --lib
+
+      - name: Package for the page
+        run: |
+          wasm-bindgen --target web --no-typescript --out-dir dist web/target/wasm32-unknown-unknown/release/zigzag_web.wasm
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zigzag-web
+          path: dist
+          retention-days: 30

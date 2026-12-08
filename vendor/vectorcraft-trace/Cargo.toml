@@ -1,0 +1,21 @@
+# Vendored from https://github.com/storytold/vectorcraft (crates/trace) at
+# a3b93d585b3458c9296776a32fe6924c748ec3f7. MIT OR Apache-2.0; see the
+# license files here. What differs from upstream (the manifest, image decoding
+# in src/raster.rs, src/opaque.rs left out) is listed in vendor/README.md.
+[package]
+name = "vectorcraft-trace"
+version = "0.25.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "VectorCraft Image Trace: raster to vector tracing (quantize, boundary follow, polygon, Bezier fit)"
+publish = false
+
+[dependencies]
+vectorcraft-geom = { path = "../vectorcraft-geom" }
+kurbo = { version = "0.13", features = ["serde"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp"] }
+serde = { version = "1", features = ["derive", "rc"] }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -1,0 +1,1696 @@
+//! Per-shape stitch parameters, read from SVG element and group ids, and the
+//! fabric presets that supply their defaults.
+//!
+//! Illustrator turns layer and object names into `id`s, so naming a layer
+//! `satin w=3` or `fill a=45 s=0.3` is how parameters are attached. Illustrator
+//! escapes characters in ids (`satin_w_x3D_3`), which is decoded here.
+//! Parameters on a group apply to everything inside it; children override.
+//!
+//! Tokens (separated by spaces, underscores, commas or semicolons):
+//!   fill | satin | run | contour | blanket | applique | meander | ripple | cross | tartan | manual | photo | skip   stitch type
+//!   a=DEG      fill angle
+//!   s=MM       row / zigzag spacing
+//!   l=MM       max stitch length
+//!   u=0|1      underlay on/off
+//!   ul=LIST    satin underlay: center+contour+zigzag, or none
+//!   fu=LIST    fill underlay: walk+rows, or none (the fabric's unless it's said)
+//!   pc=MM      pull compensation per side
+//!   ui=MM      how far inside the edge the underlay runs (0 to 3; the stock 0.4 if not said)
+//!   r=N        running-stitch passes (3 = bean)
+//!   w=MM       satin width (overrides stroke width)
+//!   border     satin on a filled shape follows its outline instead of filling it
+//!   spiral     contour fill as one spiral from the center (Ink/Stitch's circular fill)
+//!   style=S    satin top stitches: satin, s (S-stitch) or zigzag
+//!   colors=LIST  multicolor satin: thread colors across the column (RRGGBB+RRGGBB…)
+//!   sett=LIST  tartan stripes: COLOR:MM+COLOR:MM… (mirrored to a symmetric sett)
+//!   cell=MM    cross-stitch cell size
+//!   contrast=N photo: flatter (to −100) or starker (to 100) than the picture
+//!   sews=light photo: the thread is the picture's light, for dark cloth
+//!              (sews=dark: its dark, for light cloth)
+//!   nobg       photo: the picture's background is left bare (nobg=0: sewn)
+//!   tol=N      photo: how unlike its edges the picture can be and still be
+//!              background, 0 to 1
+//!   fade=PCT   fill: the rows open up across the shape, to bare cloth at 100
+//!              (negative: from the other side)
+//!   ss=0|1     short stitches on tight satin curves
+//!   lean=DEG   satin stitches lean this far from square across (−60 to 60)
+//!   even=0|1   satin zigzag: 1 shares each step between the stitch over and the
+//!              stitch back (the default); 0 sews one straight across and the
+//!              other the whole step
+//!   cut        satin on a filled shape: cut into columns where its strokes part,
+//!              corners squared (the default; cut=0: read as strokes by their
+//!              chordal axis, corners mitred, unless a corner is too sharp or a
+//!              join unclear, when it's cut)
+//!   mitred     satin on a filled shape, with cut=0: every corner mitred however
+//!              sharp (mitred=0: not)
+//!   overlap    satin on a filled shape: its letters' strokes as whole columns
+//!              laid over each other where they meet, as a hand digitiser sews
+//!              them (overlap=0: not)
+//!   rails=A+B  two-rail satin: which subpaths are the rails (1 = the path's first)
+//!              first (a piece of a route, which the next piece goes on from)
+//!   t=RRGGBB   thread color (overrides the SVG paint)
+//!   o=N        sewing order
+//!   st=T       start sewing at this point of the outline (0–1 along it)
+//!   en=T       end sewing at this point of the outline
+//!   trimbefore cut before this object (if a thread is running); trimbefore=0
+//!              overrides an inherited request and leaves automatic planning
+//!   trim       cut the thread after this object
+//!   stop       pause the machine after this object (add foam, trim appliqué)
+//!   keep=1     sewn where it's listed (objects of one thread that don't overlap
+//!              are otherwise sewn the shortest way round)
+//! A `stroke.` prefix (e.g. `stroke.run`) applies a token only to the stroke of
+//! an element that has both a fill and a stroke; that element's unprefixed
+//! tokens are its fill's alone.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Fill,
+    Satin,
+    Run,
+    Skip,
+    /// Concentric rows that follow the outline (Hatch "contour fill").
+    Contour,
+    /// Blanket / E-stitch edge: a run with prongs into the shape.
+    Blanket,
+    /// Fabric appliqué: placement line, stop, tack-down, stop, satin cover.
+    Applique,
+    /// Every path vertex is a needle point (imported machine files, hand digitizing).
+    Manual,
+    /// One wandering line through the shape (quilting-style meander).
+    Meander,
+    /// Open running-stitch rows following the outline (or one spiral).
+    Ripple,
+    /// A grid of X's.
+    Cross,
+    /// Woven stripes in several threads.
+    Tartan,
+    /// A motif repeated over the shape in rows of running stitch (see
+    /// [`crate::stitch::motif`]).
+    Motif,
+    /// A picture sewn by its light and dark, in one thread (see
+    /// [`crate::photo`]): the shape is the picture's frame, and `angle`
+    /// and `spacing` are its rows' (the angle from the frame's top edge:
+    /// a photo that's turned turns its rows with it).
+    Photo,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Fill => "fill",
+            Kind::Satin => "satin",
+            Kind::Run => "run",
+            Kind::Skip => "skip",
+            Kind::Contour => "contour",
+            Kind::Blanket => "blanket",
+            Kind::Applique => "applique",
+            Kind::Manual => "manual",
+            Kind::Meander => "meander",
+            Kind::Ripple => "ripple",
+            Kind::Cross => "cross",
+            Kind::Tartan => "tartan",
+            Kind::Motif => "motif",
+            Kind::Photo => "photo",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Kind> {
+        match s.to_ascii_lowercase().as_str() {
+            "fill" | "tatami" => Some(Kind::Fill),
+            "satin" => Some(Kind::Satin),
+            "run" | "running" => Some(Kind::Run),
+            "skip" | "off" | "nostitch" => Some(Kind::Skip),
+            "contour" => Some(Kind::Contour),
+            "blanket" | "estitch" => Some(Kind::Blanket),
+            "applique" | "appliqué" => Some(Kind::Applique),
+            "manual" => Some(Kind::Manual),
+            "meander" => Some(Kind::Meander),
+            "ripple" => Some(Kind::Ripple),
+            "cross" | "crossstitch" | "cross-stitch" => Some(Kind::Cross),
+            "tartan" | "plaid" => Some(Kind::Tartan),
+            "motif" => Some(Kind::Motif),
+            "photo" => Some(Kind::Photo),
+            _ => None,
+        }
+    }
+}
+
+/// Satin underlay passes (bit flags).
+pub mod underlay {
+    pub const CENTER: u8 = 1;
+    pub const CONTOUR: u8 = 2;
+    pub const ZIGZAG: u8 = 4;
+
+    pub fn parse(v: &str) -> Option<u8> {
+        if v == "none" || v == "0" {
+            return Some(0);
+        }
+        let mut m = 0;
+        for part in v.split(['+', '|', '/']) {
+            m |= match part {
+                "center" | "c" => CENTER,
+                "contour" | "edge" | "e" => CONTOUR,
+                "zigzag" | "z" => ZIGZAG,
+                _ => return None,
+            };
+        }
+        Some(m)
+    }
+
+    pub fn format(m: u8) -> String {
+        if m == 0 {
+            return "none".into();
+        }
+        let mut v = Vec::new();
+        for (bit, name) in [(CENTER, "center"), (CONTOUR, "contour"), (ZIGZAG, "zigzag")] {
+            if m & bit != 0 {
+                v.push(name);
+            }
+        }
+        v.join("+")
+    }
+}
+
+/// Fill underlay passes (bit flags). (Their own, not a satin's: an object
+/// keeps both as its stitch type changes.)
+pub mod fill_underlay {
+    /// A run just inside the edge.
+    pub const WALK: u8 = 1;
+    /// Rows across the fill's.
+    pub const ROWS: u8 = 2;
+
+    pub fn parse(v: &str) -> Option<u8> {
+        if v == "none" || v == "0" {
+            return Some(0);
+        }
+        v.split(['+', '|', '/']).try_fold(0, |m, part| match part {
+            "walk" | "w" => Some(m | WALK),
+            "rows" | "r" => Some(m | ROWS),
+            _ => None,
+        })
+    }
+
+    /// The names of the passes `m` has.
+    pub fn names(m: u8) -> Vec<&'static str> {
+        [(WALK, "walk"), (ROWS, "rows")]
+            .into_iter()
+            .filter(|(bit, _)| m & bit != 0)
+            .map(|(_, name)| name)
+            .collect()
+    }
+
+    pub fn format(m: u8) -> String {
+        let names = names(m);
+        if names.is_empty() { "none".into() } else { names.join("+") }
+    }
+}
+
+/// The most a satin's stitches can lean from square across, degrees.
+pub const MAX_LEAN: f64 = 60.0;
+
+/// How the thread gets from an object to the next one in its color
+/// block when it's told not to be cut there (as the connectors of
+/// Wilcom's EmbroideryStudio and Hatch: a jump, or a travel run).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Join {
+    /// The needle is carried there without sewing: a loose thread across
+    /// the cloth, tied at both ends, to be snipped by hand.
+    Jump,
+    /// Sewn straight there with running stitches: it shows, unless what's
+    /// sewn later covers it.
+    Run,
+}
+
+/// What the thread does on leaving one letter of a text for another,
+/// said of that letter (a text's `letters` setting): cut, or not cut and
+/// on to the next by a jump or a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Link {
+    Trim,
+    Jump,
+    Run,
+}
+
+impl Link {
+    fn code(self) -> char {
+        match self {
+            Link::Trim => 't',
+            Link::Jump => 'j',
+            Link::Run => 'r',
+        }
+    }
+
+    fn of(c: char) -> Option<Link> {
+        match c {
+            't' => Some(Link::Trim),
+            'j' => Some(Link::Jump),
+            'r' => Some(Link::Run),
+            _ => None,
+        }
+    }
+}
+
+impl Join {
+    pub fn parse(s: &str) -> Option<Join> {
+        match s {
+            "jump" => Some(Join::Jump),
+            "run" => Some(Join::Run),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Join::Jump => "jump",
+            Join::Run => "run",
+        }
+    }
+}
+
+/// One of an appliqué's three steps, sewn by an object of its own once
+/// the appliqué is broken apart (Object › Break Apart Appliqué): its
+/// placement line, its tack-down, or its satin cover. `step=placement`,
+/// `step=tackdown`, `step=cover` in an id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AppliqueStep {
+    Placement,
+    TackDown,
+    Cover,
+}
+
+impl AppliqueStep {
+    pub const ALL: [AppliqueStep; 3] = [AppliqueStep::Placement, AppliqueStep::TackDown, AppliqueStep::Cover];
+
+    pub fn parse(s: &str) -> Option<AppliqueStep> {
+        match s {
+            "placement" => Some(AppliqueStep::Placement),
+            "tackdown" => Some(AppliqueStep::TackDown),
+            "cover" => Some(AppliqueStep::Cover),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            AppliqueStep::Placement => "placement",
+            AppliqueStep::TackDown => "tackdown",
+            AppliqueStep::Cover => "cover",
+        }
+    }
+
+    /// Which of the appliqué's sewing steps it is (0, 1, 2).
+    pub fn index(self) -> usize {
+        match self {
+            AppliqueStep::Placement => 0,
+            AppliqueStep::TackDown => 1,
+            AppliqueStep::Cover => 2,
+        }
+    }
+}
+
+/// The most an underlay may be set back from the edge, mm.
+pub const MAX_UNDERLAY_INSET_MM: f64 = 3.0;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Params {
+    pub kind: Option<Kind>,
+    pub angle: Option<f64>,
+    pub spacing: Option<f64>,
+    pub len: Option<f64>,
+    pub underlay: Option<bool>,
+    pub satin_underlay: Option<u8>,
+    /// A fill's passes (see [`fill_underlay`]); None: the fabric's.
+    pub fill_underlay: Option<u8>,
+    pub pull: Option<f64>,
+    /// How far inside the shape's edge the underlay runs, mm (satin contour
+    /// and zigzag, fill rows and edge walk); None: [`defaults::UNDERLAY_INSET_MM`].
+    /// `ui=0.8` in an id.
+    pub underlay_inset: Option<f64>,
+    pub repeats: Option<u32>,
+    pub width: Option<f64>,
+    pub border: Option<bool>,
+    pub short_stitches: Option<bool>,
+    pub thread: Option<[u8; 3]>,
+    pub order: Option<u32>,
+    /// Satin auto-split: stitches longer than this (mm) are split; 0 = off.
+    pub split: Option<f64>,
+    /// How far a satin's stitches lean from square across the column,
+    /// degrees (−60 to 60).
+    pub lean: Option<f64>,
+    /// Satin zigzag: each step along the column shared evenly between the
+    /// stitch over and the stitch back (see [`defaults::SATIN_EVEN`]).
+    pub even: Option<bool>,
+    /// Satin on a filled shape: cut into columns where its strokes part,
+    /// their corners squared (see [`crate::stitch::columns::split`]),
+    /// instead of read as strokes by its chordal axis, corners mitred (see
+    /// [`crate::stitch::cat`]). Unset: cut. `false`: by the chordal axis,
+    /// unless its corners are too sharp or its joins unclear for that.
+    pub cut: Option<bool>,
+    /// Satin on a filled shape not cut: read as strokes by its chordal
+    /// axis, every corner mitred, however sharp. Unset: as `cut` says.
+    pub mitred: Option<bool>,
+    /// Satin on a filled shape: its strokes as whole columns that overlap
+    /// where they meet, instead of the pieces it's cut into there (see
+    /// [`crate::stitch::columns::overlapping`]). Unset: not.
+    pub overlap: Option<bool>,
+    /// A two-rail satin's rails: which of the path's subpaths they are,
+    /// counted from 1 (the rest are rungs). Unset: worked out from what
+    /// crosses what.
+    pub rails: Option<(u32, u32)>,
+    /// Where on the outline sewing starts and ends (0–1 along it; see
+    /// [`crate::design::outline_at`]), like Ink/Stitch's start and end
+    /// commands.
+    pub start: Option<f64>,
+    pub end: Option<f64>,
+    /// Contour (and ripple) fill as a spiral out from the center, not rings.
+    pub spiral: Option<bool>,
+    /// Satin top-stitch pattern.
+    pub style: Option<crate::stitch::satin::SatinStyle>,
+    /// Multicolor satin: the threads across the column, first at rail a.
+    pub colors: Option<Vec<[u8; 3]>>,
+    /// Tartan stripes (color, width mm), mirrored into a symmetric sett.
+    pub sett: Option<Vec<([u8; 3], f64)>>,
+    /// Cross-stitch cell size, mm.
+    pub cell: Option<f64>,
+    /// A fill that fades: its rows open up across the shape, from its
+    /// spacing on one side to bare cloth on the other at 100 (percent;
+    /// negative: from the other side; 0: not at all, said outright, as an
+    /// object in a group that fades does). See [`crate::stitch::fill::FillParams::fade`].
+    pub fade: Option<f64>,
+    /// A motif (see [`crate::stitch::motif`]): its lines, mm, each a list
+    /// of points; laid out from their top-left corner. On a fill, a
+    /// patterned fill; on a motif fill, what's repeated. `motif=X:Y+X:Y`,
+    /// lines separated by `/`.
+    pub motif: Option<Vec<Vec<(f64, f64)>>>,
+    /// A fill's direction line: its rows follow this line, laid across
+    /// it, instead of running straight at `angle` (see
+    /// [`crate::stitch::fill::guided`]). A path of its own, edited with
+    /// the path tools: its points, mm, from the element's own origin (see
+    /// [`crate::svg::Shape::origin`]), so it moves with the object.
+    /// `guide=X:Y+X:Y`, a point that curves as `X:Y:IX:IY:OX:OY` (see
+    /// [`parse_line`]).
+    pub guide: Option<Vec<LinePoint>>,
+    /// The motif's tile, mm (width, height): how far apart its copies are.
+    /// Unset: the motif's own size. `tile=W:H`.
+    pub tile: Option<(f64, f64)>,
+    /// How the motif's tiles are laid out. Unset: brick. `layout=grid`.
+    pub layout: Option<crate::stitch::motif::Layout>,
+    /// A photo's contrast, −100 (flatter) to 100 (starker): 0, the
+    /// picture's own. `contrast=20`.
+    pub contrast: Option<f64>,
+    /// A photo sewn on dark cloth: the thread is the picture's light,
+    /// where on light cloth it's its dark. `sews=light` (`sews=dark`:
+    /// not).
+    pub dark: Option<bool>,
+    /// A photo's background left bare, its subject alone sewn. `nobg`
+    /// (`nobg=0`: not).
+    pub no_background: Option<bool>,
+    /// How unlike its edges a photo can be and still be background, 0 to
+    /// 1 (see [`crate::photo::FlashOptions::background_tolerance`]).
+    /// `tol=0.3`.
+    pub tolerance: Option<f64>,
+    /// The way the thread comes to this object from the one sewn before
+    /// it in the same thread, drawn by hand: points (mm, the design's
+    /// coordinates) it's sewn through with running stitches, in place of
+    /// a cut or the planner's own way. None of them: straight there.
+    /// `via=X:Y+X:Y` in an id (`via=direct` for none); a point the way
+    /// curves through has its two handles after it, as a direction line's
+    /// has (see [`parse_line`]).
+    pub via: Option<Vec<LinePoint>>,
+    /// Cut the thread after this object, whatever comes next.
+    pub trim: Option<bool>,
+    /// Don't cut after this object: the thread goes on to the next one in
+    /// its color block, however far, by a jump or a run (see [`Join`]).
+    /// A cut asked for (here, or before the next object) or a stop wins.
+    /// `join=jump`, `join=run` in an id.
+    pub join: Option<Join>,
+    /// An appliqué sewing one of its steps alone (see [`AppliqueStep`]):
+    /// `None`, all three, with a stop after the first two.
+    pub step: Option<AppliqueStep>,
+    /// The cut, stop or join said of this object was set by an agent,
+    /// not by hand: the lists show it as they show what ZigZag decides
+    /// (an agent's choices are automatic ones, made for the person).
+    /// Cleared when any of them is set by hand. `set=agent` in an id.
+    pub agent_set: Option<bool>,
+    /// A text's letters that say what the thread does after them (see
+    /// [`Link`]): each by its place among the text's glyphs, from 0.
+    /// The rest are left to the planner. `letters=0t+2j` in an id.
+    pub letters: Option<Vec<(usize, Link)>>,
+    /// Force a cut before this object; false/None lets the planner decide.
+    pub trim_before: Option<bool>,
+    /// Hidden: not shown and not sewn (its stitch settings are kept for
+    /// when it's shown again). `hide=1` in an id.
+    pub hide: Option<bool>,
+    /// Locked: it can't be selected or moved on the canvas (a background,
+    /// so dragging over it selects what's on it). It sews as usual.
+    /// `lock=1` in an id.
+    pub lock: Option<bool>,
+    /// Pause the machine after this object (same thread, new color block).
+    pub stop: Option<bool>,
+    /// Sewn where it's listed: put there by hand (in the Sequence panel),
+    /// so the shortest way round the objects of its thread leaves it be.
+    /// `keep=1` in an id.
+    pub keep: Option<bool>,
+}
+
+/// Fabric presets: the defaults every stitch setting falls back to. Picking the
+/// right one matters more than any single slider.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fabric {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+    pub fill_spacing: f64,
+    pub fill_len: f64,
+    pub fill_pull: f64,
+    /// Run an inset outline before the fill (stops edges from curling).
+    pub fill_edge_walk: bool,
+    /// Spacing of the perpendicular fill underlay rows, mm.
+    pub fill_underlay_spacing: f64,
+    pub satin_spacing: f64,
+    pub satin_pull: f64,
+    /// The narrowest satin (mm) that gets a center walk under it when its
+    /// underlay is automatic: narrower ones have none. Lower on cloth that
+    /// stitches sink into.
+    pub satin_underlay_from: f64,
+    pub run_len: f64,
+}
+
+pub const FABRICS: [Fabric; 8] = [
+    Fabric {
+        id: "standard",
+        name: "Standard (twill, denim, patches)",
+        about: "Stable woven fabric. Classic densities.",
+        fill_spacing: 0.25,
+        fill_len: 3.0,
+        fill_pull: 0.2,
+        fill_edge_walk: false,
+        fill_underlay_spacing: 1.5,
+        satin_spacing: 0.4,
+        satin_pull: 0.15,
+        satin_underlay_from: 1.5,
+        run_len: 2.5,
+    },
+    Fabric {
+        id: "light-woven",
+        name: "Light woven (shirts, quilting cotton)",
+        about: "Thin, stable cloth that puckers under dense stitching. Lighter fill and satin, a little more pull compensation, and an edge walk to hold shapes flat.",
+        fill_spacing: 0.32,
+        fill_len: 3.0,
+        fill_pull: 0.25,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 2.0,
+        satin_spacing: 0.42,
+        satin_pull: 0.2,
+        satin_underlay_from: 1.5,
+        run_len: 2.3,
+    },
+    Fabric {
+        id: "thin-cap",
+        name: "Thin cotton cap (unstructured)",
+        about: "Light, flexible crown. Lighter fill, more pull compensation, edge walk to keep shapes flat.",
+        fill_spacing: 0.35,
+        fill_len: 3.0,
+        fill_pull: 0.2,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 2.0,
+        satin_spacing: 0.42,
+        satin_pull: 0.2,
+        satin_underlay_from: 1.5,
+        run_len: 2.2,
+    },
+    Fabric {
+        id: "structured-cap",
+        name: "Structured cap (buckram front)",
+        about: "Stiff front panel. Medium density.",
+        fill_spacing: 0.3,
+        fill_len: 3.5,
+        fill_pull: 0.15,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 1.8,
+        satin_spacing: 0.4,
+        satin_pull: 0.2,
+        satin_underlay_from: 1.5,
+        run_len: 2.5,
+    },
+    Fabric {
+        id: "knit",
+        name: "Knit (beanie, jersey, fleece)",
+        about: "Stretchy or lofty. Strong underlay (a center walk under satins from 1 mm) and pull compensation so stitches don't sink.",
+        fill_spacing: 0.3,
+        fill_len: 2.8,
+        fill_pull: 0.3,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 1.2,
+        satin_spacing: 0.38,
+        satin_pull: 0.3,
+        satin_underlay_from: 1.0,
+        run_len: 2.0,
+    },
+    Fabric {
+        id: "performance-knit",
+        name: "Performance knit (polo, athletic)",
+        about: "Thin and very stretchy. Light fill so it doesn't pucker, the most pull compensation, and underlay under satins from 1 mm.",
+        fill_spacing: 0.38,
+        fill_len: 3.0,
+        fill_pull: 0.35,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 1.5,
+        satin_spacing: 0.42,
+        satin_pull: 0.35,
+        satin_underlay_from: 1.0,
+        run_len: 2.2,
+    },
+    Fabric {
+        id: "pile",
+        name: "Towel and high pile (terry, sherpa)",
+        about: "Loops or nap that stitches sink into. The closest underlay to hold the pile down, longer stitches that lie on top of it, and generous pull compensation. Sew it with a topping.",
+        fill_spacing: 0.3,
+        fill_len: 3.5,
+        fill_pull: 0.35,
+        fill_edge_walk: true,
+        fill_underlay_spacing: 1.0,
+        satin_spacing: 0.36,
+        satin_pull: 0.35,
+        satin_underlay_from: 1.0,
+        run_len: 2.5,
+    },
+    Fabric {
+        id: "leather",
+        name: "Leather and vinyl",
+        about: "Every needle hole stays, and too many in a line cut it. Open fill and satin, long stitches, light underlay, little pull compensation.",
+        fill_spacing: 0.45,
+        fill_len: 4.0,
+        fill_pull: 0.1,
+        fill_edge_walk: false,
+        fill_underlay_spacing: 2.5,
+        satin_spacing: 0.5,
+        satin_pull: 0.1,
+        satin_underlay_from: 2.0,
+        run_len: 3.0,
+    },
+];
+
+impl Fabric {
+    pub fn by_id(id: &str) -> Option<&'static Fabric> {
+        FABRICS.iter().find(|f| f.id == id)
+    }
+    pub fn standard() -> &'static Fabric {
+        &FABRICS[0]
+    }
+}
+
+/// The smallest spacing and stitch length (mm) an object can ask for.
+pub const MIN_SPACING: f64 = 0.05;
+pub const MIN_LEN: f64 = 0.3;
+
+/// Fixed defaults that don't depend on fabric (mm / degrees).
+pub mod defaults {
+    /// How far inside the edge an underlay runs, mm (the satin's; a fill's
+    /// rows too, its edge walk 0.5).
+    pub const UNDERLAY_INSET_MM: f64 = 0.4;
+    pub const FILL_ANGLE: f64 = 0.0;
+    /// Width of a satin border that follows a filled shape's outline.
+    pub const OUTLINE_SATIN_WIDTH: f64 = 2.0;
+    pub const RUN_REPEATS: u32 = 1;
+    pub const UNDERLAY: bool = true;
+    pub const SHORT_STITCHES: bool = true;
+    /// A satin's zigzag shares each step between its two stitches.
+    pub const SATIN_EVEN: bool = true;
+    /// Satin stitches longer than this are split (mm).
+    pub const SATIN_SPLIT: f64 = 7.0;
+    pub const CONTOUR_SPACING: f64 = 0.45;
+    pub const BLANKET_SPACING: f64 = 2.5;
+    pub const BLANKET_WIDTH: f64 = 2.5;
+    pub const APPLIQUE_WIDTH: f64 = 3.0;
+    pub const CROSS_CELL: f64 = 2.5;
+    pub const MEANDER_SPACING: f64 = 3.0;
+    pub const RIPPLE_SPACING: f64 = 2.5;
+}
+
+/// The most points a thread's way (`via=`) is read with.
+pub const MAX_VIA: usize = 2_000;
+
+impl Params {
+    /// Hidden: not shown, not sewn.
+    pub fn hidden(&self) -> bool {
+        self.hide == Some(true)
+    }
+
+    /// Locked: not to be selected or moved on the canvas.
+    pub fn locked(&self) -> bool {
+        self.lock == Some(true)
+    }
+
+    pub fn fill_angle(&self) -> f64 {
+        self.angle.unwrap_or(defaults::FILL_ANGLE)
+    }
+    /// The spacing set on this object, never below what can be sewn. (The
+    /// panel, the tools and ids all keep it above this; a zero from
+    /// anywhere else would have the stitch generators loop forever.)
+    pub fn spacing_set(&self) -> Option<f64> {
+        self.spacing.map(|s| s.max(MIN_SPACING))
+    }
+    /// The stitch length set on this object, likewise.
+    pub fn len_set(&self) -> Option<f64> {
+        self.len.map(|l| l.max(MIN_LEN))
+    }
+    pub fn fill_spacing(&self, f: &Fabric) -> f64 {
+        self.spacing_set().unwrap_or(f.fill_spacing)
+    }
+    pub fn fill_len(&self, f: &Fabric) -> f64 {
+        self.len_set().unwrap_or(f.fill_len)
+    }
+    pub fn fill_pull(&self, f: &Fabric) -> f64 {
+        self.pull.unwrap_or(f.fill_pull)
+    }
+    pub fn satin_spacing(&self, f: &Fabric) -> f64 {
+        self.spacing_set().unwrap_or(f.satin_spacing)
+    }
+    /// Auto spacing: unless set explicitly, narrow columns are sewn more
+    /// openly (they'd pile up) and wide ones a little denser.
+    pub fn satin_spacing_for(&self, f: &Fabric, width_mm: f64) -> f64 {
+        if let Some(s) = self.spacing_set() {
+            return s;
+        }
+        let k = if width_mm < 1.5 {
+            1.25
+        } else if width_mm < 2.5 {
+            1.1
+        } else if width_mm > 5.0 {
+            0.92
+        } else {
+            1.0
+        };
+        f.satin_spacing * k
+    }
+    /// How far a satin's stitches lean from square across, degrees.
+    pub fn satin_lean(&self) -> f64 {
+        self.lean.unwrap_or(0.0).clamp(-MAX_LEAN, MAX_LEAN)
+    }
+    /// Whether a satin's zigzag shares each step evenly between the stitch
+    /// over and the stitch back.
+    pub fn satin_even(&self) -> bool {
+        self.even.unwrap_or(defaults::SATIN_EVEN)
+    }
+    /// A two-rail satin's marked rails, as indices into its subpaths.
+    pub fn satin_rails(&self) -> Option<(usize, usize)> {
+        self.rails
+            .filter(|&(a, b)| a >= 1 && b >= 1 && a != b)
+            .map(|(a, b)| (a as usize - 1, b as usize - 1))
+    }
+    /// Longest satin stitch before it's split, mm (`None` = never split).
+    pub fn satin_split(&self) -> Option<f64> {
+        let v = self.split.unwrap_or(defaults::SATIN_SPLIT);
+        (v > 0.0).then_some(v.max(3.0))
+    }
+    pub fn contour_spacing(&self) -> f64 {
+        self.spacing_set().unwrap_or(defaults::CONTOUR_SPACING)
+    }
+    pub fn satin_pull(&self, f: &Fabric) -> f64 {
+        self.pull.unwrap_or(f.satin_pull)
+    }
+    pub fn run_len(&self, f: &Fabric) -> f64 {
+        self.len_set().unwrap_or(f.run_len)
+    }
+    pub fn run_repeats(&self) -> u32 {
+        self.repeats.unwrap_or(defaults::RUN_REPEATS)
+    }
+    /// The underlay's inset in mm: what's said, or the stock 0.4.
+    pub fn underlay_inset_mm(&self) -> f64 {
+        self.underlay_inset.unwrap_or(defaults::UNDERLAY_INSET_MM)
+    }
+    pub fn underlay_on(&self) -> bool {
+        self.underlay.unwrap_or(defaults::UNDERLAY)
+    }
+    /// A fill is sewn over underlay: asked for, and it doesn't fade (an
+    /// edge walk or rows under one that does would show through where it
+    /// opens up, as an outline round bare cloth).
+    pub fn fill_underlay_on(&self) -> bool {
+        self.underlay_on() && self.fill_fade() == 0.0
+    }
+    /// The underlay passes sewn under a fill (see [`fill_underlay`]): those
+    /// it asks for, and none under one that fades.
+    pub fn fill_underlay_for(&self, f: &Fabric) -> u8 {
+        if self.fill_underlay_on() { self.fill_underlay_asked(f) } else { 0 }
+    }
+    /// Those a fill asks for: the ones it's given, or rows, and an edge
+    /// walk too where the fabric needs it.
+    pub fn fill_underlay_asked(&self, f: &Fabric) -> u8 {
+        if !self.underlay_on() {
+            return 0;
+        }
+        self.fill_underlay.unwrap_or(if f.fill_edge_walk {
+            fill_underlay::WALK | fill_underlay::ROWS
+        } else {
+            fill_underlay::ROWS
+        })
+    }
+    pub fn short_stitches_on(&self) -> bool {
+        self.short_stitches.unwrap_or(defaults::SHORT_STITCHES)
+    }
+    /// Whether a satin's strokes are columns laid over each other.
+    pub fn satin_overlap(&self) -> bool {
+        self.overlap.unwrap_or(false)
+    }
+    /// Whether a filled satin is cut into columns, corners squared, not
+    /// read as strokes by its chordal axis.
+    pub fn satin_cut(&self) -> bool {
+        // (Asked to be mitred, it isn't cut unless that's asked too.)
+        self.cut.unwrap_or(!self.mitred.unwrap_or(false))
+    }
+    /// Whether a filled satin is read as strokes by its chordal axis with
+    /// every corner mitred, however sharp (and not cut).
+    pub fn satin_mitred(&self) -> bool {
+        !self.satin_cut() && self.mitred.unwrap_or(false)
+    }
+    pub fn is_border(&self) -> bool {
+        self.border.unwrap_or(false)
+    }
+    pub fn satin_style(&self) -> crate::stitch::satin::SatinStyle {
+        self.style.unwrap_or_default()
+    }
+    /// How far a fill fades, −1 to 1 (0: not at all; see [`Params::fade`]).
+    /// A fill's alone: a satin or a motif fill that kept the setting from
+    /// when it was one sews solid, also where part of it is filled instead
+    /// (what's under it is cut away as under any of its kind).
+    pub fn fill_fade(&self) -> f64 {
+        if !matches!(self.kind, None | Some(Kind::Fill)) {
+            return 0.0;
+        }
+        self.fade.unwrap_or(0.0).clamp(-100.0, 100.0) / 100.0
+    }
+    /// A fill's stitches hide what's sewn beneath them: no further apart
+    /// than `within` (mm), and not opened up by a fade.
+    pub fn fill_hides(&self, f: &Fabric, within: f64) -> bool {
+        self.fill_spacing(f) <= within && self.fill_fade() == 0.0
+    }
+    /// Cross-stitch cell, mm.
+    pub fn cross_cell(&self) -> f64 {
+        self.cell.unwrap_or(defaults::CROSS_CELL)
+    }
+    /// Meander line spacing, mm.
+    pub fn meander_spacing(&self) -> f64 {
+        self.spacing_set().unwrap_or(defaults::MEANDER_SPACING)
+    }
+    /// Ripple row spacing, mm.
+    pub fn ripple_spacing(&self) -> f64 {
+        self.spacing_set().unwrap_or(defaults::RIPPLE_SPACING)
+    }
+    /// The tartan's stripes, or a default two-colour sett in the object's
+    /// thread and a darker one.
+    pub fn tartan_sett(&self, base: [u8; 3]) -> Vec<([u8; 3], f64)> {
+        self.sett.clone().unwrap_or_else(|| {
+            // A lighter stripe of the same hue (towards white).
+            let light = [base[0] / 2 + 128, base[1] / 2 + 128, base[2] / 2 + 128];
+            vec![(base, 4.0), (light, 2.0)]
+        })
+    }
+    /// Satin underlay passes for a column of `width_mm`: explicit setting, or
+    /// none under the fabric's narrowest (1.5 mm; 1 mm on knit), center
+    /// walk up to 4 mm, contour + zigzag above.
+    pub fn satin_underlay_for(&self, f: &Fabric, width_mm: f64) -> u8 {
+        if !self.underlay_on() {
+            return 0;
+        }
+        self.satin_underlay
+            .unwrap_or(if width_mm < f.satin_underlay_from {
+                0
+            } else if width_mm <= 4.0 {
+                underlay::CENTER
+            } else {
+                underlay::CONTOUR | underlay::ZIGZAG
+            })
+    }
+
+    /// `self` is the parent; values set on `child` win.
+    pub fn merged(&self, child: &Params) -> Params {
+        Params {
+            kind: child.kind.or(self.kind),
+            angle: child.angle.or(self.angle),
+            spacing: child.spacing.or(self.spacing),
+            len: child.len.or(self.len),
+            underlay: child.underlay.or(self.underlay),
+            satin_underlay: child.satin_underlay.or(self.satin_underlay),
+            fill_underlay: child.fill_underlay.or(self.fill_underlay),
+            pull: child.pull.or(self.pull),
+            underlay_inset: child.underlay_inset.or(self.underlay_inset),
+            repeats: child.repeats.or(self.repeats),
+            width: child.width.or(self.width),
+            border: child.border.or(self.border),
+            short_stitches: child.short_stitches.or(self.short_stitches),
+            thread: child.thread.or(self.thread),
+            order: child.order.or(self.order),
+            split: child.split.or(self.split),
+            lean: child.lean.or(self.lean),
+            even: child.even.or(self.even),
+            cut: child.cut.or(self.cut),
+            mitred: child.mitred.or(self.mitred),
+            overlap: child.overlap.or(self.overlap),
+            rails: child.rails.or(self.rails),
+            start: child.start.or(self.start),
+            end: child.end.or(self.end),
+            spiral: child.spiral.or(self.spiral),
+            style: child.style.or(self.style),
+            colors: child.colors.clone().or_else(|| self.colors.clone()),
+            sett: child.sett.clone().or_else(|| self.sett.clone()),
+            cell: child.cell.or(self.cell),
+            fade: child.fade.or(self.fade),
+            motif: child.motif.clone().or_else(|| self.motif.clone()),
+            // (An object's own: drawn across it, not across its group.)
+            guide: child.guide.clone(),
+            tile: child.tile.or(self.tile),
+            layout: child.layout.or(self.layout),
+            contrast: child.contrast.or(self.contrast),
+            dark: child.dark.or(self.dark),
+            no_background: child.no_background.or(self.no_background),
+            tolerance: child.tolerance.or(self.tolerance),
+            // (An object's own: not every object of a group it's set on.)
+            via: child.via.clone(),
+            agent_set: child.agent_set,
+            letters: child.letters.clone(),
+            trim: child.trim.or(self.trim),
+            join: child.join.or(self.join),
+            // (An object's own: which step of its appliqué it is.)
+            step: child.step,
+            trim_before: child.trim_before.or(self.trim_before),
+            hide: child.hide.or(self.hide),
+            lock: child.lock.or(self.lock),
+            stop: child.stop.or(self.stop),
+            // (An object's own, as its place in the order is.)
+            keep: child.keep,
+        }
+    }
+
+    /// Parameters for one part of an element: tokens prefixed `stroke.` apply
+    /// only when `stroke_part` is true, and override unprefixed ones.
+    pub fn parse_part(id: &str, stroke_part: bool) -> Params {
+        let decoded = decode_illustrator_id(id);
+        let mut base = Params::default();
+        let mut stroke = Params::default();
+        for tok in decoded
+            .split([' ', '_', ',', ';'])
+            .filter(|t| !t.is_empty())
+        {
+            let lower = tok.to_ascii_lowercase();
+            match lower.strip_prefix("stroke.") {
+                Some(rest) => stroke.apply_token(rest),
+                None => base.apply_token(&lower),
+            }
+        }
+        if stroke_part {
+            base.merged(&stroke)
+        } else {
+            base
+        }
+    }
+
+    pub fn parse(id: &str) -> Params {
+        Params::parse_part(id, false)
+    }
+
+    fn apply_token(&mut self, tok: &str) {
+        if let Some(k) = Kind::parse(tok) {
+            self.kind = Some(k);
+            return;
+        }
+        match tok {
+            "border" => {
+                self.border = Some(true);
+                return;
+            }
+            "trimbefore" => {
+                self.trim_before = Some(true);
+                return;
+            }
+            "trim" => {
+                self.trim = Some(true);
+                return;
+            }
+            "spiral" => {
+                self.spiral = Some(true);
+                return;
+            }
+            "stop" => {
+                self.stop = Some(true);
+                return;
+            }
+            "even" => {
+                self.even = Some(true);
+                return;
+            }
+            "overlap" => {
+                self.overlap = Some(true);
+                return;
+            }
+            "cut" => {
+                self.cut = Some(true);
+                return;
+            }
+            "mitred" => {
+                self.mitred = Some(true);
+                return;
+            }
+            "nobg" => {
+                self.no_background = Some(true);
+                return;
+            }
+            _ => {}
+        }
+        let Some((k, v)) = tok.split_once('=') else {
+            return;
+        };
+        let num = v.parse::<f64>().ok().filter(|n| n.is_finite());
+        let flag = match v {
+            "1" | "on" | "yes" | "true" => Some(true),
+            "0" | "off" | "no" | "false" => Some(false),
+            _ => None,
+        };
+        match k {
+            "a" | "angle" => self.angle = num,
+            "s" | "spacing" | "d" | "density" => self.spacing = num.filter(|v| *v > MIN_SPACING),
+            "l" | "len" | "length" => self.len = num.filter(|v| *v > MIN_LEN),
+            "u" | "underlay" => self.underlay = flag,
+            "ul" => self.satin_underlay = underlay::parse(v),
+            "fu" => self.fill_underlay = fill_underlay::parse(v),
+            "pc" | "pull" => self.pull = num.filter(|v| *v >= 0.0),
+            "ui" => self.underlay_inset = num.map(|v| v.clamp(0.0, MAX_UNDERLAY_INSET_MM)),
+            "r" | "repeats" => self.repeats = num.map(|v| v.clamp(1.0, 9.0) as u32),
+            "w" | "width" => self.width = num.filter(|v| *v > 0.0),
+            "border" => self.border = flag,
+            "ss" => self.short_stitches = flag,
+            "t" | "thread" => self.thread = parse_hex(v),
+            "o" | "order" => self.order = num.filter(|v| *v >= 0.0).map(|v| v as u32),
+            "split" => self.split = num.filter(|v| *v >= 0.0),
+            "lean" => self.lean = num.map(|v| v.clamp(-MAX_LEAN, MAX_LEAN)),
+            "even" => self.even = flag,
+            "overlap" => self.overlap = flag,
+            "cut" => self.cut = flag,
+            "mitred" => self.mitred = flag,
+            "rails" => {
+                self.rails = v.split_once('+').and_then(|(a, b)| {
+                    let (a, b) = (a.parse::<u32>().ok()?, b.parse::<u32>().ok()?);
+                    (a >= 1 && b >= 1 && a != b).then_some((a, b))
+                })
+            }
+            "st" | "start" => self.start = num.map(|v| v.rem_euclid(1.0)),
+            "en" | "end" => self.end = num.map(|v| v.rem_euclid(1.0)),
+            "trim" => self.trim = flag,
+            "trimbefore" => self.trim_before = flag,
+            "hide" => self.hide = flag.filter(|&on| on),
+            "lock" => self.lock = flag.filter(|&on| on),
+            "keep" => self.keep = flag.filter(|&on| on),
+            "spiral" => self.spiral = flag,
+            "style" => self.style = crate::stitch::satin::SatinStyle::parse(v),
+            "colors" => {
+                let cs: Option<Vec<[u8; 3]>> = v.split('+').map(parse_hex).collect();
+                self.colors = cs.filter(|c| !c.is_empty());
+            }
+            "sett" => {
+                const MAX_SETT: usize = 256;
+                let st: Option<Vec<([u8; 3], f64)>> = v
+                    .split('+')
+                    .take(MAX_SETT + 1)
+                    .map(|part| {
+                        let (c, w) = part.split_once(':')?;
+                        let w = w.parse::<f64>().ok().filter(|w| w.is_finite() && *w > 0.0)?;
+                        Some((parse_hex(c)?, w))
+                    })
+                    .collect();
+                self.sett = st.filter(|s| !s.is_empty() && s.len() <= MAX_SETT);
+            }
+            "cell" => self.cell = num.filter(|v| *v >= 1.0),
+            // (`fade=0` is kept: it's how an object in a group that fades
+            // says it doesn't.)
+            "fade" => self.fade = num.map(|v| v.clamp(-100.0, 100.0)),
+            "motif" => self.motif = parse_motif(v),
+            "guide" => self.guide = parse_line(v),
+            "tile" => {
+                self.tile = v.split_once(':').and_then(|(w, h)| {
+                    let n = |t: &str| t.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
+                    Some((n(w)?, n(h)?))
+                })
+            }
+            "layout" => self.layout = crate::stitch::motif::Layout::parse(v),
+            "contrast" => self.contrast = num.map(|v| v.clamp(-100.0, 100.0)),
+            "sews" => {
+                self.dark = match v {
+                    "light" => Some(true),
+                    "dark" => Some(false),
+                    _ => None,
+                }
+            }
+            "nobg" => self.no_background = flag,
+            "tol" => self.tolerance = num.map(|v| v.clamp(0.0, 1.0)),
+            "join" => self.join = Join::parse(v),
+            "step" => self.step = AppliqueStep::parse(v),
+            "set" => self.agent_set = (v == "agent").then_some(true),
+            "letters" => {
+                let said: Vec<(usize, Link)> = v
+                    .split('+')
+                    .filter_map(|w| {
+                        let how = Link::of(w.chars().last()?)?;
+                        Some((w[..w.len() - 1].parse().ok()?, how))
+                    })
+                    .collect();
+                self.letters = (!said.is_empty()).then_some(said);
+            }
+            "via" => {
+                self.via = if v == "direct" {
+                    Some(Vec::new())
+                } else {
+                    // (More points than any hand-drawn way has: a file
+                    // can say anything, and each is planned around.)
+                    parse_points(v, MAX_VIA).filter(|pts| !pts.is_empty())
+                };
+            }
+            "stop" => self.stop = flag,
+            _ => {}
+        }
+    }
+
+    /// Canonical tokens for this parameter set (the inverse of `parse`).
+    pub fn tokens(&self) -> Vec<String> {
+        let mut t = Vec::new();
+        if let Some(k) = self.kind {
+            t.push(k.name().to_string());
+        }
+        if self.border == Some(true) {
+            t.push("border".into());
+        }
+        if self.spiral == Some(true) {
+            t.push("spiral".into());
+        }
+        if let Some(on) = self.trim_before {
+            t.push(format!("trimbefore={}", u8::from(on)));
+        }
+        if self.trim == Some(true) {
+            t.push("trim".into());
+        }
+        if let Some(j) = self.join {
+            t.push(format!("join={}", j.name()));
+        }
+        if let Some(st) = self.step {
+            t.push(format!("step={}", st.name()));
+        }
+        if self.agent_set == Some(true) {
+            t.push("set=agent".into());
+        }
+        if let Some(said) = self.letters.as_ref().filter(|s| !s.is_empty()) {
+            let words: Vec<String> =
+                said.iter().map(|(k, how)| format!("{k}{}", how.code())).collect();
+            t.push(format!("letters={}", words.join("+")));
+        }
+        if self.stop == Some(true) {
+            t.push("stop".into());
+        }
+        if self.hide == Some(true) {
+            t.push("hide=1".into());
+        }
+        if self.keep == Some(true) {
+            t.push("keep=1".into());
+        }
+        if self.lock == Some(true) {
+            t.push("lock=1".into());
+        }
+        let mut num = |k: &str, v: Option<f64>| {
+            if let Some(v) = v {
+                t.push(format!("{k}={}", fmt_num(v)));
+            }
+        };
+        num("a", self.angle);
+        num("s", self.spacing);
+        num("l", self.len);
+        num("pc", self.pull);
+        num("ui", self.underlay_inset);
+        num("w", self.width);
+        num("r", self.repeats.map(|r| r as f64));
+        num("split", self.split);
+        num("lean", self.lean.filter(|l| *l != 0.0));
+        num("st", self.start);
+        num("en", self.end);
+        num("cell", self.cell);
+        num("fade", self.fade);
+        if let Some(e) = self.even {
+            t.push(format!("even={}", e as u8));
+        }
+        match self.overlap {
+            Some(true) => t.push("overlap".into()),
+            Some(false) => t.push("overlap=0".into()),
+            None => {}
+        }
+        match self.cut {
+            Some(true) => t.push("cut".into()),
+            Some(false) => t.push("cut=0".into()),
+            None => {}
+        }
+        match self.mitred {
+            Some(true) => t.push("mitred".into()),
+            Some(false) => t.push("mitred=0".into()),
+            None => {}
+        }
+        if let Some((a, b)) = self.rails {
+            t.push(format!("rails={a}+{b}"));
+        }
+        if let Some(st) = self.style {
+            t.push(format!("style={}", st.name()));
+        }
+        if let Some(cs) = &self.colors {
+            t.push(format!(
+                "colors={}",
+                cs.iter()
+                    .map(|c| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+                    .collect::<Vec<_>>()
+                    .join("+")
+            ));
+        }
+        if let Some(sett) = &self.sett {
+            t.push(format!(
+                "sett={}",
+                sett.iter()
+                    .map(|(c, w)| format!("{:02x}{:02x}{:02x}:{}", c[0], c[1], c[2], fmt_num(*w)))
+                    .collect::<Vec<_>>()
+                    .join("+")
+            ));
+        }
+        if let Some(m) = &self.motif {
+            t.push(format!("motif={}", format_motif(m)));
+        }
+        if let Some(g) = &self.guide {
+            t.push(format!("guide={}", format_line(g)));
+        }
+        if let Some((w, h)) = self.tile {
+            t.push(format!("tile={}:{}", fmt_num(w), fmt_num(h)));
+        }
+        if let Some(l) = self.layout {
+            t.push(format!("layout={}", l.name()));
+        }
+        if let Some(c) = self.contrast {
+            t.push(format!("contrast={}", fmt_num(c)));
+        }
+        if let Some(dark) = self.dark {
+            t.push(format!("sews={}", if dark { "light" } else { "dark" }));
+        }
+        match self.no_background {
+            Some(true) => t.push("nobg".into()),
+            Some(false) => t.push("nobg=0".into()),
+            None => {}
+        }
+        if let Some(tol) = self.tolerance {
+            t.push(format!("tol={}", fmt_num(tol)));
+        }
+        if let Some(via) = &self.via {
+            t.push(if via.is_empty() {
+                "via=direct".to_string()
+            } else {
+                format!("via={}", format_line(via))
+            });
+        }
+        if let Some(u) = self.underlay {
+            t.push(format!("u={}", u as u8));
+        }
+        if let Some(m) = self.satin_underlay {
+            t.push(format!("ul={}", underlay::format(m)));
+        }
+        if let Some(m) = self.fill_underlay {
+            t.push(format!("fu={}", fill_underlay::format(m)));
+        }
+        if let Some(s) = self.short_stitches {
+            t.push(format!("ss={}", s as u8));
+        }
+        if let Some(c) = self.thread {
+            t.push(format!("t={:02x}{:02x}{:02x}", c[0], c[1], c[2]));
+        }
+        if let Some(o) = self.order {
+            t.push(format!("o={o}"));
+        }
+        t
+    }
+}
+
+/// A motif's lines from `X:Y+X:Y/X:Y+…` (mm): lines of two points or more.
+pub fn parse_motif(v: &str) -> Option<Vec<Vec<(f64, f64)>>> {
+    let lines: Option<Vec<Vec<(f64, f64)>>> = v
+        .split('/')
+        .map(|line| {
+            line.split('+')
+                .map(|pt| {
+                    let (x, y) = pt.split_once(':')?;
+                    let n = |t: &str| t.parse::<f64>().ok().filter(|v| v.is_finite());
+                    Some((n(x)?, n(y)?))
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect();
+    lines
+        .map(|ls| ls.into_iter().filter(|l| l.len() >= 2).collect::<Vec<_>>())
+        .filter(|ls| !ls.is_empty())
+}
+
+/// A point of a line kept with an object (a fill's direction line): where
+/// it is, mm, and the handles of the curve through it, each as how far it
+/// reaches from the point (nowhere: the line turns a corner there, or
+/// leaves it straight).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct LinePoint {
+    pub x: f64,
+    pub y: f64,
+    pub h_in: (f64, f64),
+    pub h_out: (f64, f64),
+}
+
+impl LinePoint {
+    pub fn corner(x: f64, y: f64) -> LinePoint {
+        LinePoint { x, y, ..LinePoint::default() }
+    }
+}
+
+/// The most points a line kept with an object has (it's saved in the
+/// object's name).
+pub const MAX_LINE: usize = 64;
+
+/// A line from `X:Y+X:Y+…` (mm), a point with handles as
+/// `X:Y:IX:IY:OX:OY` (the handle coming in, then the one going out, each
+/// from the point). Two points or more.
+pub fn parse_line(v: &str) -> Option<Vec<LinePoint>> {
+    parse_points(v, MAX_LINE).filter(|line| line.len() >= 2)
+}
+
+/// Points as a direction line or a thread's way is written: `+` between
+/// them, each `X:Y` or `X:Y:IX:IY:OX:OY`, no more than `most` of them.
+pub fn parse_points(v: &str, most: usize) -> Option<Vec<LinePoint>> {
+    const FAR_MM: f64 = 10_000.0;
+    let line = v
+        .split('+')
+        .take(most + 1)
+        .map(|pt| {
+            let mut n = [0.0; 6];
+            let mut len = 0;
+            for t in pt.split(':') {
+                if len == 6 {
+                    return None;
+                }
+                n[len] = t.parse::<f64>().ok().filter(|v| v.is_finite() && v.abs() <= FAR_MM)?;
+                len += 1;
+            }
+            match len {
+                2 => Some(LinePoint::corner(n[0], n[1])),
+                6 => Some(LinePoint { x: n[0], y: n[1], h_in: (n[2], n[3]), h_out: (n[4], n[5]) }),
+                _ => None,
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (line.len() <= most).then_some(line)
+}
+
+/// A line as `parse_line` reads it.
+pub fn format_line(line: &[LinePoint]) -> String {
+    line.iter()
+        .map(|p| {
+            let mut s = format!("{}:{}", fmt_num(p.x), fmt_num(p.y));
+            if p.h_in != (0.0, 0.0) || p.h_out != (0.0, 0.0) {
+                for v in [p.h_in.0, p.h_in.1, p.h_out.0, p.h_out.1] {
+                    s.push(':');
+                    s.push_str(&fmt_num(v));
+                }
+            }
+            s
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+/// A motif's lines as `parse_motif` reads them.
+pub fn format_motif(lines: &[Vec<(f64, f64)>]) -> String {
+    lines
+        .iter()
+        .map(|l| {
+            l.iter()
+                .map(|(x, y)| format!("{}:{}", fmt_num(*x), fmt_num(*y)))
+                .collect::<Vec<_>>()
+                .join("+")
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+pub fn fmt_num(v: f64) -> String {
+    let s = format!("{:.3}", v);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.to_string() }
+}
+
+pub fn parse_hex(v: &str) -> Option<[u8; 3]> {
+    let h = v.trim_start_matches('#');
+    if h.len() != 6 || !h.is_ascii() {
+        return None;
+    }
+    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([b(0)?, b(2)?, b(4)?])
+}
+
+/// True for tokens that carry settings (as opposed to plain name words).
+pub fn is_param_token(tok: &str) -> bool {
+    let lower = tok.to_ascii_lowercase();
+    let lower = lower.strip_prefix("stroke.").unwrap_or(&lower);
+    // (Every word `apply_token` reads as a setting: one left out here is
+    // kept as part of the name, written again beside it at each save, and
+    // read back as on however it's been set since.)
+    Kind::parse(lower).is_some()
+        || matches!(
+            lower,
+            "border"
+                | "trim"
+                | "trimbefore"
+                | "spiral"
+                | "stop"
+                | "even"
+                | "overlap"
+                | "cut"
+                | "mitred"
+                | "nobg"
+        )
+        || lower.contains('=')
+}
+
+/// Decode Illustrator's `_xHH_` escapes (e.g. `_x3D_` → `=`, `_x2E_` → `.`).
+pub fn decode_illustrator_id(id: &str) -> String {
+    let b = id.as_bytes();
+    let mut out = String::with_capacity(id.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'_'
+            && b.get(i + 1) == Some(&b'x')
+            && b.get(i + 4) == Some(&b'_')
+            && let Some(v) = id
+                .get(i + 2..i + 4)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v as char);
+            i += 5;
+            continue;
+        }
+        let c = id[i..].chars().next().unwrap();
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_photos_settings_are_kept_in_the_name() {
+        let p = Params::parse("photo_a=45_s=1.2_contrast=-20_sews=light_nobg_tol=0.45");
+        assert_eq!(p.kind, Some(Kind::Photo));
+        assert_eq!((p.angle, p.spacing), (Some(45.0), Some(1.2)));
+        assert_eq!((p.contrast, p.dark), (Some(-20.0), Some(true)));
+        assert_eq!((p.no_background, p.tolerance), (Some(true), Some(0.45)));
+        // Written back, they read the same.
+        let back = p.tokens().join("_");
+        assert_eq!(Params::parse(&back), p, "{back}");
+        for t in p.tokens() {
+            assert!(is_param_token(&t), "{t}");
+        }
+        // Said outright where a group says otherwise.
+        let q = Params::parse("photo_sews=dark_nobg=0");
+        assert_eq!((q.dark, q.no_background), (Some(false), Some(false)));
+        assert_eq!(Params::parse(&q.tokens().join("_")), q);
+        let group = Params::parse("sews=light_nobg_contrast=30");
+        let both = group.merged(&q);
+        assert_eq!((both.dark, both.no_background, both.contrast), (Some(false), Some(false), Some(30.0)));
+        // Out of range, or not a number: within it, or not set.
+        let r = Params::parse("contrast=250_tol=7_sews=sideways");
+        assert_eq!((r.contrast, r.tolerance, r.dark), (Some(100.0), Some(1.0), None));
+    }
+
+    #[test]
+    fn trim_before_is_a_distinct_id_token() {
+        assert_eq!(Params::parse("trim_before_photo").trim_before, None);
+        let p = Params::parse("name_trimbefore_trim");
+        assert_eq!((p.trim_before, p.trim), (Some(true), Some(true)));
+        assert_eq!(
+            Params::parse_part("stroke.trimbefore=1", true).trim_before,
+            Some(true)
+        );
+        assert_eq!(crate::svg::name_words("name_trimbefore=0"), ["name"]);
+    }
+
+    #[test]
+    fn a_thread_route_is_kept_in_the_name() {
+        let mut p = Params::default();
+        for t in ["via=12.5:-3+20:0"] {
+            p.apply_token(t);
+        }
+        assert_eq!(p.via, Some(vec![LinePoint::corner(12.5, -3.0), LinePoint::corner(20.0, 0.0)]));
+        let back = p.tokens().join("_");
+        assert!(back.contains("via=12.5:-3+20:0"), "{back}");
+        let mut q = Params::default();
+        q.apply_token("via=direct");
+        assert_eq!(q.via, Some(Vec::new()));
+        assert!(q.tokens().iter().any(|t| t == "via=direct"));
+        assert!(is_param_token("via=1:2"));
+        // A point the way curves through keeps its handles.
+        let mut c = Params::default();
+        c.apply_token("via=10:20:-3:0:3:0+30:5");
+        let curved = LinePoint { x: 10.0, y: 20.0, h_in: (-3.0, 0.0), h_out: (3.0, 0.0) };
+        assert_eq!(c.via, Some(vec![curved, LinePoint::corner(30.0, 5.0)]));
+        assert!(c.tokens().iter().any(|t| t == "via=10:20:-3:0:3:0+30:5"));
+        assert_eq!(Params::parse("b via=10:20:1").via, None);
+    }
+
+    use super::*;
+
+    #[test]
+    fn parses_plain_and_illustrator_ids() {
+        let p = Params::parse("satin w=3 pc=0.2");
+        assert_eq!(p.kind, Some(Kind::Satin));
+        assert_eq!(p.width, Some(3.0));
+        assert_eq!(p.pull, Some(0.2));
+
+        let p = Params::parse("fill_a_x3D_45_s_x3D_0_x2E_3");
+        assert_eq!(p.kind, Some(Kind::Fill));
+        assert_eq!(p.angle, Some(45.0));
+        assert_eq!(p.spacing, Some(0.3));
+
+        let p = Params::parse("Layer_1");
+        assert_eq!(p, Params::default());
+    }
+
+    #[test]
+    fn child_overrides_parent() {
+        let parent = Params::parse("fill a=30 u=0");
+        let child = Params::parse("a=60");
+        let m = parent.merged(&child);
+        assert_eq!(m.angle, Some(60.0));
+        assert_eq!(m.underlay, Some(false));
+        assert_eq!(m.kind, Some(Kind::Fill));
+    }
+
+    #[test]
+    fn a_direction_line_keeps_its_points_and_their_handles() {
+        let p = Params::parse("leaf guide=0:0+5:2.5:-2:0:2:0.25+10:0");
+        let g = p.guide.clone().expect("a line");
+        assert_eq!(g.len(), 3);
+        assert_eq!(g[0], LinePoint::corner(0.0, 0.0));
+        assert_eq!(g[1], LinePoint { x: 5.0, y: 2.5, h_in: (-2.0, 0.0), h_out: (2.0, 0.25) });
+        assert!(p.tokens().contains(&"guide=0:0+5:2.5:-2:0:2:0.25+10:0".to_string()), "{:?}", p.tokens());
+        // One point, or a point said in some other way, is no line.
+        for bad in ["guide=1:2", "guide=0:0+1:2:3", "guide=0:0+x:1", "guide="] {
+            assert_eq!(Params::parse(&format!("leaf {bad}")).guide, None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn tokens_round_trip() {
+        let p = Params {
+            kind: Some(Kind::Satin),
+            angle: Some(-30.0),
+            spacing: Some(0.35),
+            width: Some(2.5),
+            satin_underlay: Some(underlay::CENTER | underlay::ZIGZAG),
+            fill_underlay: Some(fill_underlay::WALK),
+            short_stitches: Some(false),
+            border: Some(true),
+            thread: Some([0xe8, 0xa3, 0x3c]),
+            order: Some(4),
+            repeats: Some(3),
+            split: Some(0.0),
+            lean: Some(-8.0),
+            even: Some(false),
+            overlap: Some(true),
+            cut: Some(true),
+            mitred: Some(true),
+            rails: Some((2, 3)),
+            start: Some(0.25),
+            end: Some(0.875),
+            trim: Some(true),
+            trim_before: Some(true),
+            stop: Some(true),
+            spiral: Some(true),
+            style: Some(crate::stitch::satin::SatinStyle::SStitch),
+            colors: Some(vec![[255, 0, 0], [0, 0, 255]]),
+            sett: Some(vec![([10, 20, 30], 4.0), ([200, 200, 0], 1.5)]),
+            cell: Some(3.0),
+            fade: Some(-60.0),
+            motif: Some(vec![
+                vec![(0.0, 0.0), (1.25, -2.5), (2.5, 0.0)],
+                vec![(0.5, 0.5), (2.0, 0.5)],
+            ]),
+            tile: Some((3.0, 2.75)),
+            layout: Some(crate::stitch::motif::Layout::HexColumn),
+            ..Params::default()
+        };
+        assert_eq!(Params::parse(&p.tokens().join(" ")), p);
+        assert_eq!(Params::parse(&p.tokens().join("_")), p);
+    }
+
+    #[test]
+    fn a_motif_survives_illustrator_escapes_and_bad_points() {
+        // Illustrator writes `=` and `:` as `_x3D_` and `_x3A_`.
+        let p = Params::parse("leaf_fill_motif_x3D_0_x3A_0+1_x3A_1");
+        assert_eq!(p.kind, Some(Kind::Fill));
+        assert_eq!(p.motif, Some(vec![vec![(0.0, 0.0), (1.0, 1.0)]]));
+        // A line of one point is no line; none left is no motif.
+        assert_eq!(Params::parse("motif=1:1").motif, None);
+        assert_eq!(Params::parse("motif=1:x+2:2").motif, None);
+        // (The bare word is the stitch type, not a motif.)
+        assert_eq!(Params::parse("motif").kind, Some(Kind::Motif));
+    }
+
+    #[test]
+    fn stroke_prefixed_tokens_only_apply_to_stroke_part() {
+        let id = "badge fill a=45 stroke.run stroke.l=2";
+        assert_eq!(Params::parse_part(id, false).kind, Some(Kind::Fill));
+        let s = Params::parse_part(id, true);
+        assert_eq!(s.kind, Some(Kind::Run));
+        assert_eq!(s.len, Some(2.0));
+        assert_eq!(s.angle, Some(45.0));
+        let illustrator = "badge_fill_stroke_x2E_run";
+        assert_eq!(Params::parse_part(illustrator, true).kind, Some(Kind::Run));
+    }
+
+    #[test]
+    fn a_fills_underlay_is_the_fabrics_until_its_said() {
+        use fill_underlay::{ROWS, WALK};
+        let auto = Params::default();
+        for f in &FABRICS {
+            let want = if f.fill_edge_walk { WALK | ROWS } else { ROWS };
+            assert_eq!(auto.fill_underlay_for(f), want, "{}", f.id);
+            for m in 0..4 {
+                let set = Params { fill_underlay: Some(m), ..Params::default() };
+                assert_eq!(set.fill_underlay_for(f), m, "{}", f.id);
+                let off = Params { underlay: Some(false), ..set.clone() };
+                let faded = Params { fade: Some(40.0), ..set.clone() };
+                assert_eq!((off.fill_underlay_for(f), faded.fill_underlay_for(f)), (0, 0));
+                // As it's written, and read again.
+                let name = format!("leaf_{}", set.tokens().join("_"));
+                assert_eq!(Params::parse_part(&name, false).fill_underlay, Some(m), "{name}");
+            }
+        }
+        assert!(auto.tokens().is_empty(), "nothing's written for the fabric's");
+        assert_eq!(Params::parse_part("leaf fu=walk+nonsense", false).fill_underlay, None);
+        // A satin's is its own, and a group's is its objects'.
+        let both = Params::parse_part("leaf ul=center fu=rows", false);
+        assert_eq!((both.satin_underlay, both.fill_underlay), (Some(underlay::CENTER), Some(ROWS)));
+        assert_eq!(both.merged(&Params::default()).fill_underlay, Some(ROWS));
+        assert_eq!(both.merged(&Params::parse_part("x fu=none", false)).fill_underlay, Some(0));
+    }
+
+    #[test]
+    fn satin_underlay_defaults_by_width() {
+        let p = Params::default();
+        let f = Fabric::standard();
+        assert_eq!(p.satin_underlay_for(f, 1.0), 0);
+        assert_eq!(p.satin_underlay_for(f, 1.3), 0);
+        assert_eq!(p.satin_underlay_for(f, 3.0), underlay::CENTER);
+        assert_eq!(
+            p.satin_underlay_for(f, 6.0),
+            underlay::CONTOUR | underlay::ZIGZAG
+        );
+        let off = Params {
+            underlay: Some(false),
+            ..Params::default()
+        };
+        assert_eq!(off.satin_underlay_for(f, 6.0), 0);
+        // Stitches sink into a knit or a fleece: a narrow column that
+        // would have nothing under it elsewhere gets a center walk there.
+        let knit = Fabric::by_id("knit").unwrap();
+        assert_eq!(p.satin_underlay_for(knit, 1.3), underlay::CENTER);
+        assert_eq!(p.satin_underlay_for(knit, 1.0), underlay::CENTER);
+        assert_eq!(p.satin_underlay_for(knit, 0.9), 0);
+        assert_eq!(off.satin_underlay_for(knit, 1.3), 0);
+    }
+
+    #[test]
+    fn an_object_in_a_group_that_fades_can_say_it_doesnt() {
+        let group = Params::parse_part("shade fade=60", false);
+        assert_eq!(group.merged(&Params::parse_part("leaf", false)).fill_fade(), 0.6);
+        // `fade=0` is its own word on it, kept when it's written again.
+        let solid = Params::parse_part("stem fade=0", false);
+        assert_eq!(solid.fade, Some(0.0));
+        assert_eq!(group.merged(&solid).fill_fade(), 0.0);
+        assert!(solid.tokens().contains(&"fade=0".to_string()), "{:?}", solid.tokens());
+        // A fill that fades sews no underlay, whatever it asks for.
+        let faded = Params {
+            underlay: Some(true),
+            fade: Some(40.0),
+            ..Params::default()
+        };
+        assert!(faded.underlay_on() && !faded.fill_underlay_on());
+        assert!(group.merged(&solid).fill_underlay_on());
+    }
+
+    #[test]
+    fn only_a_fill_fades() {
+        let f = Fabric::standard();
+        let mut p = Params {
+            fade: Some(60.0),
+            ..Params::default()
+        };
+        assert_eq!(p.fill_fade(), 0.6);
+        assert!(!p.fill_hides(f, 10.0));
+        p.kind = Some(Kind::Fill);
+        assert_eq!(p.fill_fade(), 0.6);
+        // A satin or a motif fill that kept the setting (it was a fill
+        // once) sews solid, where it's filled instead too.
+        for kind in [Kind::Satin, Kind::Motif, Kind::Contour] {
+            p.kind = Some(kind);
+            assert_eq!(p.fill_fade(), 0.0, "{kind:?}");
+            assert!(p.fill_hides(f, 10.0));
+        }
+    }
+
+    #[test]
+    fn underlay_inset_round_trips_defaults_to_none_and_merges() {
+        assert_eq!(Params::parse("satin").underlay_inset, None);
+        assert!(!Params::parse("satin").tokens().iter().any(|t| t.starts_with("ui=")));
+        let p = Params::parse("satin_ui=0.8");
+        assert_eq!(p.underlay_inset, Some(0.8));
+        assert!(p.tokens().contains(&"ui=0.8".to_string()), "{:?}", p.tokens());
+        assert_eq!(Params::parse("ui=0").underlay_inset, Some(0.0));
+        assert_eq!(Params::parse("ui=9").underlay_inset, Some(MAX_UNDERLAY_INSET_MM));
+        assert_eq!(Params::parse("ui=x").underlay_inset, None);
+        let parent = Params { underlay_inset: Some(1.0), ..Params::default() };
+        assert_eq!(parent.merged(&Params::default()).underlay_inset, Some(1.0));
+        let own = Params { underlay_inset: Some(0.2), ..Params::default() };
+        assert_eq!(parent.merged(&own).underlay_inset, Some(0.2));
+        assert_eq!(Params::default().underlay_inset_mm(), 0.4);
+    }
+
+    #[test]
+    fn parse_hex_rejects_non_ascii_six_byte_strings_without_panicking() {
+        for bad in ["aébcd", "ééé", "中文", "#aébcd", "#ééé", "#中文"] {
+            assert_eq!(parse_hex(bad), None, "{bad:?}");
+        }
+        assert_eq!(parse_hex("#12abEF"), Some([0x12, 0xab, 0xef]));
+    }
+
+    #[test]
+    fn via_and_sett_reject_unbounded_values() {
+        assert_eq!(Params::parse("b via=1e12:0").via, None);
+        assert_eq!(Params::parse("b via=1e308:0").via, None);
+        assert_eq!(Params::parse("b via=10:20").via, Some(vec![LinePoint::corner(10.0, 20.0)]));
+        assert_eq!(Params::parse("b sett=ff0000:inf").sett, None);
+        assert_eq!(Params::parse("b sett=ff0000:NaN").sett, None);
+    }
+}
