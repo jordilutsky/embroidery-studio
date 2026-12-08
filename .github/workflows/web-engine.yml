@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -40,3 +40,13 @@ jobs:
           name: zigzag-web
           path: dist
           retention-days: 30
+
+      - name: Publish the built engine to the stitch-studio-engine branch
+        run: |
+          cd dist
+          git init -q -b stitch-studio-engine
+          git config user.name "github-actions[bot]"
+          git config user.email "41898099+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "ZigZag web engine built from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" stitch-studio-engine
