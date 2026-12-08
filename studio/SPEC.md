@@ -36,7 +36,12 @@ machinery to get a perfect stitch-out.
 6. **"That doesn't make sense" means explain it or redo it, never delete it.**
 7. **Before Jordi sees anything,** every tool is tested on her Nashville 1,
    zoomed in, on the real published page, then one clear screenshot is sent.
-8. **The look matches Layer Studio:** Inter and Space Grotesk, teal accent
+8. **The pancake stack.** The base colour is one whole, solid shape (the whole
+   yellow "1"). Everything else is an addition sitting on top of it. The layers
+   panel is the stack, and the machine sews it bottom to top. A layer on top
+   can cookie-cut into the one under it. No bleeds are needed under pieces that
+   sit on a solid base.
+9. **The look matches Layer Studio:** Inter and Space Grotesk, teal accent
    #0e7c6f, tool rail on the left, rulers, layers panel on the right, zoom pill
    with Home. Minimal and modern; small controls are bare icons.
 
