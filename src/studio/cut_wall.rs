@@ -87,6 +87,37 @@ fn nearest_on(q: P, a: P, b: P) -> P {
     a + ab * t
 }
 
+/// Whether the segment `a`–`b` goes into the area `rings`: crosses one of
+/// its edges strictly between its ends, or has a point inside it (just
+/// past each end, or along it).
+fn segment_enters(rings: &[Polyline], rule: FillRule, a: P, b: P) -> bool {
+    let d = b - a;
+    let len = d.len();
+    if len < 1e-9 {
+        return false;
+    }
+    let crosses = rings.iter().any(|r| {
+        let n = r.len();
+        (0..n).any(|k| {
+            let (p, q) = (r[k], r[(k + 1) % n]);
+            let e = q - p;
+            let den = d.x * e.y - d.y * e.x;
+            if den.abs() < 1e-12 {
+                return false;
+            }
+            let w = p - a;
+            let t = (w.x * e.y - w.y * e.x) / den;
+            let u = (w.x * d.y - w.y * d.x) / den;
+            let eps = 0.05 / len;
+            t > eps && t < 1.0 - eps && (0.0..=1.0).contains(&u)
+        })
+    });
+    let near = (0.3 / len).min(0.5);
+    crosses
+        || [near, 1.0 - near].iter().any(|&t| point_inside(rings, rule, a.lerp(b, t)))
+        || (1..32).any(|k| point_inside(rings, rule, a.lerp(b, k as f64 / 32.0)))
+}
+
 /// A satin built by hand: cut across, or split down its length, whichever
 /// the line does (the design as it was for the second try).
 fn cut_built_satin(d: &mut Document, i: usize, a: P, b: P) -> anyhow::Result<(usize, usize)> {
@@ -194,10 +225,11 @@ impl Studio {
         })
     }
 
-    /// Whether the line from `a` to `b` goes into shape `i`.
+    /// Whether the line from `a` to `b` goes into shape `i`: crosses its
+    /// edge between its ends, or runs inside it (a band however narrow,
+    /// on a line however long).
     fn cut_wall_enters(&self, i: usize, a: P, b: P) -> bool {
-        self.cut_wall_area(i)
-            .is_some_and(|(rings, rule)| (1..32).any(|k| point_inside(&rings, rule, a.lerp(b, k as f64 / 32.0))))
+        self.cut_wall_area(i).is_some_and(|(rings, rule)| segment_enters(&rings, rule, a, b))
     }
 
     /// The point a click at `at` puts down: onto a corner of the shape in
@@ -255,6 +287,9 @@ impl Studio {
                 }
             }
         }
+        // (A corner in reach wins over the edge unless the click is right
+        // on the edge and the corner a good way off along it.)
+        let corner = corner.filter(|c| edge.is_none_or(|e| c.0 <= e.0 + reach * 0.5));
         match corner.or(edge) {
             Some((_, p, i)) => (p, Some(i)),
             None => (q, None),
@@ -433,6 +468,11 @@ impl Studio {
             } else {
                 Vec::new()
             };
+            // (On a shape selected: only the selected ones sharing that
+            // edge are in question.)
+            if on_sel {
+                cands.retain(|u| sel.iter().any(|&i| self.doc.shapes[i].uid == *u));
+            }
             if cands.len() < 2 {
                 cands.clear();
             }
@@ -504,7 +544,7 @@ impl Studio {
         // middle may be in the hole.)
         let went_in = self.cut_wall_area(t).is_some_and(|(rings, rule)| {
             let pts = &self.view_tools.cut_wall.pts;
-            pts.windows(2).any(|w| (1..32).any(|k| point_inside(&rings, rule, w[0].lerp(w[1], k as f64 / 32.0))))
+            pts.windows(2).any(|w| segment_enters(&rings, rule, w[0], w[1]))
                 || pts[1..pts.len() - 1].iter().any(|&p| point_inside(&rings, rule, p))
         });
         // (Within two screen points of the edge is on it.)

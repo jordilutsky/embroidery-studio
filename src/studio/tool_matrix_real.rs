@@ -422,6 +422,22 @@ fn uids(h: &Harness<'_, Studio>) -> Vec<usize> {
     h.state().doc.shapes.iter().map(|s| s.uid).collect()
 }
 
+/// How far `q` is from the nearest edge of `rings`.
+fn off_rings(rings: &[Vec<P>], q: P) -> f64 {
+    rings
+        .iter()
+        .flat_map(|r| {
+            (0..r.len()).map(move |j| {
+                let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                let e = v - u;
+                let l2 = e.x * e.x + e.y * e.y;
+                let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                u.lerp(v, t).dist(q)
+            })
+        })
+        .fold(f64::MAX, f64::min)
+}
+
 /// Which of `rings` `q` lies on (the nearest), if it's within `tol`.
 fn ring_on(rings: &[Vec<P>], q: P, tol: f64) -> Option<usize> {
     let off = |r: &Vec<P>| {
@@ -449,7 +465,9 @@ fn ring_on(rings: &[Vec<P>], q: P, tol: f64) -> Option<usize> {
 /// the two rings it starts and ends on, and the shape comes apart when a
 /// stretch joins rings already joined (the same ring, or two joined by
 /// stretches before it): a way all round. A stretch that ends inside the
-/// shape parts nothing. Also the stretches' rings (numbers only).
+/// shape parts nothing, nor one never more than 0.15 mm off its edge
+/// (along it: from one point of a curve to the next, a hair inside the
+/// curve). Also the stretches' rings (numbers only).
 fn line_parts(rings: &[Vec<P>], rule: zigzag::geom::FillRule, a: P, b: P) -> (bool, Vec<(Option<usize>, Option<usize>)>) {
     const N: usize = 2000;
     let at = |t: f64| a.lerp(b, t);
@@ -477,6 +495,11 @@ fn line_parts(rings: &[Vec<P>], rule: zigzag::geom::FillRule, a: P, b: P) -> (bo
         }
         let start = if k0 == 0 { a } else { edge((k0 - 1) as f64 / N as f64, k0 as f64 / N as f64) };
         let end = if k > N { b } else { edge((k - 1) as f64 / N as f64, k as f64 / N as f64) };
+        // (Along the edge all the way — from one point of a curve to the
+        // next, a hair inside it — isn't across the shape.)
+        if (1..40).all(|j| off_rings(rings, start.lerp(end, j as f64 / 40.0)) <= 1.5) {
+            continue;
+        }
         chords.push((ring_on(rings, start, 0.6), ring_on(rings, end, 0.6)));
     }
     let mut parent: Vec<usize> = (0..rings.len()).collect();
@@ -985,8 +1008,18 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
         // (Lines that parted something: a line waiting pink parts nothing
         // till its partner comes.)
         let mut parted = 0;
-        // 1. Shift+Y along each line.
-        for (ci, &(p, q)) in chords.iter().enumerate() {
+        // 1. Shift+Y along each line. A line from one ring of the piece to
+        // another (across one side of a ring) parts nothing on its own;
+        // with the old tool it waited, pink, for its partner. With the
+        // Dec 13 Cut she clicks on: across one side, over the gap, across
+        // the other side — one path, its points kept till it parts.
+        let mut used = vec![false; chords.len()];
+        for ci in 0..chords.len() {
+            if used[ci] {
+                continue;
+            }
+            used[ci] = true;
+            let (p, q) = chords[ci];
             let mid = p.lerp(q, 0.5);
             let Some(k) = h.state().doc.shapes.iter().position(|x| {
                 family.contains(&x.uid) && matches!(&x.geometry, zigzag::svg::Geometry::Fill { rings, rule } if zigzag::geom::point_inside(rings, *rule, mid))
@@ -994,10 +1027,41 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 problems.push(format!("{name}: line {ci}: no piece under it"));
                 continue;
             };
+            let zigzag::svg::Geometry::Fill { rings: pr, rule: prule } = h.state().doc.shapes[k].geometry.clone() else { unreachable!() };
+            let (rp, rq) = (ring_on(&pr, p, 0.6), ring_on(&pr, q, 0.6));
+            let mut path = vec![p, q];
+            if rp != rq {
+                // Its partner: a line on the same piece between the same two
+                // rings, reached over the gap (the line there off the piece).
+                let partner = (ci + 1..chords.len()).filter(|&cj| !used[cj]).find_map(|cj| {
+                    let (a, b) = chords[cj];
+                    if !zigzag::geom::point_inside(&pr, prule, a.lerp(b, 0.5)) {
+                        return None;
+                    }
+                    let (ra, rb) = (ring_on(&pr, a, 0.6), ring_on(&pr, b, 0.6));
+                    let (s0, e0) = if ra == rq && rb == rp { (a, b) } else if rb == rq && ra == rp { (b, a) } else { return None };
+                    let over_gap = (1..40).all(|j| !zigzag::geom::point_inside(&pr, prule, q.lerp(s0, j as f64 / 40.0)));
+                    over_gap.then_some((cj, s0, e0))
+                });
+                match partner {
+                    Some((cj, s0, e0)) => {
+                        used[cj] = true;
+                        path.extend([s0, e0]);
+                    }
+                    None => {
+                        println!("    line {ci}: across one side of a ring, no partner across the other — parts nothing, skipped");
+                        continue;
+                    }
+                }
+            }
             {
                 let r = h.state().canvas_rect;
-                let d = p.dist(q) / 10.0 * 3.0 + 2.0;
-                h.state_mut().view.fit(r, mid, d, d);
+                let (mut lo, mut hi) = (path[0], path[0]);
+                for &x in &path {
+                    (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(x.x), lo.y.min(x.y), hi.x.max(x.x), hi.y.max(x.y));
+                }
+                let d = (hi.x - lo.x).max(hi.y - lo.y) / 10.0 * 3.0 + 2.0;
+                h.state_mut().view.fit(r, lo.lerp(hi, 0.5), d, d);
             }
             h.state_mut().set_tool(Tool::Select);
             h.run_steps(1);
@@ -1008,23 +1072,16 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             let before = h.state().doc.shapes.len();
             let uids_before = uids(&h);
             let cut_uid = h.state().doc.shapes[k].uid;
-            click(&mut h, p);
-            click(&mut h, q);
-            // (A line right across one side of a ring parts nothing yet: it
-            // waits, pink, for the others — that's right.)
-            if h.state().status.starts_with("Pink") {
-                println!("    line {ci}: waits, pink");
-            } else if h.state().status.starts_with("Cut picked") {
-                // (This made-up line starts on an earlier cut: a click there
-                // picks that cut, as it should — not a line she'd draw.)
-                println!("    line {ci}: starts on an earlier cut — skipped");
-            } else if h.state().doc.shapes.len() <= before {
-                // (Which rings of the piece its ends are on: numbers only.)
-                let on = match &h.state().doc.shapes.get(k).map(|x| x.geometry.clone()) {
-                    Some(zigzag::svg::Geometry::Fill { rings, .. }) => format!("rings {:?} / {:?} of {}", ring_on(rings, p, 0.6), ring_on(rings, q, 0.6), rings.len()),
-                    _ => String::new(),
-                };
-                problems.push(format!("{name}: Shift+Y line {ci}: not cut ({on}) — {}", h.state().status));
+            for &x in &path {
+                click(&mut h, x);
+            }
+            if h.state().doc.shapes.len() <= before {
+                problems.push(format!(
+                    "{name}: Shift+Y line {ci} ({} points, rings {rp:?} / {rq:?} of {}): not cut — {}",
+                    path.len(),
+                    pr.len(),
+                    h.state().status
+                ));
             } else {
                 parted += 1;
                 for k in cut_pieces(&h, &uids_before, cut_uid) {
