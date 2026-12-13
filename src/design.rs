@@ -7373,18 +7373,18 @@ mod tests {
         };
         for kind in kinds {
             let mut s = shape(fill(sq(0.0, 0.0, 400.0)), kind, [200, 0, 0]);
-            let wall = (P::new(200.0, -10.0), P::new(200.0, 410.0));
+            let wall = (P::new(213.0, -10.0), P::new(213.0, 410.0));
             let (n, before) = over(&s, wall);
             assert!(n > 0, "{kind:?}: sews");
-            assert!(before > 0, "{kind:?}: without a wall, rows run across x = 20 mm");
+            assert!(before > 0, "{kind:?}: without a wall, rows run across x = 21.3 mm (off the cross-stitch grid)");
             // Right across.
-            s.params.splits = Some(vec![[20.0, -1.0, 20.0, 41.0]]);
+            s.params.splits = Some(vec![[21.3, -1.0, 21.3, 41.0]]);
             let (n, after) = over(&s, wall);
             assert!(n > 0, "{kind:?}: still sews with a wall");
             assert_eq!(after, 0, "{kind:?}: no row over a wall right across");
             // Half-way: from the top edge to 25 mm down.
-            s.params.splits = Some(vec![[20.0, -1.0, 20.0, 25.0]]);
-            let part = (P::new(200.0, -10.0), P::new(200.0, 250.0));
+            s.params.splits = Some(vec![[21.3, -1.0, 21.3, 25.0]]);
+            let part = (P::new(213.0, -10.0), P::new(213.0, 250.0));
             let (n, after) = over(&s, part);
             assert!(n > 0, "{kind:?}: still sews with a short wall");
             assert_eq!(after, 0, "{kind:?}: no row over a wall that stops half-way");
@@ -7393,7 +7393,7 @@ mod tests {
         }
         // A wall right across: two sections.
         let mut p = Params::default();
-        p.splits = Some(vec![[20.0, -1.0, 20.0, 41.0]]);
+        p.splits = Some(vec![[21.3, -1.0, 21.3, 41.0]]);
         assert_eq!(walled_sections(&p, &[sq(0.0, 0.0, 400.0)], FillRule::NonZero).unwrap().len(), 2);
     }
 
