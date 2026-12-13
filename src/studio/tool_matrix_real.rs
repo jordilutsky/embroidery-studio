@@ -2472,6 +2472,19 @@ fn cuts_inside_one_fill_object_on_her_design() {
         });
         println!("  {name}: {n} cuts, in {parts} separate parts");
     }
+    // Each of those with its cuts taken away by hand (the Layers scissors
+    // set this): none left inside it.
+    if !per.is_empty() {
+        let mut doc3 = doc.clone();
+        for (name, _) in &per {
+            if let Some(i) = names.iter().position(|x| x == name) {
+                doc3.shapes[i].params.runon = Some(true);
+            }
+        }
+        let (_, inside3, per3) = count(&doc3);
+        println!("with the scissors on each of those: {inside3} cuts inside single fill objects");
+        assert_eq!(inside3, 0, "the scissors take every cut inside an object away: {per3:?}");
+    }
     let one = names.iter().position(|n| n == "Shape 193");
     if let Some(i) = one {
         let mut doc2 = doc.clone();
