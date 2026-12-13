@@ -2618,16 +2618,8 @@ mod tests {
     #[test]
     fn shift_y_down_part_of_a_satin_splits_only_that_part() {
         let mut d = Document::from_svg(H, "t", None).unwrap();
-        // (Diagnostic, full-run-only failure: the H's columns as found.)
-        for (k, r) in crate::design::satin_rails(&d.shapes[0]).iter().enumerate() {
-            match r {
-                Ok(r) => eprintln!("H column {k}: a {:?}..{:?} b {:?}..{:?}", r.a.first(), r.a.last(), r.b.first(), r.b.last()),
-                Err(e) => eprintln!("H column {k}: filled ({})", e.1),
-            }
-        }
         let made = d.manual_piece(0, 0).unwrap();
         let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
-        eprintln!("made {made}: {:?} rails a {:?} b {:?}", d.shapes[made].geometry, r.a, r.b);
         let mid = |f: f64| {
             let a = r.a[((r.a.len() - 1) as f64 * f) as usize];
             let b = r.b.iter().copied().min_by(|x, y| x.dist(a).total_cmp(&y.dist(a))).unwrap();
@@ -2645,20 +2637,6 @@ mod tests {
             let pk = d.edit_path(k).unwrap();
             assert!(pk.iter().all(|sp| sp.anchors.iter().all(|a| a.p.dist(far) > 1.0)), "half {k} stops short");
         }
-    }
-
-    /// (Temporary diagnostic, full-run-only failure: the H's columns,
-    /// printed and failed on purpose so the output shows.)
-    #[test]
-    fn h_columns_alone_diag() {
-        let d = Document::from_svg(H, "t", None).unwrap();
-        for (k, r) in crate::design::satin_rails(&d.shapes[0]).iter().enumerate() {
-            match r {
-                Ok(r) => eprintln!("H column {k}: a {:?}..{:?} b {:?}..{:?}", r.a.first(), r.a.last(), r.b.first(), r.b.last()),
-                Err(e) => eprintln!("H column {k}: filled ({})", e.1),
-            }
-        }
-        panic!("diagnostic");
     }
 
     #[test]

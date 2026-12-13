@@ -1689,6 +1689,13 @@ fn component_memo() -> &'static std::sync::Mutex<(ComponentMemo, ComponentMemo)>
     MEMO.get_or_init(Default::default)
 }
 
+/// A point (relative to a component's first) on [`COLUMN_GRAIN`]'s grid,
+/// as [`component_key`] reads it.
+fn on_grain(d: P) -> P {
+    let q = d * (1.0 / COLUMN_GRAIN);
+    P::new(q.x.round() * COLUMN_GRAIN, q.y.round() * COLUMN_GRAIN)
+}
+
 /// Zero-allocation fingerprint of a component relative to its first point.
 fn component_key(comp: &[Polyline], how: Strokes) -> Option<(u64, P)> {
     use std::hash::{Hash, Hasher};
@@ -1729,9 +1736,11 @@ fn restore_component(
                     // bit, not a rounding away from it.)
                     r.a.iter_mut().chain(&mut r.b).for_each(|p| {
                         let d = *p * (1.0 / COLUMN_GRAIN);
+                        // (Its point on the grid, which is what the
+                        // columns were found from: see `on_grain`.)
                         let corner = corners
                             .get(&(d.x.round() as i64, d.y.round() as i64))
-                            .filter(|c| (**c - origin).dist(*p) < 1e-9);
+                            .filter(|c| on_grain(**c - origin).dist(*p) < 1e-9);
                         *p = corner.copied().unwrap_or(*p + origin);
                     });
                     laps.iter_mut().flatten().for_each(|row| {
@@ -1762,9 +1771,16 @@ fn component_columns(
         Some(hit)
     });
     let found = kept.unwrap_or_else(|| {
+        // (Read from its first point on the key's own grid, not as it
+        // lies: every outline with this key is the same outline to the
+        // search, to the bit. Finding columns turns on hairs — an outline
+        // a millionth of a unit off can come out in other columns, in
+        // another order — and the memo keeps whichever was asked first, so
+        // read as it lay, what a shape got would hang on what was planned
+        // before it: the same H centered with other shapes or alone.)
         let home: Vec<Polyline> = comp
             .iter()
-            .map(|ring| ring.iter().map(|&p| p - origin).collect())
+            .map(|ring| ring.iter().map(|&p| on_grain(p - origin)).collect())
             .collect();
         let found = columns_at_home(&home, how).map(|columns| {
             let laps = laps(&columns, &|p| {

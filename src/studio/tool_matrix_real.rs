@@ -2464,7 +2464,13 @@ fn cuts_inside_one_fill_object_on_her_design() {
     let (all, inside, per) = count(&doc);
     println!("her design: {all} cuts in all, {inside} inside single fill objects ({} objects)", per.len());
     for (name, n) in &per {
-        println!("  {name}: {n}");
+        // (How many separate parts it's in: between parts that don't touch
+        // there's no way inside it, and a cut is right.)
+        let parts = names.iter().position(|x| x == name).map_or(0, |i| match &doc.shapes[i].geometry {
+            zigzag::svg::Geometry::Fill { rings, rule } => zigzag::boolean::parts(rings, *rule).len(),
+            _ => 0,
+        });
+        println!("  {name}: {n} cuts, in {parts} separate parts");
     }
     let one = names.iter().position(|n| n == "Shape 193");
     if let Some(i) = one {
