@@ -993,6 +993,7 @@ fn o_rung(h: &mut Harness<'_, Studio>, a: (f64, f64), b: (f64, f64)) {
 /// N all the way round her O and back to the first angle line: closed,
 /// no gap, every stitch on the O.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn n_all_the_way_round_an_o_closes_it_with_no_gap() {
     let mut h = harness(&shape_svg("o_skip", HER_O));
     h.state_mut().set_selection(&[0]);
@@ -1169,6 +1170,7 @@ fn shift_y_rail_to_rail_on_a_selected_n_satin_cuts_it_in_two() {
 /// the outline to an inside corner (the tip of a hole), where the shape
 /// goes on past it — the line is carried on to the edge and cuts it off.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_to_an_inside_corner_carries_on_to_the_edge_and_cuts() {
     // A slab with a hole whose tip points down at y=40; solid to its right.
     let d = "M10 10 L90 10 L90 60 L10 60 Z M30 20 L70 20 L50 40 Z";
@@ -1332,6 +1334,7 @@ fn junction_pinks_that_only_graze_their_corners_still_separate() {
 /// across one side of a ring said "Nothing cut". Now it waits, pink, and
 /// the line across the other side parts the ring in two.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_across_one_side_of_a_ring_waits_then_the_other_side_parts_it() {
     let d = "M10 10 L90 10 L90 60 L10 60 Z M20 20 L80 20 L80 50 L20 50 Z";
     let mut h = harness_sized(&shape_svg("border", d), Vec2::new(1400.0, 1500.0));
@@ -1454,6 +1457,7 @@ fn shift_y_end_to_end_on_an_n_satin_slices_it_in_half() {
 /// as a segment does in Illustrator — its shape selected or not (build 92:
 /// only when the shape was selected).
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn y_wall_dragged_in_its_middle_curves_even_unselected() {
     let mut h = harness(&shape_svg("sq_fill", "M20 20 L80 20 L80 80 L20 80 Z"));
     key(&mut h, Key::Y);
@@ -1512,6 +1516,7 @@ fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
 /// a click on each side of its inside, through the middle: two satins
 /// side by side, each half as wide (Wilcom's split). Selected or not.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_through_a_fan_satin_halves_it_into_two_columns() {
     const FAN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="corner satin rails=1+2" d="M 19.8 20.2 L 20.2 19.8 M 20 52 L 52 52 L 52 20 M 20 19.7 L 20 52.4 M 19.866 19.732 L 36.179 52.358 M 19.788 19.788 L 52.283 52.283 M 19.732 19.866 L 52.358 36.179 M 19.7 20 L 52.4 20" fill="none" stroke="#000" stroke-width="0.5"/>

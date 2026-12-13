@@ -377,3 +377,27 @@ fn cutwall_y_and_shift_y_go_back_to_split_with_the_old_switch_on() {
     assert_eq!(h.state().tool, Tool::Split);
     assert!(h.state().view_tools.split_trim);
 }
+
+/// From an edge two shapes share, the line cuts the one it runs into
+/// (whichever is on top there).
+#[test]
+fn cutwall_from_a_shared_edge_cuts_the_shape_the_line_runs_into() {
+    let src = svg(
+        r##"<rect id="left_fill" x="20" y="30" width="30" height="30" fill="#c00000"/>
+      <rect id="right_fill" x="50" y="30" width="30" height="30" fill="#0000c0"/>"##,
+    );
+    for (into, other) in [("right", "left"), ("left", "right")] {
+        let mut h = harness(&src);
+        pick(&mut h, None);
+        shift_y(&mut h);
+        // On the shared edge, half-way down; then across to the far edge.
+        let edge = if into == "right" { at(&h, "right", 0.0, 0.5) } else { at(&h, "left", 1.0, 0.5) };
+        click(&mut h, edge);
+        let far = if into == "right" { at(&h, "right", 1.0, 0.5) } else { at(&h, "left", 0.0, 0.5) };
+        click(&mut h, far);
+        assert!(h.state().status.contains("Cut into 2 objects"), "into {into}: {}", h.state().status);
+        let ids: Vec<&str> = h.state().doc.shapes.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids.iter().filter(|i| i.starts_with(into)).count(), 2, "into {into}: {ids:?}");
+        assert_eq!(ids.iter().filter(|i| i.starts_with(other)).count(), 1, "into {into}: the other untouched");
+    }
+}

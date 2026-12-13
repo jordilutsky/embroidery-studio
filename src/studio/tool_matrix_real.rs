@@ -2314,7 +2314,22 @@ fn cut_and_wall_on_her_design() {
     assert_eq!(h.state().tool, Tool::Cut);
     click(&mut h, top);
     assert_eq!(h.state().view_tools.cut_wall.target, Some(uid), "the first click is on the widest fill");
+    {
+        let cw = &h.state().view_tools.cut_wall;
+        let r = h.state().canvas_rect;
+        let on = |q: P| r.contains(h.state().view.to_screen(r, q));
+        println!(
+            "after the first click: on its edge {}, points {}, view scale {:.2}, both ends on the canvas {} {}, span {:.0} units",
+            cw.first_on_edge,
+            cw.pts.len(),
+            h.state().view.scale,
+            on(top),
+            on(bottom),
+            top.dist(bottom)
+        );
+    }
     click(&mut h, bottom);
+    println!("after the second click: points {}", h.state().view_tools.cut_wall.pts.len());
     let n1 = sewn_fills(&h);
     println!("cut across the widest fill: sewn fills {n0} -> {n1}; {}", h.state().status);
     assert!(h.state().status.starts_with("Cut into"), "{}", h.state().status);

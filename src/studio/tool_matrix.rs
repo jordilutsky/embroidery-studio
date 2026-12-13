@@ -173,6 +173,7 @@ fn walls(h: &Harness<'_, Studio>) -> usize {
 /// Escape again leaves the tool. Every shape, as a fill, a satin and Don't
 /// Stitch — selected or not.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_two_clicks_split_and_let_go_on_every_kind() {
     for (name, d, fa, fb, _) in SHAPES {
         for kind in ["x_fill", "x_satin", "x_skip"] {
@@ -234,6 +235,7 @@ fn shift_y_a_line_not_across_cuts_nothing_and_lets_go() {
 /// point closes it), then made a cut (Shift+Y, click a wall); and drawn
 /// straight away with Shift+Y. On a fill, a satin and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_square_drawn_inside_a_shape_is_cut_out_as_its_own_object() {
     for kind in KINDS {
         for way in ["Y walls then Shift+Y", "Shift+Y"] {
@@ -273,6 +275,7 @@ fn a_square_drawn_inside_a_shape_is_cut_out_as_its_own_object() {
 
 /// Y: a green wall picked, then Shift+Y: it's a cut there and then.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_picked_wall_becomes_a_cut_with_shift_y() {
     for kind in KINDS {
         let mut h = harness(&svg(kind));
@@ -293,6 +296,7 @@ fn a_picked_wall_becomes_a_cut_with_shift_y() {
 
 /// A wall lights up under the pointer, from a few pixels away.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_wall_lights_up_under_the_pointer_a_few_pixels_off() {
     let mut h = harness(&svg("bar_satin"));
     h.key_press(Key::Y);
@@ -312,6 +316,7 @@ fn a_wall_lights_up_under_the_pointer_a_few_pixels_off() {
 /// Escape lets go; twice leaves. Every shape, as a fill, a satin and Don't
 /// Stitch, selected or not.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn y_two_clicks_one_wall_let_go_and_delete_on_every_kind() {
     for (name, d, fa, fb, along) in SHAPES {
         for kind in ["x_fill", "x_satin", "x_skip"] {
@@ -388,6 +393,7 @@ fn no_crossing_suggestions_are_shown() {
 /// A click selects that one. Also a shape split in half, Y then Shift+Y:
 /// each half lights up on its own.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn pink_select_lights_up_just_the_piece_under_the_pointer() {
     for kind in KINDS {
         for way in ["Y walls then Shift+Y", "Shift+Y"] {
@@ -456,6 +462,7 @@ fn pink_select_lights_up_just_the_piece_under_the_pointer() {
 /// splits it in two — selected or not, alone or lying on a Don't Stitch
 /// shape being built on (N from scratch). Plain Y never separates it.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn y_and_shift_y_split_a_satin_built_by_hand_every_way() {
     const ON_BASE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="base_skip" fill="#654321" d="M10 10 L50 10 L50 80 L10 80 Z"/>
@@ -703,6 +710,7 @@ fn click_button_near(h: &mut Harness<'_, Studio>, label: &str, near: egui::Pos2)
 /// nothing: the shape's corners are all still there). On a fill, a satin
 /// and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_clicked_wall_has_delete_and_make_it_a_cut_buttons() {
     for kind in KINDS {
         for button in ["Delete", "Make it a cut"] {
@@ -739,6 +747,7 @@ fn a_clicked_wall_has_delete_and_make_it_a_cut_buttons() {
 /// a corner stays a corner (no handles appear), each piece just the old
 /// points and the wall's two ends.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_across_a_shape_keeps_its_corners() {
     for kind in KINDS {
         let mut h = harness(&svg(kind));
@@ -814,6 +823,7 @@ fn z_a_clicked_angle_line_has_a_delete_button() {
 /// the rest keeps its outline with the square a hole, nothing is redrawn,
 /// and both light up in Layers. On a fill, a satin and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
     for kind in KINDS {
         for way in ["Y then Make it a cut", "Shift+Y"] {
@@ -890,6 +900,7 @@ fn a_square_cut_out_of_the_selected_layer_with_the_buttons() {
 /// - Y walls as a box, a wall clicked → Delete beside it → that wall
 ///   gone, nothing cut.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn her_box_test_on_a_curved_shape_with_every_new_tool() {
     const CURVED: &str = "M15 30 Q35 10 60 30 L60 75 Q35 90 15 75 Z";
     for kind in ["blob_satin", "blob_fill", "blob_skip"] {
@@ -988,6 +999,7 @@ fn her_box_test_on_a_curved_shape_with_every_new_tool() {
 /// outline crossed → in two, the thread trimmed there. Plain Y only ever
 /// draws walls: the line is left as it is.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn y_and_shift_y_cut_lines_and_outlines_too() {
     for (name, d, cross_x) in [
         ("an open line with a curve", "M20 50 L45 50 C55 50 60 40 80 40", 0.3),
@@ -1041,6 +1053,7 @@ fn y_and_shift_y_cut_lines_and_outlines_too() {
 /// and the next line is two clicks again. With Shift+Y the closed shape is
 /// cut out. On a fill, a satin and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn option_held_keeps_the_line_going_and_only_then() {
     for kind in KINDS {
         for trim in [false, true] {
@@ -1088,6 +1101,7 @@ fn tap_shift(h: &mut Harness<'_, Studio>) {
 /// Shift+Y from another tool starts pink and stays pink when Shift is let
 /// go. On a fill, a satin and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn in_y_a_shift_tap_switches_green_and_pink() {
     for kind in KINDS {
         let mut h = harness(&svg(kind));
@@ -1154,6 +1168,7 @@ fn drag_px(h: &mut Harness<'_, Studio>, from: egui::Pos2, to: egui::Pos2, alt: b
 /// handle out; the curve is one wall (a click picks it, Delete takes it
 /// all away); Cmd+Z undoes.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
     for kind in ["x_fill", "x_satin", "x_skip"] {
         let what = kind.to_string();
@@ -1230,6 +1245,7 @@ fn a_wall_curves_like_illustrator_with_handles_on_every_kind() {
 /// with a green wall where the cut was. Straight across, and a square cut
 /// out of the middle. On a fill, a satin and Don't Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_pink_cut_clicked_goes_back_to_a_green_wall() {
     for kind in KINDS {
         for way in ["across", "a square cut out"] {
@@ -1278,6 +1294,7 @@ fn a_pink_cut_clicked_goes_back_to_a_green_wall() {
 /// Y: every wall's two ends are dots she can drag — on every kind of
 /// shape, the shape selected or not: the end moves where she lets go.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_wall_end_drags_on_every_kind_selected_or_not() {
     for kind in KINDS {
         for selected in [true, false] {

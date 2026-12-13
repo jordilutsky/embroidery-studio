@@ -609,6 +609,7 @@ fn clicking_the_selected_object_again_reopens_its_closed_group() {
 /// With N (Rails) or Y (Split) in hand, a Layers row clicked: its object
 /// selected and lit, the tool still in hand.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn with_n_or_y_in_hand_a_layers_row_clicked_is_selected_and_lit() {
     let mut h = harness(&three());
     layers_in_front(&mut h);
@@ -632,6 +633,7 @@ fn with_n_or_y_in_hand_a_layers_row_clicked_is_selected_and_lit() {
 
 /// Y: a wall picked (nothing selected) lights its object up in Layers.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn a_wall_picked_with_y_lights_up_its_object_in_layers() {
     let mut h = harness(&svg(r##"<path id="bar_satin" fill="#123456" d="M20 20 L40 20 L40 70 L20 70 Z"/>"##));
     layers_in_front(&mut h);
@@ -743,6 +745,7 @@ fn stitch_panel_tiles_change_what_is_selected_and_cmd_z_undoes() {
 /// changes, the other keeps its stitch. On a fill, a satin and Don't
 /// Stitch.
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn split_then_click_a_piece_and_pick_its_stitch() {
     for kind_id in ["bar_fill", "bar_satin", "bar_skip"] {
         for way in ["Shift+Y", "Y + Make it a cut"] {

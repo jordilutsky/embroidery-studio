@@ -47,6 +47,10 @@ pub struct CutWall {
     pub target: Option<usize>,
     /// The first click snapped onto the shape's edge.
     pub first_on_edge: bool,
+    /// The shapes whose edge the first point is on (uids, topmost first),
+    /// when it's on more than one (an edge two shapes share): the second
+    /// click settles which, the one the line runs into.
+    pub cands: Vec<usize>,
 }
 
 impl CutWall {
@@ -185,6 +189,30 @@ impl Studio {
         }
     }
 
+    /// The shapes these tools work on whose edge runs within reach of `q`
+    /// (design units), topmost first.
+    fn cut_wall_edges_at(&self, q: P) -> Vec<usize> {
+        let px = self.view.scale as f64 / 10.0;
+        let reach = REACH as f64 / px.max(1e-9);
+        (0..self.doc.shapes.len())
+            .rev()
+            .filter(|&i| {
+                let b = crate::app::shape_bounds(&self.doc.shapes[i]);
+                q.x >= b.min.x - reach
+                    && q.x <= b.max.x + reach
+                    && q.y >= b.min.y - reach
+                    && q.y <= b.max.y + reach
+                    && self.cut_wall_can(i)
+                    && self.cut_wall_area(i).is_some_and(|(rings, _)| {
+                        rings.iter().any(|r| {
+                            let n = r.len();
+                            (0..n).any(|k| nearest_on(q, r[k], r[(k + 1) % n]).dist(q) <= reach)
+                        })
+                    })
+            })
+            .collect()
+    }
+
     /// The target's index, if the path being clicked has one still there.
     fn cut_wall_target(&self) -> Option<usize> {
         let uid = self.view_tools.cut_wall.target?;
@@ -297,15 +325,41 @@ impl Studio {
                 self.status = tr("Start on a shape (inside it, or on its edge).").into();
                 return;
             };
+            let cands: Vec<usize> = if on_edge {
+                self.cut_wall_edges_at(q).into_iter().map(|i| self.doc.shapes[i].uid).collect()
+            } else {
+                Vec::new()
+            };
             self.view_tools.cut_wall = CutWall {
                 pts: vec![q],
                 target: Some(self.doc.shapes[t].uid),
                 first_on_edge: on_edge,
+                cands: if cands.len() > 1 { cands } else { Vec::new() },
             };
             self.status = tr("Click the next point.").into();
             return;
         };
         let first = self.view_tools.cut_wall.pts[0];
+        // The first point on an edge two shapes share: the shape is the one
+        // the line runs into from there.
+        let t = if self.view_tools.cut_wall.pts.len() == 1 && !self.view_tools.cut_wall.cands.is_empty() {
+            let to = self.view.to_design(rect, pos);
+            let cands = std::mem::take(&mut self.view_tools.cut_wall.cands);
+            let into = cands.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).find(|&i| {
+                self.cut_wall_area(i).is_some_and(|(rings, rule)| {
+                    (1..16).any(|k| point_inside(&rings, rule, first.lerp(to, k as f64 / 16.0)))
+                })
+            });
+            match into {
+                Some(i) => {
+                    self.view_tools.cut_wall.target = Some(self.doc.shapes[i].uid);
+                    i
+                }
+                None => t,
+            }
+        } else {
+            t
+        };
         if self.view_tools.cut_wall.pts.len() >= 3 && self.view.to_screen(rect, first).distance(pos) <= REACH {
             self.finish_cut_wall(true);
             return;
