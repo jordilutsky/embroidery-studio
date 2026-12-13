@@ -8980,8 +8980,11 @@ mod tests {
 
         // Made to begin at the top of the left tower (a start point), it's
         // sewn nearest first: tower, body, and the other tower with the
-        // body in the way. Out of sight there's no way to it, so the
-        // thread is cut...
+        // body in the way. Out of sight there's no way to it; but it's one
+        // object, and one object isn't cut inside (Dec 13, as Wilcom sews
+        // it): the thread runs round the inside of its outline, up the
+        // edge of the body. The check reads that back, and doesn't call it
+        // a fault (it's sewn there on purpose).
         let mut from_tower = shape(castle.clone(), Kind::Fill, [0, 0, 0]);
         from_tower.params.start = Some(0.0);
         let cut = plan(
@@ -8989,11 +8992,13 @@ mod tests {
             std::slice::from_ref(&from_tower),
             &PlanOptions::default(),
         );
-        assert_eq!(cut.trim_count(), 1);
-        assert_eq!(crate::checks::exposed_travel(&cut), []);
-        // ...unless the document says to sew over the fill instead: no
-        // cut, and running stitch up the edge of the body, which the
-        // check finds.
+        assert_eq!(cut.trim_count(), 0);
+        let edge = crate::checks::exposed_travel(&cut);
+        assert!(edge.iter().any(|e| e.how == TravelHow::Edge), "{edge:?}");
+        let said = crate::checks::check(std::slice::from_ref(&from_tower), &cut, &PlanOptions::default(), None);
+        assert!(said.iter().all(|i| !i.message.contains("rows of stitches already sewn")));
+        // The document saying to sew over the fill: the same, no cut, and
+        // running stitch up the edge of the body, which the check finds.
         let over = PlanOptions {
             over_sewn: true,
             ..PlanOptions::default()

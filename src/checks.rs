@@ -1324,12 +1324,13 @@ mod tests {
         let shapes = faded_comb("fade=-94");
         let opt = PlanOptions::default();
         let d = plan("t", &shapes, &opt);
-        // The hop is there, across the square's rows, and short.
+        // Any hop across the square's rows is short. (Since Dec 13 the
+        // comb's teeth are mostly reached round the inside of its own
+        // outline, which crosses fewer: there may be none at all.)
         let hops: Vec<Exposed> = exposed_travel(&d)
             .into_iter()
             .filter(|e| e.shape == 1 && e.rows >= EXPOSED_ROWS)
             .collect();
-        assert!(!hops.is_empty(), "{:?}", exposed_travel(&d));
         assert!(hops.iter().all(|e| e.mm < FADE_SHOWS_MM), "{hops:?}");
         let said = check(&shapes, &d, &opt, None);
         assert!(
