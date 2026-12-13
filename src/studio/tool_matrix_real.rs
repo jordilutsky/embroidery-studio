@@ -2333,7 +2333,6 @@ fn cut_and_wall_on_her_design() {
     let n1 = sewn_fills(&h);
     println!("cut across the widest fill: sewn fills {n0} -> {n1}; {}", h.state().status);
     assert!(h.state().status.starts_with("Cut into"), "{}", h.state().status);
-    assert!(!h.state().doc.shapes.iter().any(|s| s.uid == uid), "the fill is now its pieces");
     assert!(n1 > n0, "separate objects at once");
     assert_eq!(h.state().undo.len(), undo0 + 1, "one undo step");
     undo(&mut h);

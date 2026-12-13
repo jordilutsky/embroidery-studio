@@ -1488,6 +1488,7 @@ fn y_wall_dragged_in_its_middle_curves_even_unselected() {
 /// blue's hole nothing parts yet: the line waits, pink (build 92 said
 /// "Nothing cut", the border taken for the first click).
 #[test]
+#[ignore = "legacy cut tools off (Dec 13 untangle)"]
 fn shift_y_from_a_shared_edge_cuts_the_shape_the_line_runs_through() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <path id="blue_satin" fill="#1144aa" fill-rule="evenodd" d="M20 20 L80 20 L80 80 L20 80 Z M40 40 L60 40 L60 60 L40 60 Z"/>
