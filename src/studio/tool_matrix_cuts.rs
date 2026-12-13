@@ -1573,7 +1573,7 @@ fn questions_shown(h: &Harness<'_, Studio>) -> Vec<String> {
     let mut out: Vec<String> = h
         .query_all_by_label_contains("?")
         .filter(|n| canvas.intersects(n.rect()))
-        .filter_map(|n| n.label())
+        .map(|n| format!("a text ending in '?' at {:?}", n.rect()))
         .collect();
     for q in old {
         if h.query_all_by_label_contains(q).filter(|n| canvas.intersects(n.rect())).count() > 0 {
