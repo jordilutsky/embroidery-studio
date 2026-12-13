@@ -2355,7 +2355,9 @@ fn cut_and_wall_on_her_design() {
         let inside = |c: P| {
             (0..=4).all(|a| {
                 (0..=4).all(|b| {
-                    let q = P::new(c.x - side / 2.0 + side * a as f64 / 4.0, c.y - side / 2.0 + side * b as f64 / 4.0);
+                    // (A margin round the loop a quarter of its side: zoomed
+                    // in on it, no point of it snaps onto an edge.)
+                    let q = P::new(c.x - side * 0.75 + side * 1.5 * a as f64 / 4.0, c.y - side * 0.75 + side * 1.5 * b as f64 / 4.0);
                     zigzag::geom::point_inside(&rings, rule, q) && topmost_at(&h, q) == Some(big)
                 })
             })
@@ -2370,14 +2372,15 @@ fn cut_and_wall_on_her_design() {
             }
         }
     }
-    let (_big, c, side, lo, hi) = found.expect("room for a loop inside one of her large fills");
-    zoom_to(&mut h, lo, hi);
+    let (_big, c, side, _lo, _hi) = found.expect("room for a loop inside one of her large fills");
+    zoom_to(&mut h, P::new(c.x - side, c.y - side), P::new(c.x + side, c.y + side));
     let n0 = sewn_fills(&h);
     h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
     h.run_steps(2);
     let d = side / 2.0;
     for q in [P::new(c.x - d, c.y - d), P::new(c.x + d, c.y - d), P::new(c.x + d, c.y + d), P::new(c.x - d, c.y + d)] {
         click(&mut h, q);
+        println!("loop click: points {}; {}", h.state().view_tools.cut_wall.pts.len(), h.state().status);
     }
     let first = h.state().view_tools.cut_wall.pts.first().copied().expect("the loop's points");
     click(&mut h, first);
