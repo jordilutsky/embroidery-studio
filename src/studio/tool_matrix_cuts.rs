@@ -1608,6 +1608,21 @@ fn n_then_y_then_shift_y_ask_no_questions_on_every_kind() {
         if id == "bar_satin" {
             assert_eq!(h.state().view_tools.edit_auto, Some(h.state().doc.shapes[0].uid), "{id}: N took up its automatic satin");
         }
+        if id == "bar_satin" {
+            // The other way, one click away (no question): every line
+            // drawn anew — her N on the last 0's white border.
+            let at = h
+                .get_all_by_label("Start from scratch")
+                .map(|n| n.rect().center())
+                .next()
+                .expect("a Start from scratch button beside an automatic satin under N");
+            click_px(&mut h, at);
+            settle(&mut h);
+            assert_eq!(h.state().scratch_shapes(), vec![0], "{id}: Start from scratch, clicked: {}", h.state().status);
+            assert_eq!(h.state().view_tools.edit_auto, None, "{id}: no longer editing its automatic lines");
+            let q = questions_shown(&h);
+            assert!(q.is_empty(), "{id}: from scratch asks {q:?}");
+        }
         key(&mut h, Key::Y);
         settle(&mut h);
         assert_eq!(h.state().tool, Tool::Wall, "{id}: Y is the wall");

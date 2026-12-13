@@ -1546,7 +1546,12 @@ impl Studio {
                 );
             }
         }
-        let show = !quiet || (n_or_y && !scratch.is_empty()) || dots;
+        // (An automatic satin opened by N to edit: one button, no question,
+        // for the other way — every angle line drawn anew.)
+        let editing_auto = self.tool == Tool::Rails
+            && scratch.is_empty()
+            && fills.iter().any(|&i| self.doc.shapes.get(i).map(|s| s.uid) == self.view_tools.edit_auto);
+        let show = !quiet || (n_or_y && (!scratch.is_empty() || editing_auto)) || dots;
         if act.is_none() && show {
         egui::Window::new("tq-tool-popup")
             .title_bar(false)
@@ -1639,6 +1644,10 @@ impl Studio {
                         } else {
                             tr("Green: two clicks, a wall. Click a wall for Delete / Make it a cut. Tap Shift for pink.")
                         });
+                    } else if quiet && editing_auto {
+                        if ui.button(tr("Start from scratch")).on_hover_text(tr("Solid with a pink outline, nothing sewn: you draw every angle line")).clicked() {
+                            act = Some(Do::Scratch);
+                        }
                     } else if !fills.is_empty() {
                         ui.label(tr("Start this shape from scratch, or edit the satin it has?"));
                         ui.horizontal(|ui| {
@@ -1726,10 +1735,11 @@ impl Studio {
             Some(Do::Edit) => {
                 self.view_tools.edit_auto = fills.first().and_then(|&i| self.doc.shapes.get(i)).map(|s| s.uid);
                 if quiet {
-                    self.status = tr("N: its rails and angle lines, to change. Drag an angle line's dot to move it.").into();
+                    self.status = tr("N: its rails and angle lines, to change. Drag an angle line's dot to move it — or Start from scratch (top left) to draw every line yourself.").into();
                 }
             }
             Some(Do::Scratch) => {
+                self.view_tools.edit_auto = None;
                 let uids: Vec<usize> = fills.iter().map(|&i| self.doc.shapes[i].uid).collect();
                 let done = self.structural(|d| {
                     for &i in &fills {
