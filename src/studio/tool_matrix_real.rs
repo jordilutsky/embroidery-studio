@@ -2223,17 +2223,20 @@ fn sewn_fills(h: &Harness<'_, Studio>) -> usize {
     her_fills(h).len()
 }
 
-/// The topmost sewn fill of hers at `q`.
+/// The topmost shape the Cut and Wall tools would take at `q`: shown,
+/// free, sewn, filled (or a satin built by hand).
 fn topmost_at(h: &Harness<'_, Studio>, q: P) -> Option<usize> {
-    her_fills(h).into_iter().rev().find(|&i| {
-        let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+    let d = &h.state().doc;
+    (0..d.shapes.len()).rev().find(|&i| {
+        let s = &d.shapes[i];
+        if s.params.hidden() || s.params.locked() || s.params.kind == Some(Kind::Skip) || !(d.builds(i) || s.params.rails.is_some()) {
+            return false;
+        }
+        let (lo, hi) = shape_box(s);
         if q.x < lo.x || q.x > hi.x || q.y < lo.y || q.y > hi.y {
             return false;
         }
-        match &h.state().doc.shapes[i].geometry {
-            zigzag::svg::Geometry::Fill { rings, rule } => zigzag::geom::point_inside(rings, *rule, q),
-            _ => false,
-        }
+        zigzag::checks::satin_area(s).is_some_and(|(rings, rule)| zigzag::geom::point_inside(&rings, rule, q))
     })
 }
 
@@ -2244,11 +2247,16 @@ fn span_down(h: &Harness<'_, Studio>, i: usize) -> Option<(P, P)> {
     let (rings, rule) = fill_area(h, i);
     let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
     (1..20).map(|k| lo.x + (hi.x - lo.x) * k as f64 / 20.0).find_map(|x| {
+        // (Right across, edge to edge: over any holes, as she'd cut it.)
         let ys = crossings_along(&rings, x, true);
-        ys.windows(2)
-            .filter(|w| w[1] - w[0] > 20.0 && zigzag::geom::point_inside(&rings, rule, P::new(x, (w[0] + w[1]) / 2.0)))
-            .map(|w| (P::new(x, w[0] + 1.0), P::new(x, w[1] - 1.0)))
-            .find(|&(a, b)| topmost_at(h, a) == Some(i) && topmost_at(h, b) == Some(i))
+        let (&y0, &y1) = (ys.first()?, ys.last()?);
+        let (a, b) = (P::new(x, y0 + 1.0), P::new(x, y1 - 1.0));
+        (y1 - y0 > 20.0
+            && zigzag::geom::point_inside(&rings, rule, a)
+            && zigzag::geom::point_inside(&rings, rule, b)
+            && topmost_at(h, a) == Some(i)
+            && topmost_at(h, b) == Some(i))
+            .then_some((a, b))
     })
 }
 
@@ -2305,6 +2313,7 @@ fn cut_and_wall_on_her_design() {
     h.run_steps(2);
     assert_eq!(h.state().tool, Tool::Cut);
     click(&mut h, top);
+    assert_eq!(h.state().view_tools.cut_wall.target, Some(uid), "the first click is on the widest fill");
     click(&mut h, bottom);
     let n1 = sewn_fills(&h);
     println!("cut across the widest fill: sewn fills {n0} -> {n1}; {}", h.state().status);

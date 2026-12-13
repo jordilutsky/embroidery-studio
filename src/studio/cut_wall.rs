@@ -317,9 +317,11 @@ impl Studio {
         }
         self.view_tools.cut_wall.pts.push(q);
         // On the edge again, having gone inside or across: it's done.
+        // (Along each segment, not only its middle: across a shape with a
+        // hole, the middle may be in the hole.)
         let went_in = self.cut_wall_area(t).is_some_and(|(rings, rule)| {
             let pts = &self.view_tools.cut_wall.pts;
-            pts.windows(2).any(|w| point_inside(&rings, rule, w[0].lerp(w[1], 0.5)))
+            pts.windows(2).any(|w| (1..16).any(|k| point_inside(&rings, rule, w[0].lerp(w[1], k as f64 / 16.0))))
                 || pts[1..pts.len() - 1].iter().any(|&p| point_inside(&rings, rule, p))
         });
         if owner == Some(t) && self.view_tools.cut_wall.first_on_edge && went_in {
