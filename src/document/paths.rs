@@ -262,6 +262,28 @@ impl Document {
             .collect()
     }
 
+    /// [`Document::set_paths`] for outlines a tool has made anew (not
+    /// nudged): what was bound to each old outline (columns held, walls,
+    /// cuts, the columns' order, rails) goes with it, so nothing on the new
+    /// outline is cut in the wrong place, skipped, or sewn twice.
+    pub fn set_new_outlines(&mut self, edits: &[(usize, BezPath)]) -> Result<()> {
+        let uids: Vec<usize> = edits
+            .iter()
+            .filter_map(|(i, _)| self.shapes.get(*i).map(|s| s.uid))
+            .collect();
+        self.set_paths(edits)?;
+        let mut changed = false;
+        for s in self.shapes.iter_mut().filter(|s| uids.contains(&s.uid)) {
+            let before = s.params.clone();
+            s.params.drop_outline_bound(false);
+            changed |= s.params != before;
+        }
+        if changed {
+            self.sync()?;
+        }
+        Ok(())
+    }
+
     /// Replace shape `index`'s outline with `path` (design units). An empty
     /// path is refused; delete the object instead.
     pub fn set_path(&mut self, index: usize, path: &BezPath) -> Result<()> {
@@ -953,7 +975,7 @@ impl Document {
         if paths.is_empty() {
             bail!("select a filled shape");
         }
-        self.set_paths(&paths)
+        self.set_new_outlines(&paths)
     }
 
     /// Filled shapes made `d` (design units) bigger all round (smaller,

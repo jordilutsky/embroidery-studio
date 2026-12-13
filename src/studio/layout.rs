@@ -1028,6 +1028,48 @@ impl Studio {
         self.subjects().len() >= op.min_objects()
     }
 
+    /// The task bar's simple shape tools on the selection (Join, Trim,
+    /// Slice, Intersect, Exclude): one click, no questions, one undo.
+    /// What's made is selected.
+    pub fn simple_selected(&mut self, op: zigzag::document::SimpleOp) {
+        use zigzag::document::SimpleOp;
+        let idx = self.subjects();
+        let n = idx
+            .iter()
+            .filter(|&&i| {
+                self.doc.shapes.get(i).is_some_and(|s| {
+                    matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+                        && s.part == zigzag::svg::Part::Fill
+                        && s.params.rails.is_none()
+                })
+            })
+            .count();
+        let mut made = Vec::new();
+        match self.structural(|d| {
+            made = d.simple(&idx, op)?;
+            Ok(())
+        }) {
+            Ok(()) => {
+                self.set_selection(&made);
+                let k = made.len();
+                self.status = match op {
+                    SimpleOp::Join => tr!("Joined {n} shapes into one", n = n),
+                    SimpleOp::Trim => tr!("Trimmed: {n} pieces", n = k),
+                    SimpleOp::Slice => tr!("Sliced: {n} pieces", n = k),
+                    SimpleOp::Intersect => tr("Intersect: only where they overlap is left").into(),
+                    SimpleOp::Exclude => tr("Exclude: the overlap is taken out").into(),
+                };
+            }
+            Err(e) => {
+                self.status = tr!(
+                    "Couldn't {operation}: {error}",
+                    operation = op.label().to_lowercase(),
+                    error = format!("{e:#}")
+                );
+            }
+        }
+    }
+
     /// Apply a Pathfinder operation to the selection.
     pub fn pathfinder_selected(&mut self, op: zigzag::document::Pathfinder) {
         let operands = self.pathfinder_operands(op);

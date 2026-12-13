@@ -122,6 +122,9 @@ pub enum Action {
     /// Object › Rotate…: the Rotate tool's window, for an exact angle.
     RotateDialog,
     Pathfinder(zigzag::document::Pathfinder),
+    /// The task bar's simple shape tools (Join, Trim, Slice, Intersect,
+    /// Exclude): Cricut's, one click, no questions.
+    Simple(zigzag::document::SimpleOp),
     /// Object › Pathfinder › Repeat: the last Pathfinder operation again.
     RepeatPathfinder,
     OffsetPath,
@@ -943,6 +946,7 @@ impl Studio {
             | Action::SendBackward
             | Action::SendToBack => has_sel,
             Action::Pathfinder(op) => ms.subjects_len >= op.min_objects(),
+            Action::Simple(_) => ms.subjects_len >= 2,
             Action::RepeatPathfinder => self
                 .layout
                 .last_pathfinder
@@ -1037,6 +1041,7 @@ impl Studio {
             | Action::SendBackward
             | Action::SendToBack => has_sel,
             Action::Pathfinder(op) => self.pathfinder_ready(op),
+            Action::Simple(_) => self.subjects().len() >= 2,
             Action::RepeatPathfinder => self
                 .layout
                 .last_pathfinder
@@ -1425,6 +1430,7 @@ impl Studio {
             Action::AskAgent => self.ask_agent(),
             Action::ShowIssues => self.open_issues = true,
             Action::Pathfinder(op) => self.pathfinder_selected(op),
+            Action::Simple(op) => self.simple_selected(op),
             Action::RepeatPathfinder => {
                 if let Some(op) = self.layout.last_pathfinder {
                     self.pathfinder_selected(op);

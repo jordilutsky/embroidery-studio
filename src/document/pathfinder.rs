@@ -281,6 +281,12 @@ impl Document {
     /// frontmost (for Minus Front, the backmost; for a group, its member
     /// sewn last). Returns its index.
     pub fn shape_mode(&mut self, operands: &[Vec<usize>], op: PathOp) -> Result<usize> {
+        self.shape_mode_as(operands, op, false)
+    }
+
+    /// [`Document::shape_mode`]; `bottom`: the result takes the look of
+    /// the member sewn first (Cricut's Weld), not the one sewn last.
+    fn shape_mode_as(&mut self, operands: &[Vec<usize>], op: PathOp, bottom: bool) -> Result<usize> {
         let operands: Vec<Vec<usize>> = operands
             .iter()
             .map(|o| {
@@ -338,23 +344,42 @@ impl Document {
                 _ => "nothing would be left",
             });
         }
-        let look = match op {
-            PathOp::MinusFront => *idx[0].last().unwrap(),
-            _ => *idx.last().unwrap().last().unwrap(),
+        let (look, from_bottom) = match op {
+            _ if bottom => (idx[0][0], true),
+            PathOp::MinusFront => (*idx[0].last().unwrap(), true),
+            _ => (*idx.last().unwrap().last().unwrap(), false),
         };
+        // (Never Don't Stitch when one of them was sewn.)
+        let look = self.sewn_look(look, &members, from_bottom);
+        // Satins built by hand on them, lying wholly over what's made:
+        // the new shape fills that area itself, so they'd sew it twice.
+        let built = self.built_on(&members, &rings);
+        let mut params = self.made_params(look);
+        if params.kind == Some(Kind::Skip)
+            && !built.is_empty()
+            && let Some(was) = self.shapes[look].params.was
+        {
+            // (Don't Stitch only while its satins were on it.)
+            params.kind = Some(was);
+        }
         let keep = common_groups(members.iter().map(|&i| self.shapes[i].groups.as_slice()));
         let made = Made {
             path,
             beside: idx[0][0],
             color: self.shapes[look].color,
-            params: self.made_params(look),
+            params,
             name: self.name_of(look),
             keep: Some(keep),
             line: None,
         };
         // (With their outlines: those were the old shapes' edges, not the
         // new one's.)
-        let gone = self.with_outlines(&members);
+        let mut gone = self.with_outlines(&members);
+        for b in built {
+            if !gone.contains(&b) {
+                gone.push(b);
+            }
+        }
         let at = self.insert_made(vec![made], &gone)?;
         at.first()
             .copied()
@@ -701,7 +726,7 @@ impl Document {
         let changed: Vec<usize> = edits.iter().map(|(i, _)| self.shapes[*i].uid).collect();
         let doomed: Vec<usize> = gone.iter().map(|&i| self.shapes[i].uid).collect();
         if !edits.is_empty() {
-            self.set_paths(&edits)?;
+            self.set_new_outlines(&edits)?;
         }
         // The shapes that went, and the outlines of those that changed.
         let mut remove = self.with_outlines(&self.uid_indices(&doomed));
@@ -1011,6 +1036,310 @@ fn along_any(piece: &[P], kept: &[(Polyline, Bounds)]) -> bool {
         };
         piece.iter().all(|&p| on(p)) && piece.windows(2).all(|w| on((w[0] + w[1]) * 0.5))
     })
+}
+
+/// Pieces smaller than this (units², 0.3 mm²) aren't kept by the simple
+/// tools: slivers no stitch would cover.
+const CRUMB: f64 = 30.0;
+
+/// The Cricut-simple shape tools (the big word buttons on the task bar):
+/// select, one click, no questions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SimpleOp {
+    /// Cricut's Weld: one shape, one outline, filled once.
+    Join,
+    /// The top shape cut out of the others; every leftover apart is its
+    /// own object.
+    Trim,
+    /// Two shapes: each one's own part and the overlap, each an object.
+    Slice,
+    /// Only where they all overlap.
+    Intersect,
+    /// Everything but where they overlap.
+    Exclude,
+}
+
+impl SimpleOp {
+    pub const ALL: [SimpleOp; 5] = [
+        SimpleOp::Join,
+        SimpleOp::Trim,
+        SimpleOp::Slice,
+        SimpleOp::Intersect,
+        SimpleOp::Exclude,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SimpleOp::Join => "Join",
+            SimpleOp::Trim => "Trim",
+            SimpleOp::Slice => "Slice",
+            SimpleOp::Intersect => "Intersect",
+            SimpleOp::Exclude => "Exclude",
+        }
+    }
+
+    /// What it does, for its button's tooltip.
+    pub fn help(self) -> &'static str {
+        match self {
+            SimpleOp::Join => "Join (Weld): one shape with one outline, sewn once, in the bottom shape's thread and stitch",
+            SimpleOp::Trim => "Trim: cut the top shape out of the shapes under it; pieces left apart become separate objects",
+            SimpleOp::Slice => "Slice: two shapes cut into each one's own part and the overlap, each its own object",
+            SimpleOp::Intersect => "Intersect: keep only where the shapes overlap",
+            SimpleOp::Exclude => "Exclude: keep everything except where the shapes overlap",
+        }
+    }
+}
+
+impl Document {
+    /// One of the simple tools on the filled shapes among `indices` (text
+    /// made outlines first; lines and hand-built satin pieces left out).
+    /// All or nothing. Returns what to select: the new shape, or the pieces.
+    pub fn simple(&mut self, indices: &[usize], op: SimpleOp) -> Result<Vec<usize>> {
+        let mut picked: Vec<usize> = indices
+            .iter()
+            .copied()
+            .filter(|&i| {
+                self.shapes.get(i).is_some_and(|s| {
+                    s.part == Part::Fill
+                        && matches!(s.geometry, Geometry::Fill { .. })
+                        && s.params.rails.is_none()
+                })
+            })
+            .collect();
+        picked.sort_unstable();
+        picked.dedup();
+        if picked.len() < 2 {
+            bail!("select two or more filled shapes");
+        }
+        if op == SimpleOp::Slice && picked.len() != 2 {
+            bail!("Slice takes exactly two shapes");
+        }
+        let operands: Vec<Vec<usize>> = picked.iter().map(|&i| vec![i]).collect();
+        let mut next = self.clone();
+        let made = match op {
+            SimpleOp::Join => vec![next.shape_mode_as(&operands, PathOp::Unite, true)?],
+            SimpleOp::Intersect => vec![next.shape_mode_as(&operands, PathOp::Intersect, true)?],
+            SimpleOp::Exclude => vec![next.shape_mode_as(&operands, PathOp::Exclude, true)?],
+            SimpleOp::Trim => next.trim_apart(&picked)?,
+            SimpleOp::Slice => next.slice_two(&picked)?,
+        };
+        *self = next;
+        Ok(made)
+    }
+
+    /// `look`, or, when it isn't sewn (Don't Stitch) and one of `members`
+    /// is, the nearest of those to it: from the bottom up (`from_bottom`)
+    /// or the top down.
+    fn sewn_look(&self, look: usize, members: &[usize], from_bottom: bool) -> usize {
+        let sewn = |i: usize| self.shapes[i].params.kind != Some(Kind::Skip);
+        if sewn(look) {
+            return look;
+        }
+        let mut order: Vec<usize> = members.to_vec();
+        order.sort_unstable();
+        if !from_bottom {
+            order.reverse();
+        }
+        order.into_iter().find(|&i| sewn(i)).unwrap_or(look)
+    }
+
+    /// The satins built by hand on `members` (N, O: their columns held, or
+    /// the shape Don't Stitch while they're on it), and the walking paths
+    /// that go with them, that lie wholly over `area`: what a shape made
+    /// there would sew a second time.
+    pub(super) fn built_on(&self, members: &[usize], area: &[Polyline]) -> Vec<usize> {
+        let owners: Vec<String> = members
+            .iter()
+            .filter(|&&i| {
+                let p = &self.shapes[i].params;
+                p.held.as_ref().is_some_and(|h| !h.is_empty()) || p.was.is_some()
+            })
+            .map(|&i| self.name_of(i))
+            .collect();
+        if owners.is_empty() || area.is_empty() {
+            return Vec::new();
+        }
+        // (Half a millimetre of room: a satin's needle points sit on the
+        // shape's edge.)
+        let room = boolean::offset(area, FillRule::EvenOdd, 5.0);
+        let room_box = bounds_of(&room);
+        (0..self.shapes.len())
+            .filter(|j| !members.contains(j))
+            .filter(|&j| {
+                let s = &self.shapes[j];
+                if s.params.rails.is_none() && s.params.walk != Some(true) {
+                    return false;
+                }
+                let name = self.name_of(j);
+                if !owners
+                    .iter()
+                    .any(|o| name == *o || name.starts_with(&format!("{o}_")))
+                {
+                    return false;
+                }
+                let pts: Vec<P> = match &s.geometry {
+                    Geometry::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+                    Geometry::Stroke { lines, .. } => {
+                        lines.iter().flat_map(|(l, _)| l.iter().copied()).collect()
+                    }
+                };
+                !pts.is_empty()
+                    && pts.iter().all(|&p| {
+                        p.x >= room_box.min.x
+                            && p.x <= room_box.max.x
+                            && p.y >= room_box.min.y
+                            && p.y <= room_box.max.y
+                            && crate::geom::point_inside(&room, FillRule::NonZero, p)
+                    })
+            })
+            .collect()
+    }
+
+    /// Trim, as Cricut's Subtract but every leftover apart its own object:
+    /// the top (last sewn) of `indices` cut out of each of the others. Each
+    /// piece keeps the thread and stitch of the shape it's left of, sewn
+    /// where that one was, in its group; the top shape stays as it is.
+    /// Returns the pieces.
+    fn trim_apart(&mut self, indices: &[usize]) -> Result<Vec<usize>> {
+        let (shapes, _) = self.shapes_and_lines(indices)?;
+        let mut idx = self.uid_indices(&shapes);
+        idx.sort_unstable();
+        if idx.len() < 2 {
+            bail!("select two or more filled shapes: the top one is cut out of the others");
+        }
+        let top = *idx.last().unwrap();
+        let cutter = self.clean_area(top);
+        let cut_box = bounds_of(&cutter);
+        let top_corners = self.corners_of(top);
+        // Each shape the top one overlaps: its uid, what's left of it (in
+        // pieces), and its area as it was.
+        let mut jobs: Vec<(usize, Vec<Vec<Polyline>>, Vec<Polyline>)> = Vec::new();
+        // What goes: old outlines, hand-built satins on what's cut, and
+        // shapes cut away altogether.
+        let mut gone: Vec<usize> = Vec::new();
+        for &k in &idx[..idx.len() - 1] {
+            let area = self.clean_area(k);
+            let b = bounds_of(&area);
+            if b.is_empty()
+                || !boxes_meet(&b, &cut_box, 1e-9)
+                || op(&area, &cutter, PathOp::Intersect).is_empty()
+            {
+                continue;
+            }
+            let left = op(&area, &cutter, PathOp::MinusFront);
+            let pieces: Vec<Vec<Polyline>> = boolean::parts(&left, FillRule::EvenOdd)
+                .into_iter()
+                .filter(|p| area_of(p) > CRUMB)
+                .collect();
+            for g in self
+                .with_outlines(&[k])
+                .into_iter()
+                .skip(1)
+                .chain(self.built_on(&[k], &area))
+            {
+                gone.push(self.shapes[g].uid);
+            }
+            jobs.push((self.shapes[k].uid, pieces, area));
+        }
+        if jobs.is_empty() {
+            bail!("the top shape doesn't overlap the shapes under it");
+        }
+        let mut out: Vec<usize> = Vec::new();
+        for (uid, pieces, area) in jobs {
+            let Some(k) = self.shapes.iter().position(|s| s.uid == uid) else {
+                continue;
+            };
+            let mut corners = self.corners_of(k);
+            corners.extend(top_corners.iter().copied());
+            let areas = [area, cutter.clone()];
+            let paths: Vec<BezPath> = pieces
+                .iter()
+                .map(|p| {
+                    let mut c = corners.clone();
+                    c.extend(crossings(p, &areas));
+                    fit(p, &c)
+                })
+                .filter(|p| !p.is_empty())
+                .collect();
+            if paths.is_empty() {
+                gone.push(uid);
+                continue;
+            }
+            let kind = self.shapes[k].params.kind.unwrap_or(Kind::Fill);
+            let made = self.pieces_at_once(uid, paths, kind)?;
+            // (A new outline each: nothing of the old one's goes with it.)
+            for u in &made {
+                if let Some(j) = self.shapes.iter().position(|s| s.uid == *u) {
+                    self.shapes[j].params.drop_outline_bound(false);
+                }
+            }
+            out.extend(made);
+        }
+        self.sync()?;
+        let doomed: Vec<usize> = self.uid_indices(&gone);
+        if !doomed.is_empty() {
+            self.delete_many(&doomed)?;
+            self.sync()?;
+        }
+        Ok(self.uid_indices(&out))
+    }
+
+    /// Slice: two shapes cut into the bottom's own part, the top's own
+    /// part and the overlap, every piece apart its own object. Each keeps
+    /// its shape's thread and stitch; the overlap the top's (in embroidery
+    /// the top one shows). Returns the pieces.
+    fn slice_two(&mut self, indices: &[usize]) -> Result<Vec<usize>> {
+        let (shapes, _) = self.shapes_and_lines(indices)?;
+        let mut idx = self.uid_indices(&shapes);
+        idx.sort_unstable();
+        if idx.len() != 2 {
+            bail!("Slice takes exactly two filled shapes");
+        }
+        let (a, b) = (idx[0], idx[1]);
+        let (aa, bb) = (self.clean_area(a), self.clean_area(b));
+        let both = op(&aa, &bb, PathOp::Intersect);
+        if both.is_empty() {
+            bail!("the two shapes don't overlap");
+        }
+        let a_only = op(&aa, &bb, PathOp::MinusFront);
+        let b_only = op(&bb, &aa, PathOp::MinusFront);
+        let mut corners = self.corners_of(a);
+        corners.extend(self.corners_of(b));
+        let areas = vec![aa.clone(), bb.clone()];
+        let mut made: Vec<Made> = Vec::new();
+        for (rings, from) in [(a_only, a), (both, b), (b_only, b)] {
+            for p in boolean::parts(&rings, FillRule::EvenOdd) {
+                if area_of(&p) <= CRUMB {
+                    continue;
+                }
+                let mut c = corners.clone();
+                c.extend(crossings(&p, &areas));
+                let path = fit(&p, &c);
+                if path.is_empty() {
+                    continue;
+                }
+                made.push(Made {
+                    path,
+                    beside: from,
+                    color: self.shapes[from].color,
+                    params: self.made_params(from),
+                    name: self.name_of(from),
+                    keep: None,
+                    line: None,
+                });
+            }
+        }
+        if made.is_empty() {
+            bail!("nothing would be left");
+        }
+        let mut gone = self.with_outlines(&[a, b]);
+        for g in self.built_on(&[a], &aa).into_iter().chain(self.built_on(&[b], &bb)) {
+            if !gone.contains(&g) {
+                gone.push(g);
+            }
+        }
+        self.insert_made(made, &gone)
+    }
 }
 
 #[cfg(test)]
@@ -1753,5 +2082,297 @@ mod sweep {
         ghost.uid = 999_999;
         d.shapes.push(ghost);
         assert!(d.shape_mode(&[vec![0], vec![1]], PathOp::Unite).is_err());
+    }
+}
+
+/// The simple shape tools (the task bar's Join, Trim, Slice, Intersect,
+/// Exclude, and Break Apart), and the clean data under them: a new outline
+/// never keeps what was bound to the old one.
+#[cfg(test)]
+mod simple_tools {
+    use super::*;
+
+    fn doc(body: &str) -> Document {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">{body}</svg>"#
+        );
+        Document::from_svg(&svg, "t", None).unwrap()
+    }
+
+    fn rect(id: &str, x: f64, y: f64, w: f64, h: f64, fill: &str) -> String {
+        format!(r#"<rect id="{id}" x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}"/>"#)
+    }
+
+    const RED: [u8; 3] = [0xcc, 0, 0];
+    const BLUE: [u8; 3] = [0, 0, 0xcc];
+
+    /// Red 20 mm square at 0,0 (sewn first), blue at 10,10 (sewn after).
+    fn two() -> Document {
+        doc(&(rect("a", 0.0, 0.0, 20.0, 20.0, "#cc0000") + &rect("b", 10.0, 10.0, 20.0, 20.0, "#0000cc")))
+    }
+
+    fn mm2(d: &Document, i: usize) -> f64 {
+        let (rings, rule) = d.area(i);
+        boolean::parts(&rings, rule).iter().map(|p| area_of(p)).sum::<f64>() / 100.0
+    }
+
+    fn fills(d: &Document) -> Vec<usize> {
+        (0..d.shapes.len()).filter(|&i| d.builds(i)).collect()
+    }
+
+    /// Settings bound to one outline, all set: what a shape has after Y,
+    /// Shift+Y, N and the Layers eye have been at it.
+    fn stale(p: &mut Params) {
+        p.held = Some(vec![0]);
+        p.off = Some(vec![1]);
+        p.pieces = None;
+        p.splits = Some(vec![[5.0, 0.0, 5.0, 20.0]]);
+        p.bends = Some(vec![[5.0, 0.0, 5.0, 5.0, 5.0, 15.0, 5.0, 20.0]]);
+        p.cuts = Some(vec![[15.0, 0.0, 15.0, 20.0]]);
+    }
+
+    fn assert_clean(p: &Params, what: &str) {
+        assert!(p.held.is_none(), "{what}: held");
+        assert!(p.off.is_none(), "{what}: off");
+        assert!(p.pieces.is_none(), "{what}: pieces");
+        assert!(p.splits.is_none(), "{what}: splits");
+        assert!(p.bends.is_none(), "{what}: bends");
+        assert!(p.cuts.is_none(), "{what}: cuts");
+        assert!(p.was.is_none(), "{what}: was");
+        assert!(p.walk.is_none(), "{what}: walk");
+        assert!(p.rails.is_none(), "{what}: rails");
+    }
+
+    /// Sewn objects (not Don't Stitch, not hidden) covering each point of a
+    /// 1 mm grid: lines within a millimetre count. The most any point has.
+    fn most_sewn_over_one_point(d: &Document) -> usize {
+        let sewn: Vec<usize> = (0..d.shapes.len())
+            .filter(|&i| {
+                let p = &d.shapes[i].params;
+                p.kind != Some(Kind::Skip) && !p.hidden()
+            })
+            .collect();
+        let mut most = 0;
+        for gx in 0..60 {
+            for gy in 0..60 {
+                let q = P::new(gx as f64 * 10.0 + 5.0, gy as f64 * 10.0 + 5.0);
+                let n = sewn
+                    .iter()
+                    .filter(|&&i| match &d.shapes[i].geometry {
+                        Geometry::Fill { rings, rule } => crate::geom::point_inside(rings, *rule, q),
+                        Geometry::Stroke { lines, .. } => lines.iter().any(|(l, _)| {
+                            l.windows(2).any(|w| off_segment(q, w[0], w[1]) <= 10.0)
+                        }),
+                    })
+                    .count();
+                most = most.max(n);
+            }
+        }
+        most
+    }
+
+    fn stitches(d: &Document) -> usize {
+        let plan = crate::design::plan("t", &d.shapes, &d.plan_options());
+        plan.per_shape.iter().sum()
+    }
+
+    #[test]
+    fn join_makes_one_shape_in_the_bottom_shapes_thread() {
+        let mut d = two();
+        let made = d.simple(&[0, 1], SimpleOp::Join).unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(d.shapes.len(), 1, "the originals are gone");
+        assert_eq!(d.shapes[0].color, RED, "the bottom (first sewn) shape's thread");
+        assert!((mm2(&d, 0) - 700.0).abs() < 1.0, "{}", mm2(&d, 0));
+        // The menu's Unite still takes the top one's, as Illustrator does.
+        let mut d = two();
+        d.run_pathfinder(&[vec![0], vec![1]], Pathfinder::Unite).unwrap();
+        assert_eq!(d.shapes[0].color, BLUE);
+    }
+
+    #[test]
+    fn a_joined_shape_with_old_walls_cuts_and_held_columns_sews_exactly_once() {
+        // The bottom shape has walls, cuts, held columns and columns
+        // switched off, and a satin built on it by hand (rails) lying over
+        // it; the top one is a plain fill.
+        let mut d = doc(
+            &(rect("a", 0.0, 0.0, 20.0, 20.0, "#cc0000")
+                + &rect("b", 10.0, 10.0, 20.0, 20.0, "#0000cc")
+                + r##"<path id="a_satin" d="M 3 3 L 3 17 M 7 3 L 7 17" fill="none" stroke="#cc0000" stroke-width="0.2"/>"##),
+        );
+        stale(&mut d.shapes[0].params);
+        let s = d.shapes.iter().position(|s| s.id.starts_with("a_satin")).unwrap();
+        d.shapes[s].params.kind = Some(Kind::Satin);
+        d.shapes[s].params.rails = Some((1, 2));
+        d.sync().unwrap();
+        assert_eq!(d.shapes.len(), 3);
+        let (a, b) = (
+            d.shapes.iter().position(|s| s.id == "a" || s.id.starts_with("a_") && s.params.rails.is_none()).unwrap(),
+            d.shapes.iter().position(|s| s.id.starts_with('b')).unwrap(),
+        );
+        assert!(d.shapes[a].params.held.is_some(), "the stale settings were set");
+        assert_eq!(most_sewn_over_one_point(&d), 2, "before: the satin lies over the shape");
+        let made = d.simple(&[a, b], SimpleOp::Join).unwrap();
+        assert_eq!(d.shapes.len(), 1, "one object: the satin built on it went too");
+        let i = made[0];
+        assert_clean(&d.shapes[i].params, "joined");
+        assert_ne!(d.shapes[i].params.kind, Some(Kind::Skip));
+        assert_eq!(most_sewn_over_one_point(&d), 1, "nothing is sewn twice");
+        // As many stitches as the same outline drawn new: not doubled.
+        let mut fresh = doc(r##"<path id="u" d="M 0 0 H 20 V 10 H 30 V 30 H 10 V 20 H 0 Z" fill="#cc0000"/>"##);
+        fresh.shapes[0].params = d.shapes[i].params.clone();
+        fresh.sync().unwrap();
+        let (got, want) = (stitches(&d), stitches(&fresh));
+        assert!(want > 0);
+        assert!(
+            (got as f64) < want as f64 * 1.15 && (got as f64) > want as f64 * 0.85,
+            "{got} stitches against {want} for the shape drawn new"
+        );
+    }
+
+    #[test]
+    fn a_join_or_unite_with_a_dont_stitch_member_is_still_sewn() {
+        for (bottom_skip, op) in [(true, None), (false, Some(Pathfinder::Unite)), (true, Some(Pathfinder::Unite))] {
+            let mut d = two();
+            let k = if bottom_skip { 0 } else { 1 };
+            d.shapes[k].params.kind = Some(Kind::Skip);
+            d.sync().unwrap();
+            let i = match op {
+                None => d.simple(&[0, 1], SimpleOp::Join).unwrap()[0],
+                Some(op) => d.run_pathfinder(&[vec![0], vec![1]], op).unwrap()[0],
+            };
+            assert_ne!(d.shapes[i].params.kind, Some(Kind::Skip), "{bottom_skip} {op:?}");
+        }
+        // All of them Don't Stitch: it stays Don't Stitch.
+        let mut d = two();
+        d.shapes[0].params.kind = Some(Kind::Skip);
+        d.shapes[1].params.kind = Some(Kind::Skip);
+        d.sync().unwrap();
+        let i = d.simple(&[0, 1], SimpleOp::Join).unwrap()[0];
+        assert_eq!(d.shapes[i].params.kind, Some(Kind::Skip));
+    }
+
+    #[test]
+    fn trim_cuts_the_top_out_and_every_piece_apart_is_its_own_object() {
+        // A wide red bar, a tall blue one across its middle (sewn after).
+        let mut d = doc(
+            &(rect("bar", 0.0, 10.0, 30.0, 10.0, "#cc0000")
+                + &rect("cut", 12.0, 0.0, 6.0, 30.0, "#0000cc")),
+        );
+        d.shapes[0].params.kind = Some(Kind::Satin);
+        stale(&mut d.shapes[0].params);
+        d.sync().unwrap();
+        let made = d.simple(&[0, 1], SimpleOp::Trim).unwrap();
+        assert_eq!(made.len(), 2, "two pieces");
+        assert_eq!(d.shapes.len(), 3, "the two pieces and the top shape");
+        for &i in &made {
+            assert_eq!(d.shapes[i].color, RED);
+            assert_eq!(d.shapes[i].params.kind, Some(Kind::Satin), "the same stitch");
+            assert!((mm2(&d, i) - 120.0).abs() < 1.0, "{}", mm2(&d, i));
+            assert_clean(&d.shapes[i].params, "a piece");
+            assert_eq!(boolean::parts(&d.area(i).0, d.area(i).1).len(), 1, "one piece each");
+        }
+        let top = d.shapes.iter().position(|s| s.color == BLUE).unwrap();
+        assert!((mm2(&d, top) - 180.0).abs() < 1.0, "the top shape is kept as it was");
+        assert!(made.iter().all(|&i| i < top), "the pieces are sewn where the bar was");
+        assert_eq!(most_sewn_over_one_point(&d), 1);
+        // Two shapes under it: each cut.
+        let mut d = doc(
+            &(rect("a", 0.0, 0.0, 30.0, 5.0, "#cc0000")
+                + &rect("b", 0.0, 20.0, 30.0, 5.0, "#00cc00")
+                + &rect("cut", 12.0, 0.0, 6.0, 30.0, "#0000cc")),
+        );
+        let made = d.simple(&[0, 1, 2], SimpleOp::Trim).unwrap();
+        assert_eq!(made.len(), 4);
+        assert_eq!(d.shapes.len(), 5);
+        // A sliver under 0.3 mm² isn't kept: all but a hair of it covered,
+        // the shape goes.
+        let mut d = doc(
+            &(rect("a", 0.0, 0.0, 20.0, 10.0, "#cc0000") + &rect("cut", 0.02, -1.0, 21.0, 12.0, "#0000cc")),
+        );
+        let made = d.simple(&[0, 1], SimpleOp::Trim).unwrap();
+        assert!(made.is_empty());
+        assert_eq!(d.shapes.len(), 1);
+        assert_eq!(d.shapes[0].color, BLUE);
+        // Nothing overlapped: said, and nothing changed.
+        let mut d = doc(&(rect("a", 0.0, 0.0, 5.0, 5.0, "#cc0000") + &rect("b", 30.0, 0.0, 5.0, 5.0, "#0000cc")));
+        assert!(d.simple(&[0, 1], SimpleOp::Trim).is_err());
+        assert_eq!(d.shapes.len(), 2);
+    }
+
+    #[test]
+    fn slice_makes_each_part_and_the_overlap_in_the_top_ones_thread() {
+        let mut d = two();
+        let made = d.simple(&[0, 1], SimpleOp::Slice).unwrap();
+        assert_eq!(made.len(), 3);
+        assert_eq!(d.shapes.len(), 3);
+        let mut seen: Vec<([u8; 3], i64)> = made
+            .iter()
+            .map(|&i| (d.shapes[i].color, mm2(&d, i).round() as i64))
+            .collect();
+        seen.sort();
+        assert_eq!(seen, vec![(BLUE, 100), (BLUE, 300), (RED, 300)], "the overlap is the top one's");
+        assert_eq!(most_sewn_over_one_point(&d), 1);
+        // Pieces apart are separate objects: a bar across a square.
+        let mut d = doc(
+            &(rect("sq", 0.0, 0.0, 20.0, 20.0, "#cc0000") + &rect("bar", -5.0, 8.0, 30.0, 4.0, "#0000cc")),
+        );
+        let made = d.simple(&[0, 1], SimpleOp::Slice).unwrap();
+        // The square's top and bottom, the overlap, the bar's two ends.
+        assert_eq!(made.len(), 5);
+        // Exactly two.
+        let mut d = doc(
+            &(rect("a", 0.0, 0.0, 20.0, 20.0, "#cc0000")
+                + &rect("b", 10.0, 10.0, 20.0, 20.0, "#0000cc")
+                + &rect("c", 5.0, 5.0, 20.0, 20.0, "#00cc00")),
+        );
+        assert!(d.simple(&[0, 1, 2], SimpleOp::Slice).is_err());
+        assert_eq!(d.shapes.len(), 3);
+    }
+
+    #[test]
+    fn intersect_and_exclude_make_one_object_in_the_bottom_ones_look() {
+        let mut d = two();
+        stale(&mut d.shapes[0].params);
+        d.sync().unwrap();
+        let i = d.simple(&[0, 1], SimpleOp::Intersect).unwrap()[0];
+        assert_eq!(d.shapes.len(), 1);
+        assert_eq!(d.shapes[i].color, RED);
+        assert!((mm2(&d, i) - 100.0).abs() < 1.0);
+        assert_clean(&d.shapes[i].params, "intersect");
+        let mut d = two();
+        let i = d.simple(&[0, 1], SimpleOp::Exclude).unwrap()[0];
+        assert_eq!(d.shapes.len(), 1);
+        assert_eq!(d.shapes[i].color, RED);
+        assert!((mm2(&d, i) - 600.0).abs() < 1.0, "{}", mm2(&d, i));
+    }
+
+    #[test]
+    fn break_apart_and_the_knife_leave_nothing_of_the_old_outline() {
+        let mut d = doc(r##"<path id="p" d="M 0 0 H 10 V 10 H 0 Z M 20 0 H 30 V 10 H 20 Z" fill="#cc0000"/>"##);
+        assert!(d.has_separate_parts(0));
+        stale(&mut d.shapes[0].params);
+        d.sync().unwrap();
+        let made = d.separate_parts(0).unwrap();
+        assert_eq!(made.len(), 2);
+        for &i in &made {
+            assert_clean(&d.shapes[i].params, "a piece");
+            assert!(!d.has_separate_parts(i));
+        }
+        let mut d = doc(&rect("a", 0.0, 0.0, 20.0, 20.0, "#cc0000"));
+        stale(&mut d.shapes[0].params);
+        d.sync().unwrap();
+        let made = d.knife(&[0], &[P::new(100.0, -50.0), P::new(100.0, 250.0)]).unwrap();
+        assert_eq!(made.len(), 2);
+        for &i in &made {
+            assert_clean(&d.shapes[i].params, "a knife piece");
+        }
+        // Pathfinder's Trim (the menu's) too.
+        let mut d = two();
+        stale(&mut d.shapes[0].params);
+        d.sync().unwrap();
+        d.run_pathfinder(&[vec![0], vec![1]], Pathfinder::Trim).unwrap();
+        assert_clean(&d.shapes[0].params, "trimmed");
+        assert_eq!(fills(&d).len(), 2);
     }
 }

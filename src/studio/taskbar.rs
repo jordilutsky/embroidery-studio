@@ -15,7 +15,7 @@ use crate::commands::Action;
 use crate::icons::Icon;
 use crate::theme::{icon_button, pal_ui, space};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2};
-use zigzag::document::Pathfinder;
+use zigzag::document::{Pathfinder, SimpleOp};
 use zigzag::i18n::{tr, trc};
 use zigzag::tr;
 
@@ -119,6 +119,18 @@ impl Studio {
         // the shape's, with the outline's row under it.)
         let idx = self.subjects();
         let single = (idx.len() == 1).then(|| idx[0]);
+        // The simple shape tools: two filled shapes or more (Join, Trim,
+        // Slice, Intersect, Exclude), or one in pieces apart (Break Apart).
+        let fills = idx
+            .iter()
+            .filter(|&&i| {
+                let s = &self.doc.shapes[i];
+                s.part == zigzag::svg::Part::Fill
+                    && matches!(s.geometry, zigzag::svg::Geometry::Fill { .. })
+                    && s.params.rails.is_none()
+            })
+            .count();
+        let breakable = single.is_some_and(|i| self.breakable(ctx, i));
         let mut act: Option<Action> = None;
         // The outline button, clicked: whether the selection has outlines.
         let mut outline: Option<bool> = None;
@@ -466,6 +478,35 @@ impl Studio {
                         })
                         .response
                         .rect;
+                // The simple shape tools, big and in words (Cricut's):
+                // select, one click, no questions.
+                if fills >= 2 || breakable {
+                    ui.add_space(space::XS);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = space::XS;
+                        if fills >= 2 {
+                            for op in SimpleOp::ALL {
+                                // (Slice: exactly two.)
+                                if op == SimpleOp::Slice && fills != 2 {
+                                    continue;
+                                }
+                                if big_button(ui, tr(op.label()))
+                                    .on_hover_text(tr(op.help()))
+                                    .clicked()
+                                {
+                                    act = Some(Action::Simple(op));
+                                }
+                            }
+                        }
+                        if breakable
+                            && big_button(ui, tr("Break Apart"))
+                                .on_hover_text(tr("Break Apart: each part that doesn't touch the others becomes its own object"))
+                                .clicked()
+                        {
+                            act = Some(Action::SeparatePieces);
+                        }
+                    });
+                }
                 // A shape whose outline is on: the bar grows a second row
                 // for the outline (how it's sewn, its thread, its width).
                 // Only then: a shape without one shows nothing of it.
@@ -856,6 +897,45 @@ pub(crate) fn grip_for(ui: &mut egui::Ui, label: &str) -> Vec2 {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         Vec2::ZERO
+    }
+}
+
+/// A big plain button with a word on it (the simple shape tools).
+fn big_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.add(
+        egui::Button::new(egui::RichText::new(label).size(14.0).strong())
+            .min_size(Vec2::new(76.0, BUTTON + 4.0)),
+    )
+}
+
+impl Studio {
+    /// Whether shape `i` is a filled shape in pieces apart (Break Apart's
+    /// button shows), worked out once for each outline it has.
+    fn breakable(&self, ctx: &egui::Context, i: usize) -> bool {
+        use std::hash::{Hash, Hasher};
+        let s = &self.doc.shapes[i];
+        let zigzag::svg::Geometry::Fill { rings, .. } = &s.geometry else {
+            return false;
+        };
+        if s.part != zigzag::svg::Part::Fill || rings.len() < 2 {
+            return false;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        s.uid.hash(&mut h);
+        for p in rings.iter().flatten() {
+            p.x.to_bits().hash(&mut h);
+            p.y.to_bits().hash(&mut h);
+        }
+        let key = h.finish();
+        let id = egui::Id::new("task-bar-break-apart");
+        if let Some((k, b)) = ctx.data(|d| d.get_temp::<(u64, bool)>(id))
+            && k == key
+        {
+            return b;
+        }
+        let b = self.doc.has_separate_parts(i);
+        ctx.data_mut(|d| d.insert_temp(id, (key, b)));
+        b
     }
 }
 

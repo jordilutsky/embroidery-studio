@@ -725,7 +725,7 @@ impl Document {
     /// copy of it (same thread, `kind`) is made for each other one — all at
     /// once, the design read back in once (one at a time it was twice per
     /// piece: very slow with many). Returns their uids, in order.
-    fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
+    pub(super) fn pieces_at_once(&mut self, uid: usize, paths: Vec<BezPath>, kind: Kind) -> Result<Vec<usize>> {
         // (What was just changed on it — its walls used up — written down
         // first: the pieces are read back in from the file.)
         self.sync()?;
@@ -738,6 +738,14 @@ impl Document {
             let mut params = self.made_params(i);
             params.kind = Some(kind);
             (params.rails, params.splits, params.pieces, params.held, params.off) = (None, None, None, None, None);
+            // (Y and Shift+Y's pieces carry the pink lines, curves, the
+            // stitch from before N and the walk as they always have: those
+            // tools set them afterwards. Break Apart clears them itself.)
+            {
+                let own = &self.shapes[i].params;
+                (params.bends, params.was, params.cuts, params.walk) =
+                    (own.bends.clone(), own.was, own.cuts.clone(), own.walk);
+            }
             let mut first = params.clone();
             // (A trim before the shape comes before the first of its pieces.)
             first.trim_before = self.shapes[i].params.trim_before;
@@ -793,6 +801,21 @@ impl Document {
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 
+    /// Whether filled shape `i` is in pieces that don't touch (what
+    /// [`Document::separate_parts`], Break Apart, makes objects of).
+    pub fn has_separate_parts(&self, i: usize) -> bool {
+        let Ok((rings, rule)) = self.fill_area(i) else {
+            return false;
+        };
+        // (One ring is one piece: no need to work it out.)
+        rings.len() >= 2
+            && boolean::parts(&rings, rule)
+                .iter()
+                .filter(|p| p.iter().map(|r| boolean::ring_area(r).abs()).sum::<f64>() > 4.0)
+                .count()
+                >= 2
+    }
+
     /// Filled shape `i`'s pieces that don't touch, each made an object of
     /// its own (the first keeps the object; the rest are copies with the
     /// same thread and stitch). Returns them all; one piece: just it.
@@ -812,6 +835,14 @@ impl Document {
         let i = self.shapes.iter().position(|s| s.uid == uid).ok_or_else(|| anyhow!("lost"))?;
         let paths: Vec<BezPath> = parts.iter().map(|p| self.fit_kept(i, p)).collect();
         let made = self.pieces_at_once(uid, paths, kind)?;
+        // Every piece has an outline of its own now: what was bound to the
+        // old one (columns held, walls, cuts) goes.
+        for u in &made {
+            if let Some(j) = self.shapes.iter().position(|s| s.uid == *u) {
+                self.shapes[j].params.drop_outline_bound(false);
+            }
+        }
+        self.sync()?;
         Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
 

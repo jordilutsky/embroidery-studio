@@ -531,6 +531,28 @@ pub mod defaults {
 }
 
 impl Params {
+    /// Drop the settings that only mean something on one exact outline
+    /// (columns held or switched off, the columns' own order, walls and
+    /// their curves, pink cut lines, the stitch kept from before N, a
+    /// walking path), for a shape whose outline a tool has just made anew:
+    /// on another outline they'd cut in the wrong places, skip columns, or
+    /// sew an area twice. `keep_rails`: a two-rail satin's rails are kept
+    /// on purpose (its outline was only nudged); otherwise they go too.
+    pub fn drop_outline_bound(&mut self, keep_rails: bool) {
+        self.held = None;
+        self.off = None;
+        self.pieces = None;
+        self.splits = None;
+        self.bends = None;
+        self.cuts = None;
+        self.was = None;
+        self.walk = None;
+        if !keep_rails {
+            self.rails = None;
+            self.fwd = None;
+        }
+    }
+
     /// Hidden: not shown, not sewn.
     pub fn hidden(&self) -> bool {
         self.hide == Some(true)

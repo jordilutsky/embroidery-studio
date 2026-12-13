@@ -480,6 +480,11 @@ impl Document {
     /// outline (where along it sewing starts and ends) or would be said
     /// once too often (a trim or a stop after it).
     pub(super) fn made_params(&self, i: usize) -> Params {
+        // (Nor what's bound to its old outline: columns held, walls, cuts,
+        // the columns' order. On the new outline they'd cut in the wrong
+        // places, skip columns, or sew an area twice.)
+        let mut base = self.fill_params(i);
+        base.drop_outline_bound(false);
         Params {
             start: None,
             end: None,
@@ -488,7 +493,7 @@ impl Document {
             trim_before: None,
             stop: None,
             keep: None,
-            ..self.fill_params(i)
+            ..base
         }
     }
 
@@ -799,7 +804,7 @@ impl Document {
             bail!("that's the whole of a shape already");
         }
         if !edits.is_empty() {
-            self.set_paths(&edits)?;
+            self.set_new_outlines(&edits)?;
         }
         let mut made = Vec::new();
         if let Some((path, color, params, name, look)) = new {

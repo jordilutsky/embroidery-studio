@@ -2028,3 +2028,176 @@ fn a_section_row_of_her_border_answers_when_clicked() {
     println!("clicked row 2: objects {n0} → {n1}, said: {said}");
     assert!(!said.is_empty(), "clicking a section row said nothing and did {}", if n1 == n0 { "nothing" } else { "something" });
 }
+
+/// The bar's button `label` (over the canvas), pressed where it's drawn.
+fn press_bar_button(h: &mut Harness<'_, Studio>, label: &str) {
+    let canvas = h.state().canvas_rect;
+    let r = h
+        .query_all_by_label(label)
+        .map(|n| n.rect())
+        .filter(|r| canvas.contains(r.center()))
+        .min_by(|a, b| a.top().total_cmp(&b.top()))
+        .unwrap_or_else(|| panic!("the bar shows {label}"));
+    let at = r.center();
+    h.hover_at(at);
+    h.run_steps(1);
+    h.drag_at(at);
+    h.run_steps(1);
+    h.drop_at(at);
+    h.run_steps(4);
+}
+
+/// Zoomed in on the box `lo`–`hi` (design units), as she would be.
+fn zoom_to(h: &mut Harness<'_, Studio>, lo: P, hi: P) {
+    let r = h.state().canvas_rect;
+    let c = P::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+    h.state_mut().view.fit(r, c, (hi.x - lo.x) / 10.0 * 2.0 + 4.0, (hi.y - lo.y) / 10.0 * 2.0 + 4.0);
+    h.run_steps(2);
+}
+
+/// Filled shapes of hers the simple tools take: sewn, shown, not satin
+/// pieces built by hand.
+fn her_fills(h: &Harness<'_, Studio>) -> Vec<usize> {
+    let d = &h.state().doc;
+    (0..d.shapes.len())
+        .filter(|&i| {
+            let s = &d.shapes[i];
+            d.builds(i)
+                && !s.params.hidden()
+                && !s.params.locked()
+                && s.params.rails.is_none()
+                && s.params.kind != Some(Kind::Skip)
+        })
+        .collect()
+}
+
+fn fill_area(h: &Harness<'_, Studio>, i: usize) -> (Vec<zigzag::geom::Polyline>, zigzag::geom::FillRule) {
+    match &h.state().doc.shapes[i].geometry {
+        zigzag::svg::Geometry::Fill { rings, rule } => (rings.clone(), *rule),
+        _ => (Vec::new(), zigzag::geom::FillRule::NonZero),
+    }
+}
+
+/// Join two of her shapes that touch, and Trim with a rectangle drawn (M)
+/// across a digit, each by its button on the bar; Cmd+Z after each. Only
+/// counts are printed.
+#[test]
+fn simple_tools_on_her_design_join_two_touching_and_trim_a_digit() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    h.state_mut().dock.task_bar = true;
+    h.state_mut().set_tool(Tool::Select);
+    h.run_steps(2);
+    let fills = her_fills(&h);
+    println!("her design: {} objects, {} filled shapes", h.state().doc.shapes.len(), fills.len());
+
+    // Join: the first two filled shapes that touch (together one piece).
+    let one_piece = |a: &(Vec<zigzag::geom::Polyline>, zigzag::geom::FillRule)| zigzag::boolean::parts(&a.0, a.1).len() == 1;
+    let mut pair = None;
+    'find: for (n, &a) in fills.iter().enumerate() {
+        let fa = fill_area(&h, a);
+        if !one_piece(&fa) {
+            continue;
+        }
+        let (alo, ahi) = shape_box(&h.state().doc.shapes[a]);
+        for &b in &fills[n + 1..] {
+            let (blo, bhi) = shape_box(&h.state().doc.shapes[b]);
+            if blo.x > ahi.x || alo.x > bhi.x || blo.y > ahi.y || alo.y > bhi.y {
+                continue;
+            }
+            let fb = fill_area(&h, b);
+            if !one_piece(&fb) {
+                continue;
+            }
+            let u = zigzag::boolean::union(&[fa.clone(), fb]);
+            if zigzag::boolean::parts(&u, zigzag::geom::FillRule::EvenOdd).len() == 1 {
+                pair = Some((a, b));
+                break 'find;
+            }
+        }
+    }
+    let (a, b) = pair.expect("two of her shapes touch");
+    let n0 = h.state().doc.shapes.len();
+    let (alo, ahi) = shape_box(&h.state().doc.shapes[a]);
+    let (blo, bhi) = shape_box(&h.state().doc.shapes[b]);
+    zoom_to(&mut h, P::new(alo.x.min(blo.x), alo.y.min(blo.y)), P::new(ahi.x.max(bhi.x), ahi.y.max(bhi.y)));
+    h.state_mut().set_selection(&[a, b]);
+    h.run_steps(3);
+    press_bar_button(&mut h, "Join");
+    let n1 = h.state().doc.shapes.len();
+    let sel = h.state().sel_indices();
+    println!("join: objects {n0} -> {n1}, selected {}", sel.len());
+    assert_eq!(sel.len(), 1, "the joined shape is selected: {}", h.state().status);
+    assert!(n1 < n0, "two became one");
+    let j = sel[0];
+    let joined = fill_area(&h, j);
+    assert_eq!(zigzag::boolean::parts(&joined.0, joined.1).len(), 1, "one outline");
+    let p = &h.state().doc.shapes[j].params;
+    assert!(p.held.is_none() && p.splits.is_none() && p.cuts.is_none() && p.pieces.is_none(), "nothing of the old outlines");
+    assert_ne!(p.kind, Some(Kind::Skip));
+    undo(&mut h);
+    assert_eq!(h.state().doc.shapes.len(), n0, "Cmd+Z puts the two back");
+
+    // Trim: the tallest, narrowest filled shape (a digit's stem), with a
+    // rectangle drawn across its middle.
+    let fills = her_fills(&h);
+    let digit = fills
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+            hi.y - lo.y > 150.0 && one_piece(&fill_area(&h, i))
+        })
+        .max_by(|&i, &k| {
+            let r = |i: usize| {
+                let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+                (hi.y - lo.y) / (hi.x - lo.x).max(1.0)
+            };
+            r(i).total_cmp(&r(k))
+        })
+        .expect("a digit");
+    let uid = h.state().doc.shapes[digit].uid;
+    let (lo, hi) = shape_box(&h.state().doc.shapes[digit]);
+    zoom_to(&mut h, lo, hi);
+    let midy = (lo.y + hi.y) / 2.0;
+    let from = h.state().view.to_screen(h.state().canvas_rect, P::new(lo.x - 20.0, midy - 15.0));
+    let to = h.state().view.to_screen(h.state().canvas_rect, P::new(hi.x + 20.0, midy + 15.0));
+    h.key_press(Key::M);
+    h.run_steps(2);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for k in 1..=4 {
+        h.hover_at(from + (to - from) * (k as f32 / 4.0));
+        h.run_steps(1);
+    }
+    h.drop_at(to);
+    h.run_steps(3);
+    let rect = h.state().sel_index().expect("the rectangle is drawn and selected");
+    let rect_uid = h.state().doc.shapes[rect].uid;
+    let n2 = h.state().doc.shapes.len();
+    assert_eq!(n2, n0 + 1, "a rectangle drawn: {}", h.state().status);
+    h.state_mut().set_tool(Tool::Select);
+    let d = h.state().doc.shapes.iter().position(|s| s.uid == uid).unwrap();
+    h.state_mut().set_selection(&[d, rect]);
+    h.run_steps(3);
+    press_bar_button(&mut h, "Trim");
+    let n3 = h.state().doc.shapes.len();
+    let pieces = h.state().sel_indices();
+    println!("trim: objects {n2} -> {n3}, pieces {}", pieces.len());
+    assert!(!pieces.is_empty(), "pieces left: {}", h.state().status);
+    assert!(pieces.len() >= 2, "the stem cut through: parts above and below apart");
+    for &i in &pieces {
+        let a = fill_area(&h, i);
+        assert_eq!(zigzag::boolean::parts(&a.0, a.1).len(), 1, "each piece its own object");
+        let p = &h.state().doc.shapes[i].params;
+        assert!(p.held.is_none() && p.splits.is_none() && p.cuts.is_none() && p.pieces.is_none());
+    }
+    assert!(h.state().doc.shapes.iter().any(|s| s.uid == rect_uid), "the top shape is kept");
+    undo(&mut h);
+    assert_eq!(h.state().doc.shapes.len(), n2, "Cmd+Z puts the digit back");
+}

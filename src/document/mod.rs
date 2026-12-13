@@ -33,7 +33,7 @@ pub use cleanup::{CleanUp, CleanUpReport};
 pub use edit::Fragment;
 pub use glyphs::{Carets, GlyphBox};
 pub use lettering::{Align, Case, TextSpec, default_font, font_families, has_type_tokens};
-pub use pathfinder::Pathfinder;
+pub use pathfinder::{Pathfinder, SimpleOp};
 pub use simplify::{SimplifyDesign, SimplifyReport, Unite};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
