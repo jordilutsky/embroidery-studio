@@ -1591,9 +1591,14 @@ fn satin_rails_sewn(shape: &Shape) -> Vec<Result<Sewn, (Vec<Polyline>, String)>>
 }
 
 /// Two outlines that differ by less than this, a design unit over it, are
-/// the same outline to [`component_columns`] (a hundredth of a micron:
-/// the rounding of putting one somewhere else is a billionth of that).
-const COLUMN_GRAIN: f64 = 1e-4;
+/// the same outline to [`component_columns`], and both are read on this
+/// grid (see [`on_grain`]). Fine enough to change nothing a search could
+/// turn on: the same shape laid elsewhere (centered with other shapes, a
+/// letter moved) is a millionth of a unit off at most, and finding
+/// columns can turn on that — an H a few millionths off came out in
+/// other columns. So a few millionths apart are two outlines, each found
+/// as it is; the rounding of moving one (far under this) is one outline.
+const COLUMN_GRAIN: f64 = 1e-9;
 
 thread_local! {
     /// Whether this thread is already a worker inside [`in_parallel`], to
@@ -4313,6 +4318,9 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
         // it, straight across.
         let run_on = shape.params.runon == Some(true);
         let own_edge = run_on || shape.params.kind.unwrap_or(Kind::Fill) == Kind::Fill;
+        // (Its own ground as a grid, for a way through it where there's no
+        // way round its edge: worked out when first needed.)
+        let own_ground: std::cell::OnceCell<Option<Rc<Zone>>> = std::cell::OnceCell::new();
         let satin_data: std::cell::OnceCell<std::sync::Arc<KeptSatin>> =
             std::cell::OnceCell::new();
         let satin_sewn: std::cell::RefCell<Vec<usize>> = std::cell::RefCell::new(Vec::new());
@@ -4787,6 +4795,20 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                     );
                     if across.is_some() {
                         how.set(TravelHow::Edge);
+                    } else if let Some(z) = own_ground
+                        .get_or_init(|| {
+                            let mut b = Bounds::empty();
+                            rings.iter().flatten().for_each(|&q| b.add(q));
+                            Zone::new(&[(rings.as_slice(), *rule)], b).map(Rc::new)
+                        })
+                        .as_ref()
+                    {
+                        // (No ring round it from one to the other — a
+                        // neck too thin to have one: through it instead.)
+                        across = z.route_from(prev, start, opt.travel_route * OWN_EDGE_REACH, opt.max_jump_no_trim);
+                        if across.is_some() {
+                            how.set(TravelHow::Across);
+                        }
                     }
                 }
                 // Or in the open, where the document says gaps this short are
