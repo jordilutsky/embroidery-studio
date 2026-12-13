@@ -2152,10 +2152,20 @@ mod simple_tools {
                 p.kind != Some(Kind::Skip) && !p.hidden()
             })
             .collect();
+        // (A grid over the whole design, from its own box: its units are
+        // offset from the SVG's.)
+        let mut b = Bounds::empty();
+        for i in 0..d.shapes.len() {
+            match &d.shapes[i].geometry {
+                Geometry::Fill { rings, .. } => rings.iter().flatten().for_each(|&p| b.add(p)),
+                Geometry::Stroke { lines, .. } => lines.iter().flat_map(|(l, _)| l).for_each(|&p| b.add(p)),
+            }
+        }
         let mut most = 0;
-        for gx in 0..60 {
-            for gy in 0..60 {
-                let q = P::new(gx as f64 * 10.0 + 5.0, gy as f64 * 10.0 + 5.0);
+        let (nx, ny) = (((b.max.x - b.min.x) / 10.0) as i64 + 1, ((b.max.y - b.min.y) / 10.0) as i64 + 1);
+        for gx in 0..nx {
+            for gy in 0..ny {
+                let q = P::new(b.min.x + gx as f64 * 10.0 + 5.0, b.min.y + gy as f64 * 10.0 + 5.0);
                 let n = sewn
                     .iter()
                     .filter(|&&i| match &d.shapes[i].geometry {
@@ -2362,7 +2372,11 @@ mod simple_tools {
         let mut d = doc(&rect("a", 0.0, 0.0, 20.0, 20.0, "#cc0000"));
         stale(&mut d.shapes[0].params);
         d.sync().unwrap();
-        let made = d.knife(&[0], &[P::new(100.0, -50.0), P::new(100.0, 250.0)]).unwrap();
+        // (Across its middle, from its own box: the design's units are
+        // offset from the SVG's.)
+        let b = bounds_of(&d.area(0).0);
+        let x = (b.min.x + b.max.x) / 2.0;
+        let made = d.knife(&[0], &[P::new(x, b.min.y - 50.0), P::new(x, b.max.y + 50.0)]).unwrap();
         assert_eq!(made.len(), 2);
         for &i in &made {
             assert_clean(&d.shapes[i].params, "a knife piece");

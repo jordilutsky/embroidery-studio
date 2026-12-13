@@ -54,8 +54,18 @@ fn crossed(kind: &str) -> String {
     ))
 }
 
-fn mm(x: f64, y: f64) -> P {
-    P::new(x * 10.0, y * 10.0)
+/// A point in the box of the object whose id starts with `id`, as
+/// fractions of it (the design's units are offset from the SVG's).
+fn at(h: &Harness<'_, Studio>, id: &str, fx: f64, fy: f64) -> P {
+    let i = h
+        .state()
+        .doc
+        .shapes
+        .iter()
+        .position(|s| s.id.starts_with(id))
+        .unwrap_or_else(|| panic!("no {id}"));
+    let b = crate::app::shape_bounds(&h.state().doc.shapes[i]);
+    P::new(b.min.x + (b.max.x - b.min.x) * fx, b.min.y + (b.max.y - b.min.y) * fy)
 }
 
 fn click_px(h: &mut Harness<'_, Studio>, at: Pos2) {
@@ -151,7 +161,8 @@ fn simple_tools_join_by_its_button_makes_one_shape_and_cmd_z_puts_them_back() {
         let mut h = harness(&overlapping(kind));
         assert!(bar_button(&h, "Join").is_none(), "{kind}: nothing selected, no bar");
         let ids: Vec<String> = h.state().doc.shapes.iter().map(|s| s.id.clone()).collect();
-        pick_two(&mut h, mm(25.0, 25.0), mm(75.0, 35.0));
+        let (a, b) = (at(&h, "under", 0.125, 0.167), at(&h, "over", 0.875, 0.167));
+        pick_two(&mut h, a, b);
         let undo_before = h.state().undo.len();
         press(&mut h, "Join");
         assert_eq!(filled(&h).len(), 2, "{kind}: the joined shape and the one apart");
@@ -180,7 +191,8 @@ fn simple_tools_trim_by_its_button_leaves_separate_pieces_in_the_bottom_ones_loo
     for kind in ["fill", "satin", "skip"] {
         let mut h = harness(&crossed(kind));
         let n = h.state().doc.shapes.len();
-        pick_two(&mut h, mm(25.0, 45.0), mm(50.0, 25.0));
+        let (a, b) = (at(&h, "bar", 0.083, 0.5), at(&h, "cutter", 0.5, 0.1));
+        pick_two(&mut h, a, b);
         press(&mut h, "Trim");
         assert_eq!(filled(&h).len(), 3, "{kind}: two pieces of the bar and the cutter");
         let sel = h.state().sel_indices();
@@ -209,7 +221,8 @@ fn simple_tools_slice_intersect_and_exclude_by_their_buttons() {
         // the top's own part.
         let mut h = harness(&overlapping(kind));
         let n = h.state().doc.shapes.len();
-        pick_two(&mut h, mm(25.0, 25.0), mm(75.0, 35.0));
+        let (a, b) = (at(&h, "under", 0.125, 0.167), at(&h, "over", 0.875, 0.167));
+        pick_two(&mut h, a, b);
         press(&mut h, "Slice");
         let sel = h.state().sel_indices();
         assert_eq!(sel.len(), 3, "{kind}: three pieces");
@@ -224,7 +237,8 @@ fn simple_tools_slice_intersect_and_exclude_by_their_buttons() {
 
         for (button, mm2) in [("Intersect", 400.0), ("Exclude", 1600.0)] {
             let mut h = harness(&overlapping(kind));
-            pick_two(&mut h, mm(25.0, 25.0), mm(75.0, 35.0));
+            let (a, b) = (at(&h, "under", 0.125, 0.167), at(&h, "over", 0.875, 0.167));
+        pick_two(&mut h, a, b);
             press(&mut h, button);
             let sel = h.state().sel_indices();
             assert_eq!(sel.len(), 1, "{kind} {button}: one object");
@@ -253,12 +267,14 @@ fn simple_tools_break_apart_shows_for_a_shape_in_pieces_and_separates_them() {
     h.key_press(Key::V);
     h.run_steps(2);
     // One plain shape: no Break Apart, and no Join with one selected.
-    click(&mut h, mm(25.0, 25.0));
+    let q = at(&h, "under", 0.125, 0.167);
+    click(&mut h, q);
     assert_eq!(h.state().sel_indices().len(), 1);
     assert!(bar_button(&h, "Break Apart").is_none(), "a shape in one piece");
     assert!(bar_button(&h, "Join").is_none(), "one shape: nothing to join");
     // The shape in two pieces.
-    click(&mut h, mm(25.0, 77.0));
+    let q = at(&h, "apart", 0.167, 0.5);
+    click(&mut h, q);
     let n = h.state().doc.shapes.len();
     assert!(bar_button(&h, "Break Apart").is_some(), "a shape in pieces apart");
     press(&mut h, "Break Apart");
