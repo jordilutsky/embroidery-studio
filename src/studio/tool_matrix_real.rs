@@ -2409,12 +2409,12 @@ fn cut_and_wall_on_her_design() {
     let fills = her_fills(&h);
     let (widest, (top, bottom)) =
         widest_with_span(&h, &fills, |s| s.params.kind.unwrap_or(Kind::Fill) == Kind::Fill).expect("a fill to wall");
-    let uid = h.state().doc.shapes[widest].uid;
     let (lo, hi) = shape_box(&h.state().doc.shapes[widest]);
     zoom_to(&mut h, lo, hi);
     let before = all_stitches(&mut h);
     let walls = |h: &Harness<'_, Studio>| {
-        h.state().doc.shapes.iter().find(|s| s.uid == uid).map_or(0, |s| s.params.splits.as_ref().map_or(0, Vec::len))
+        // (Every object's: the one walled may come back under another uid.)
+        h.state().doc.shapes.iter().map(|s| s.params.splits.as_ref().map_or(0, Vec::len)).sum::<usize>()
     };
     let w0 = walls(&h);
     h.key_press(Key::Y);
