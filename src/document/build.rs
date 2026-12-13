@@ -576,16 +576,25 @@ impl Document {
         let mut gone = Vec::new();
         for i in self.uid_indices(&uids) {
             let (rings, rule) = self.area(i);
-            // (An end on an inside corner point, hooked out through it.)
-            let hooked = hook_ends(cut, &rings, rule);
-            let line = [hooked.clone()];
-            let on_cut = |p: P| hooked.windows(2).any(|w| off_segment(p, w[0], w[1]) <= SAME);
             let whole = boolean::parts(&rings, rule);
-            let pieces: Vec<Vec<Polyline>> = boolean::slice(&rings, rule, &line);
+            // (An end on an inside corner point, hooked out through it.
+            // A line that runs exactly along an edge, or through points of
+            // the outline, can leave the slice nothing to part by: then
+            // the same line a hair to one side, 0.03 mm, the other.)
+            let (a, b) = (cut[0], cut[cut.len() - 1]);
+            let l = a.dist(b).max(1e-9);
+            let side = P::new(-(b.y - a.y) / l, (b.x - a.x) / l);
+            let mut tried = [0.0, 0.3, -0.3].into_iter().map(|off| {
+                let moved: Vec<P> = cut.iter().map(|&p| p + side * off).collect();
+                let hooked = hook_ends(&moved, &rings, rule);
+                let pieces: Vec<Vec<Polyline>> = boolean::slice(&rings, rule, &[hooked.clone()]);
+                (hooked, pieces)
+            });
             // (No more pieces than it had parts: the line parted none.)
-            if pieces.len() <= whole.len() {
+            let Some((hooked, pieces)) = tried.find(|(_, pieces)| pieces.len() > whole.len()) else {
                 continue;
-            }
+            };
+            let on_cut = |p: P| hooked.windows(2).any(|w| off_segment(p, w[0], w[1]) <= SAME);
             // The parts the line left whole (each is there among the
             // pieces, the size it was) stay one piece together.
             let size = |p: &[Polyline]| (area_of(p), p.len());

@@ -371,9 +371,11 @@ fn corner_cuts(knife: bool) {
                     continue;
                 }
                 problems.push(format!(
-                    "{what}: not cut: {} (parts it {parts}: stretches between rings {chords:?}; first point {first_off:?} off the corner, {} points)",
+                    "{what}: not cut: {} (parts it {parts}: stretches between rings {chords:?}; first point {first_off:?} off the corner, {} points, the second {:?} off the far end, {:?} off the outline)",
                     st.status,
-                    st.view_tools.cut_wall.pts.len()
+                    st.view_tools.cut_wall.pts.len(),
+                    st.view_tools.cut_wall.pts.get(1).map(|x| x.dist(end)),
+                    st.view_tools.cut_wall.pts.get(1).map(|&x| off_rings(&rings, x))
                 ));
                 continue;
             }

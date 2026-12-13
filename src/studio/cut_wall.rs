@@ -245,6 +245,12 @@ impl Studio {
 
     /// [`Self::cut_wall_snap`] onto the shapes `cands`.
     fn cut_wall_snap_among(&self, rect: Rect, at: Pos2, cands: &[usize]) -> (P, Option<usize>) {
+        self.cut_wall_snap_with(rect, at, cands, true)
+    }
+
+    /// [`Self::cut_wall_snap_among`], onto corners too or (`corners`
+    /// false) only onto edges.
+    fn cut_wall_snap_with(&self, rect: Rect, at: Pos2, cands: &[usize], corners: bool) -> (P, Option<usize>) {
         let q = self.view.to_design(rect, at);
         let px = self.view.scale as f64 / 10.0;
         let reach = REACH as f64 / px.max(1e-9);
@@ -289,7 +295,7 @@ impl Studio {
         }
         // (A corner in reach wins over the edge unless the click is right
         // on the edge and the corner a good way off along it.)
-        let corner = corner.filter(|c| edge.is_none_or(|e| c.0 <= e.0 + reach * 0.5));
+        let corner = corner.filter(|c| corners && edge.is_none_or(|e| c.0 <= e.0 + reach * 0.5));
         match corner.or(edge) {
             Some((_, p, i)) => (p, Some(i)),
             None => (q, None),
@@ -534,6 +540,14 @@ impl Studio {
         }
         let (q, owner) = self.cut_wall_snap(rect, pos, Some(t));
         let q = if owner.is_some() { q } else { self.view.to_design(rect, pos) };
+        // (Snapped onto a corner, the line from the last point would miss
+        // the shape where, onto the edge under the click, it goes across:
+        // the edge, where she clicked.)
+        let last = *self.view_tools.cut_wall.pts.last().unwrap_or(&first);
+        let q = match self.cut_wall_snap_with(rect, pos, &[t], false) {
+            (e, Some(_)) if owner.is_some() && !self.cut_wall_enters(t, last, q) && self.cut_wall_enters(t, last, e) => e,
+            _ => q,
+        };
         if self.view_tools.cut_wall.pts.last().is_some_and(|l| l.dist(q) * px < 2.0) {
             return;
         }
