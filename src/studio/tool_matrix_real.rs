@@ -178,7 +178,13 @@ fn y_and_shift_y_on_every_object_in_her_1000_design() {
                     // Every other object exactly as it was.
                     for (u, g) in &before {
                         if *u != uid && !after.iter().any(|(u2, g2)| u2 == u && g2 == g) {
-                            problems.push(format!("{name} (Shift+Y): another object changed"));
+                            // (Which, and how: names and counts only.)
+                            let how = match after.iter().find(|(u2, _)| u2 == u) {
+                                None => "gone".to_string(),
+                                Some((_, g2)) => format!("outline {} → {} long", g.len(), g2.len()),
+                            };
+                            let which = h.state().doc.shapes.iter().position(|x| x.uid == *u).and_then(|k| h.state().names.get(k).cloned()).unwrap_or_default();
+                            problems.push(format!("{name} (Shift+Y): another object changed: {which} ({how}), {} objects → {}", before.len(), after.len()));
                             break;
                         }
                     }
@@ -318,6 +324,7 @@ fn corner_cuts(knife: bool) {
                     break;
                 }
             }
+            let mut first_off = None;
             if knife {
                 drag(&mut h, c, end);
             } else {
@@ -343,6 +350,7 @@ fn corner_cuts(knife: bool) {
                     continue;
                 }
                 click(&mut h, c);
+                first_off = h.state().view_tools.cut_wall.pts.first().map(|f| f.dist(c));
                 click(&mut h, end);
             }
             // (Names and numbers only: no places in her design.)
@@ -353,26 +361,20 @@ fn corner_cuts(knife: bool) {
                 // leaves the arena, on another of its rings — across one
                 // side of the ring — parts nothing: a ring stays one piece.
                 // The points stay, to go on across the other side.)
-                if !knife
-                    && ring_on(&rings, c, 0.6) != ring_on(&rings, end, 0.6)
-                    && st.status.contains("edge to edge")
-                {
+                // (A line that can't part the arena — across one side of a
+                // ring and no more, or stopping inside it — parts nothing:
+                // that's right. The Knife says so; Shift+Y's points stay,
+                // to go on across.)
+                let (parts, chords) = line_parts(&rings, rule, c, end);
+                if !parts && (st.status.starts_with("Nothing cut") || st.status.contains("edge to edge")) {
                     waits += 1;
                     continue;
                 }
-                // (The Knife across one side only — in the arena, out, never
-                // back in — parts nothing: a ring stays one piece.)
-                let ins: Vec<bool> = (1..400).map(|k| zigzag::geom::point_inside(&rings, rule, c.lerp(end, k as f64 / 400.0))).collect();
-                // (Only runs that come out again count: a drag that stops
-                // inside the arena cuts nothing there. A ring needs the cut
-                // across both its sides to come apart.)
-                let runs = (0..ins.len()).filter(|&k| ins[k] && (k + 1 == ins.len() || !ins[k + 1]) && k + 1 < ins.len()).count();
-                let needed = if rings.len() > 1 { 2 } else { 1 };
-                if knife && runs < needed && st.status.starts_with("Nothing cut") {
-                    waits += 1;
-                    continue;
-                }
-                problems.push(format!("{what}: not cut: {}", st.status));
+                problems.push(format!(
+                    "{what}: not cut: {} (parts it {parts}: stretches between rings {chords:?}; first point {first_off:?} off the corner, {} points)",
+                    st.status,
+                    st.view_tools.cut_wall.pts.len()
+                ));
                 continue;
             }
             // Exactly: every point it had, still there; nothing new off
@@ -440,6 +442,64 @@ fn ring_on(rings: &[Vec<P>], q: P, tol: f64) -> Option<usize> {
         .filter(|&(_, d)| d <= tol)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(k, _)| k)
+}
+
+/// Whether the straight line from `a` to `b` parts the shape `rings`:
+/// each stretch of it across the shape, from its edge to its edge, joins
+/// the two rings it starts and ends on, and the shape comes apart when a
+/// stretch joins rings already joined (the same ring, or two joined by
+/// stretches before it): a way all round. A stretch that ends inside the
+/// shape parts nothing. Also the stretches' rings (numbers only).
+fn line_parts(rings: &[Vec<P>], rule: zigzag::geom::FillRule, a: P, b: P) -> (bool, Vec<(Option<usize>, Option<usize>)>) {
+    const N: usize = 2000;
+    let at = |t: f64| a.lerp(b, t);
+    let ins = |t: f64| zigzag::geom::point_inside(rings, rule, at(t));
+    let edge = |lo: f64, hi: f64| {
+        // (Between a sample outside and one inside: where the edge is.)
+        let (mut out, mut inn) = if ins(lo) { (hi, lo) } else { (lo, hi) };
+        for _ in 0..50 {
+            let m = (out + inn) / 2.0;
+            if ins(m) { inn = m } else { out = m }
+        }
+        at((out + inn) / 2.0)
+    };
+    let flags: Vec<bool> = (0..=N).map(|k| ins(k as f64 / N as f64)).collect();
+    let mut chords = Vec::new();
+    let mut k = 0;
+    while k <= N {
+        if !flags[k] {
+            k += 1;
+            continue;
+        }
+        let k0 = k;
+        while k <= N && flags[k] {
+            k += 1;
+        }
+        let start = if k0 == 0 { a } else { edge((k0 - 1) as f64 / N as f64, k0 as f64 / N as f64) };
+        let end = if k > N { b } else { edge((k - 1) as f64 / N as f64, k as f64 / N as f64) };
+        chords.push((ring_on(rings, start, 0.6), ring_on(rings, end, 0.6)));
+    }
+    let mut parent: Vec<usize> = (0..rings.len()).collect();
+    fn find(p: &mut Vec<usize>, x: usize) -> usize {
+        let mut x = x;
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    let mut parts = false;
+    for &(r1, r2) in &chords {
+        if let (Some(r1), Some(r2)) = (r1, r2) {
+            let (x, y) = (find(&mut parent, r1), find(&mut parent, r2));
+            if x == y {
+                parts = true;
+            } else {
+                parent[x] = y;
+            }
+        }
+    }
+    (parts, chords)
 }
 
 /// Back to her design as it was (`before`: its outlines and walls): Cmd+Z
@@ -597,8 +657,9 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
             let uids_before = uids(&h);
             let undo_before = h.state().undo.len();
             click(&mut h, p);
+            let first_off = h.state().view_tools.cut_wall.pts.first().map(|f| f.dist(p));
             click(&mut h, q);
-            let said = [h.state().status.clone()];
+            let said = [format!("{} (first point {first_off:?} off the corner)", h.state().status)];
             let st = h.state();
             let what = format!("{name} ({how})");
             if how == "Y" {
@@ -612,7 +673,14 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 if st.doc.shapes.len() != n {
                     problems.push(format!("{what}: separated (Y only draws a wall) — {}", said.join(" | ")));
                 } else if !corner_to_corner {
-                    problems.push(format!("{what}: no wall from corner to corner — {}", said.join(" | ")));
+                    let ends: Vec<String> = walls_on(k)
+                        .iter()
+                        .map(|l| {
+                            let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                            format!("ends off {:.2}/{:.2}", a.dist(p).min(a.dist(q)), b.dist(p).min(b.dist(q)))
+                        })
+                        .collect();
+                    problems.push(format!("{what}: no wall from corner to corner ({}) — {}", ends.join(", "), said.join(" | ")));
                 } else {
                     println!("    Y: a wall from corner to corner");
                 }
@@ -631,7 +699,12 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 if how == "Knife clicks" {
                     println!("    Knife clicks: cut into {} ({lost} points lost, {stray} new off the outline)", made.len());
                 } else if lost > 0 || stray > 0 {
-                    problems.push(format!("{what}: cut, but not exactly: {lost} points lost, {stray} new points off the outline"));
+                    let offs: Vec<String> = all
+                        .iter()
+                        .filter(|&&r| !on_old(r))
+                        .map(|r| format!("{:.2} from a corner", r.dist(p).min(r.dist(q))))
+                        .collect();
+                    problems.push(format!("{what}: cut, but not exactly: {lost} points lost, {stray} new points off the outline ({}) — {}", offs.join(", "), said.join(" | ")));
                 } else {
                     println!("    {how}: cut exactly into {}", made.len());
                 }
@@ -946,7 +1019,12 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 // picks that cut, as it should — not a line she'd draw.)
                 println!("    line {ci}: starts on an earlier cut — skipped");
             } else if h.state().doc.shapes.len() <= before {
-                problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
+                // (Which rings of the piece its ends are on: numbers only.)
+                let on = match &h.state().doc.shapes.get(k).map(|x| x.geometry.clone()) {
+                    Some(zigzag::svg::Geometry::Fill { rings, .. }) => format!("rings {:?} / {:?} of {}", ring_on(rings, p, 0.6), ring_on(rings, q, 0.6), rings.len()),
+                    _ => String::new(),
+                };
+                problems.push(format!("{name}: Shift+Y line {ci}: not cut ({on}) — {}", h.state().status));
             } else {
                 parted += 1;
                 for k in cut_pieces(&h, &uids_before, cut_uid) {

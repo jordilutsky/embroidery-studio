@@ -61,8 +61,18 @@ impl Document {
             bail!("that's not a filled shape");
         }
         let (rings, rule) = self.area(i);
-        if let Ok(outline) = self.edit_path(i)
-            && let Some(pieces) = super::exact_cut::cut(&outline, path, false, rule)
+        // (TQ_TIME set: how it was cut, for the tests. Counts only.)
+        let say = |what: String| {
+            if std::env::var_os("TQ_TIME").is_some() {
+                eprintln!("        cut_along: {what}");
+            }
+        };
+        let exact = self.edit_path(i).ok().and_then(|outline| super::exact_cut::cut(&outline, path, false, rule));
+        say(match &exact {
+            None => "exact: no".into(),
+            Some(p) => format!("exact: {} pieces, sizes {:?}", p.len(), p.iter().map(|p| area_of(&flat(p)).round()).collect::<Vec<_>>()),
+        });
+        if let Some(pieces) = exact
             && pieces.len() >= 2
             && pieces.iter().all(|p| area_of(&flat(p)) > SLIVER)
         {
@@ -95,7 +105,12 @@ impl Document {
                 cut[k] = reached[k];
             }
         }
-        self.knife(&[i], &cut)
+        let got = self.knife(&[i], &cut);
+        say(match &got {
+            Ok(p) => format!("knife: {} pieces", p.len()),
+            Err(e) => format!("knife: {e:#}"),
+        });
+        got
     }
 
     /// A line (running stitch, an outline) cut wherever the path `path`
