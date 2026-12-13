@@ -306,6 +306,8 @@ fn corner_cuts(knife: bool) {
             }
             h.run_steps(2);
             let n = h.state().doc.shapes.len();
+            let uids_before = uids(&h);
+            let arena_uid = h.state().doc.shapes[arena].uid;
             // (The far end on screen: as far as the canvas goes that way.)
             let r = h.state().canvas_rect.shrink(4.0);
             let mut end = to;
@@ -347,9 +349,14 @@ fn corner_cuts(knife: bool) {
             let what = format!("{} corner {ci}, way ({dx},{dy})", if knife { "Knife" } else { "Shift+Y" });
             let st = h.state();
             if st.doc.shapes.len() <= n {
-                // (Across one side of the ring, Shift+Y's pink waits for the
-                // other side — her rule; that's right.)
-                if !knife && st.status.starts_with("Pink: this line waits") {
+                // (Shift+Y from a corner point to where the line first
+                // leaves the arena, on another of its rings — across one
+                // side of the ring — parts nothing: a ring stays one piece.
+                // The points stay, to go on across the other side.)
+                if !knife
+                    && ring_on(&rings, c, 0.6) != ring_on(&rings, end, 0.6)
+                    && st.status.contains("edge to edge")
+                {
                     waits += 1;
                     continue;
                 }
@@ -370,7 +377,7 @@ fn corner_cuts(knife: bool) {
             }
             // Exactly: every point it had, still there; nothing new off
             // the old outline or her line.
-            let made: Vec<usize> = st.sel_indices();
+            let made: Vec<usize> = cut_pieces(&h, &uids_before, arena_uid);
             let pieces: Vec<zigzag::bezier::BezPath> = made.iter().filter_map(|&k| st.doc.edit_path(k).ok()).collect();
             let all: Vec<P> = pieces.iter().flatten().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect();
             let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
@@ -391,8 +398,48 @@ fn corner_cuts(knife: bool) {
         }
     }
     assert!(tried > 0, "some corner points to cut from");
-    println!("{tried} lines, {waits} across one side of the ring only (pink waits / knife parts nothing: right)");
+    println!("{tried} lines, {waits} across one side of the ring only (parts nothing: right)");
     assert!(problems.is_empty(), "{} of {tried} cuts wrong:\n{}", problems.len(), problems.join("\n"));
+}
+
+/// The objects a cut made of object `uid`: each one not there before
+/// (`before`: the uids there were), and that object itself if it's still
+/// there (cut exactly, it keeps the first piece). Whichever is selected
+/// after — Shift+Y selects just the smaller new piece, the Knife all.
+fn cut_pieces(h: &Harness<'_, Studio>, before: &[usize], uid: usize) -> Vec<usize> {
+    let st = h.state();
+    (0..st.doc.shapes.len())
+        .filter(|&k| {
+            let u = st.doc.shapes[k].uid;
+            (u == uid || !before.contains(&u)) && matches!(st.doc.shapes[k].geometry, zigzag::svg::Geometry::Fill { .. })
+        })
+        .collect()
+}
+
+fn uids(h: &Harness<'_, Studio>) -> Vec<usize> {
+    h.state().doc.shapes.iter().map(|s| s.uid).collect()
+}
+
+/// Which of `rings` `q` lies on (the nearest), if it's within `tol`.
+fn ring_on(rings: &[Vec<P>], q: P, tol: f64) -> Option<usize> {
+    let off = |r: &Vec<P>| {
+        (0..r.len())
+            .map(|j| {
+                let (u, v) = (r[j], r[(j + 1) % r.len()]);
+                let e = v - u;
+                let l2 = e.x * e.x + e.y * e.y;
+                let t = if l2 > 0.0 { (((q - u).x * e.x + (q - u).y * e.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                u.lerp(v, t).dist(q)
+            })
+            .fold(f64::MAX, f64::min)
+    };
+    rings
+        .iter()
+        .enumerate()
+        .map(|(k, r)| (k, off(r)))
+        .filter(|&(_, d)| d <= tol)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 /// Back to her design as it was (`before`: its outlines and walls): Cmd+Z
@@ -444,9 +491,11 @@ fn press_button(h: &mut Harness<'_, Studio>, label: &str) -> bool {
 /// points with a straight line between them through the shape (her
 /// bottom section: each dark stripe from the band under it): from one
 /// corner point to the other —
-///  * Shift+Y, two clicks: cut there;
-///  * Y, two clicks, click the wall, Make it a cut: cut there;
-/// each exactly: every point kept, nothing new off the old outline.
+///  * Shift+Y, two clicks: cut there, exactly: every point kept, nothing
+///    new off the old outline; one Cmd+Z puts it back as it was;
+///  * Y, two clicks: a wall there, corner to corner, the object whole
+///    (Dec 13: Y is the Wall tool; a cut is Shift+Y, no Make it a cut);
+///  * the Knife, two clicks.
 #[test]
 fn corner_to_corner_cuts_on_every_shape_in_her_design() {
     let Some(src) = design() else {
@@ -524,7 +573,7 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 })
             })
         };
-        for how in ["Shift+Y", "Y + Make it a cut", "Knife clicks"] {
+        for how in ["Shift+Y", "Y", "Knife clicks"] {
             // Zoomed in on the line, as she would be.
             {
                 let r = h.state().canvas_rect;
@@ -545,23 +594,32 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 h.key_press(Key::Y);
             }
             h.run_steps(2);
+            let uids_before = uids(&h);
+            let undo_before = h.state().undo.len();
             click(&mut h, p);
             click(&mut h, q);
-            let mut said = vec![h.state().status.clone()];
-            if how == "Y + Make it a cut" {
-                click(&mut h, p.lerp(q, 0.4));
-                said.push(format!("wall picked {}: {}", h.state().view_tools.split_pick.is_some(), h.state().status));
-                if !press_button(&mut h, "Make it a cut") {
-                    said.push("no Make it a cut button".into());
-                }
-                said.push(h.state().status.clone());
-            }
+            let said = [h.state().status.clone()];
             let st = h.state();
             let what = format!("{name} ({how})");
-            if st.doc.shapes.len() <= n {
+            if how == "Y" {
+                // A wall from corner to corner, in the same object.
+                let k = st.doc.shapes.iter().position(|x| x.uid == uid);
+                let walls_on = |k: Option<usize>| k.and_then(|k| st.doc.shapes[k].params.splits.clone()).unwrap_or_default();
+                let corner_to_corner = walls_on(k).iter().any(|l| {
+                    let (a, b) = (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0));
+                    (a.dist(p) < 0.6 && b.dist(q) < 0.6) || (a.dist(q) < 0.6 && b.dist(p) < 0.6)
+                });
+                if st.doc.shapes.len() != n {
+                    problems.push(format!("{what}: separated (Y only draws a wall) — {}", said.join(" | ")));
+                } else if !corner_to_corner {
+                    problems.push(format!("{what}: no wall from corner to corner — {}", said.join(" | ")));
+                } else {
+                    println!("    Y: a wall from corner to corner");
+                }
+            } else if st.doc.shapes.len() <= n {
                 problems.push(format!("{what}: not cut — {}", said.join(" | ")));
             } else {
-                let made = st.sel_indices();
+                let made = cut_pieces(&h, &uids_before, uid);
                 let all: Vec<P> = made
                     .iter()
                     .filter_map(|&k| st.doc.edit_path(k).ok())
@@ -577,25 +635,16 @@ fn corner_to_corner_cuts_on_every_shape_in_her_design() {
                 } else {
                     println!("    {how}: cut exactly into {}", made.len());
                 }
-                // Pink back to green (her request 55): in Y, click the cut
-                // line, Make it a wall — one object again, a wall there.
+                // Taken back (Dec 13: the cut is one step, and Cmd+Z, not a
+                // pink line to click, is how it goes back): one Cmd+Z, the
+                // object exactly as it was.
                 if how == "Shift+Y" {
-                    let pieces = h.state().doc.shapes.len();
-                    if h.state().tool != Tool::Split {
-                        h.state_mut().set_tool(Tool::Split);
-                        h.run_steps(1);
-                    }
-                    if h.state().view_tools.split_trim {
-                        h.state_mut().view_tools.split_trim = false;
-                        h.run_steps(1);
-                    }
-                    click(&mut h, p.lerp(q, 0.4));
-                    let picked = h.state().view_tools.cut_pick.is_some();
-                    let joined = picked && press_button(&mut h, "Make it a wall");
-                    if !joined || h.state().doc.shapes.len() >= pieces {
-                        problems.push(format!("{what}: pink cut → green wall didn't join them (picked {picked}) — {}", h.state().status));
+                    let steps = h.state().undo.len() - undo_before;
+                    undo(&mut h);
+                    if steps != 1 || outlines(&h) != before || walls(&h) != walls_before {
+                        problems.push(format!("{what}: one Cmd+Z didn't put it back as it was ({steps} undo steps) — {}", h.state().status));
                     } else {
-                        println!("    pink cut → Make it a wall: joined again");
+                        println!("    Cmd+Z: back as it was");
                     }
                 }
             }
@@ -884,6 +933,8 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
             h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
             h.run_steps(2);
             let before = h.state().doc.shapes.len();
+            let uids_before = uids(&h);
+            let cut_uid = h.state().doc.shapes[k].uid;
             click(&mut h, p);
             click(&mut h, q);
             // (A line right across one side of a ring parts nothing yet: it
@@ -898,7 +949,7 @@ fn her_pump_jack_job_shift_y_then_satin_hill_then_n_legs() {
                 problems.push(format!("{name}: Shift+Y line {ci}: not cut — {}", h.state().status));
             } else {
                 parted += 1;
-                for k in h.state().sel_indices() {
+                for k in cut_pieces(&h, &uids_before, cut_uid) {
                     let u = h.state().doc.shapes[k].uid;
                     if !family.contains(&u) {
                         family.push(u);
@@ -1556,6 +1607,7 @@ fn her_job_last_0_split_border_inside_the_white_then_width() {
     // 1. Shift+Y straight across it: split in half.
     let before_path = h.state().doc.edit_path(w).unwrap();
     let n0 = h.state().doc.shapes.len();
+    let uids_before = uids(&h);
     h.state_mut().set_tool(Tool::Select);
     h.run_steps(1);
     h.state_mut().set_selection(&[w]);
@@ -1569,7 +1621,7 @@ fn her_job_last_0_split_border_inside_the_white_then_width() {
     if n1 < n0 + 1 {
         problems.push(format!("1. Shift+Y across the last 0's white border didn't split it — {}", h.state().status));
     } else {
-        let made = h.state().sel_indices();
+        let made = cut_pieces(&h, &uids_before, w_uid);
         let all: Vec<P> = made.iter().filter_map(|&k| h.state().doc.edit_path(k).ok()).flatten().flat_map(|sp| sp.anchors.into_iter().map(|a| a.p)).collect();
         let lost = before_path.iter().flat_map(|sp| sp.anchors.iter()).filter(|a| !all.iter().any(|b| b.dist(a.p) < 0.01)).count();
         if lost > 0 {

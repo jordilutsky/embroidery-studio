@@ -5,10 +5,13 @@
 //! it out as a shape of its own ([`Document::cut_out`]).
 
 use super::Document;
-use super::build::{Made, SAME, area_of, fit, off_segment, op, parts_kept};
+use super::build::{Made, SAME, SLIVER, area_of, fit, off_segment, op, parts_kept};
+use crate::bezier::BezPath;
 use crate::boolean::PathOp;
-use crate::geom::{P, Polyline};
-use anyhow::{Result, bail};
+use crate::geom::{P, Polyline, point_inside};
+use crate::params::Kind;
+use crate::svg::Geometry;
+use anyhow::{Result, anyhow, bail};
 
 /// How far past each end an open cut reaches (units: 0.5 mm), so a click
 /// snapped onto an edge, or a hair inside it, still cuts right through.
@@ -30,6 +33,101 @@ pub fn reach_past(path: &[P], d: f64) -> Vec<P> {
     out[n - 1] = push(path[n - 1], path[n - 2]);
     out
 }
+
+/// A piece's outline flattened, for its size and what's inside it.
+fn flat(piece: &BezPath) -> Vec<Polyline> {
+    piece
+        .iter()
+        .map(|sp| sp.segments().iter().flat_map(|&(a, b)| crate::bezier::sample(&sp.cubic(a, b), 16)).collect())
+        .collect()
+}
+
+impl Document {
+    /// Filled shape `i` cut along the open path `path` (design units, the
+    /// points as clicked) into objects of their own. Exactly where it can
+    /// be: each piece its outline as it was — its own anchors and handles —
+    /// split where the path crosses it, the path the edge the pieces share.
+    /// Else with the Knife, each end reached [`CUT_REACH`] on past its
+    /// click (never back into the shape: an end on an inside corner point
+    /// stays on it, and the Knife goes out through it). The first piece
+    /// is the object as it was; its walls each go to the piece holding
+    /// their middle. An error, the shape as it was, if the path doesn't
+    /// part it.
+    pub fn cut_along(&mut self, i: usize, path: &[P]) -> Result<Vec<usize>> {
+        if path.len() < 2 {
+            bail!("click at least two points across the shape");
+        }
+        if !self.builds(i) {
+            bail!("that's not a filled shape");
+        }
+        let (rings, rule) = self.area(i);
+        if let Ok(outline) = self.edit_path(i)
+            && let Some(pieces) = super::exact_cut::cut(&outline, path, false, rule)
+            && pieces.len() >= 2
+            && pieces.iter().all(|p| area_of(&flat(p)) > SLIVER)
+        {
+            let kind = self.shapes[i].params.kind.unwrap_or(Kind::Fill);
+            let uid = self.shapes[i].uid;
+            let walls: Vec<[f64; 4]> = self.shapes[i].params.splits.clone().unwrap_or_default();
+            self.shapes[i].params.splits = None;
+            self.shapes[i].params.pieces = None;
+            let made = self.pieces_at_once(uid, pieces.clone(), kind)?;
+            for (n, piece) in pieces.iter().enumerate() {
+                let f = flat(piece);
+                let keep: Vec<[f64; 4]> = walls
+                    .iter()
+                    .copied()
+                    .filter(|l| point_inside(&f, rule, P::new((l[0] + l[2]) * 5.0, (l[1] + l[3]) * 5.0)))
+                    .collect();
+                if let Some(j) = self.shapes.iter().position(|s| s.uid == made[n]) {
+                    self.shapes[j].params.splits = (!keep.is_empty()).then_some(keep);
+                    self.shapes[j].params.pieces = None;
+                }
+            }
+            self.sync()?;
+            return Ok(made.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect());
+        }
+        let mut cut = path.to_vec();
+        let reached = reach_past(path, CUT_REACH);
+        let n = cut.len();
+        for k in [0, n - 1] {
+            if !point_inside(&rings, rule, reached[k]) {
+                cut[k] = reached[k];
+            }
+        }
+        self.knife(&[i], &cut)
+    }
+
+    /// A line (running stitch, an outline) cut wherever the path `path`
+    /// crosses it, exactly there, each piece an object of its own.
+    /// Returns the pieces; an error if the path crosses it nowhere.
+    pub fn cut_line_along(&mut self, i: usize, path: &[P]) -> Result<Vec<usize>> {
+        let s = self.shapes.get(i).ok_or_else(|| anyhow!("no such object"))?;
+        if !matches!(s.geometry, Geometry::Stroke { .. }) {
+            bail!("that's not a line");
+        }
+        let mut uids = vec![s.uid];
+        let mut any = false;
+        for w in path.windows(2) {
+            let mut next = Vec::new();
+            for u in uids {
+                let Some(k) = self.shapes.iter().position(|s| s.uid == u) else { continue };
+                match self.cut_lines_along(k, w[0], w[1], true) {
+                    Ok(made) => {
+                        any = true;
+                        next.extend(made.into_iter().map(|m| self.shapes[m].uid));
+                    }
+                    Err(_) => next.push(u),
+                }
+            }
+            next.dedup();
+            uids = next;
+        }
+        if !any {
+            bail!("draw across the line to cut it");
+        }
+        Ok(uids.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
+    }
 
 impl Document {
     /// Cut the filled shapes among `indices` along the closed loop `ring`
@@ -211,6 +309,47 @@ mod tests {
         assert_eq!((inside.len(), outside.len()), (1, 1));
         assert!((mm2(&d, inside[0]) - 300.0).abs() < 1.0);
         assert_eq!(rings_of(&d, outside[0]), 1, "parted, no hole");
+    }
+
+    /// An L: its inside corner at (30, 30) mm.
+    fn ell() -> Document {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+            <path id="ell" d="M10 10 H50 V30 H30 V50 H10 Z" fill="#c00000"/></svg>"##;
+        Document::from_svg(svg, "t", None).unwrap()
+    }
+
+    #[test]
+    fn the_knife_from_an_inside_corner_point_cuts_through_it() {
+        // From the inside corner, the shape all round it but for the
+        // notch, slanting to the far edge: reached on along its own line,
+        // the cut would start inside; hooked out through the corner, it
+        // parts the L.
+        let mut d = ell();
+        let i = filled(&d)[0];
+        let path = [pt(&d, 30.0, 30.0), pt(&d, 8.0, 41.0)];
+        let pieces = d.knife(&[i], &path).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let total: f64 = pieces.iter().map(|&k| mm2(&d, k)).sum();
+        assert!((total - 1200.0).abs() < 2.0, "{total}");
+    }
+
+    #[test]
+    fn cut_along_from_an_inside_corner_point_keeps_every_point() {
+        // Clicked from the inside corner to the far edge (snapped: exactly
+        // on them), cut exactly: two objects, every point of the L kept.
+        let mut d = ell();
+        let i = filled(&d)[0];
+        let before: Vec<P> = d.edit_path(i).unwrap().iter().flat_map(|sp| sp.anchors.iter().map(|a| a.p)).collect();
+        let path = [pt(&d, 30.0, 30.0), pt(&d, 10.0, 40.0)];
+        let pieces = d.cut_along(i, &path).unwrap();
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(filled(&d).len(), 2);
+        let all: Vec<P> = pieces.iter().flat_map(|&k| d.edit_path(k).unwrap()).flat_map(|sp| sp.anchors.into_iter().map(|a| a.p)).collect();
+        for p in &before {
+            assert!(all.iter().any(|q| q.dist(*p) < 0.01), "{p:?} kept");
+        }
+        let total: f64 = pieces.iter().map(|&k| mm2(&d, k)).sum();
+        assert!((total - 1200.0).abs() < 2.0, "{total}");
     }
 
     #[test]

@@ -29,6 +29,7 @@ use crate::icons::Icon;
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Stroke};
 use zigzag::document::{CUT_REACH, Document, reach_past};
 use zigzag::geom::{FillRule, P, Polyline, point_inside};
+use zigzag::svg::Geometry;
 use zigzag::params::Kind;
 use zigzag::{i18n::tr, trn};
 
@@ -37,6 +38,8 @@ use zigzag::{i18n::tr, trn};
 const REACH: f32 = 9.0;
 const CUT_INK: Color32 = Color32::from_rgb(255, 60, 170);
 const WALL_INK: Color32 = Color32::from_rgb(0, 200, 80);
+/// How wide a line is to click across, at least (design units: 1 mm).
+const LINE_BAND: f64 = 10.0;
 
 /// The path being clicked out with Cut or Wall.
 #[derive(Clone, Debug, Default)]
@@ -47,10 +50,15 @@ pub struct CutWall {
     pub target: Option<usize>,
     /// The first click snapped onto the shape's edge.
     pub first_on_edge: bool,
-    /// The shapes whose edge the first point is on (uids, topmost first),
-    /// when it's on more than one (an edge two shapes share): the second
-    /// click settles which, the one the line runs into.
+    /// The shapes the first point may be for (uids, first choice first):
+    /// those whose edge it's on, when it's on more than one (an edge two
+    /// shapes share); or, with shapes selected and the click on none of
+    /// them, those. The second click settles which: the first of them the
+    /// line runs into.
     pub cands: Vec<usize>,
+    /// The first click wasn't on any shape: the second settles it, the
+    /// shape the line runs into (else the target, if it has one).
+    pub pending: bool,
 }
 
 impl CutWall {
@@ -98,50 +106,119 @@ fn cut_built_satin(d: &mut Document, i: usize, a: P, b: P) -> anyhow::Result<(us
 }
 
 impl Studio {
-    /// Whether Cut or Wall can work on object `i`: shown, free, in the
-    /// group entered, sewn (not Don't Stitch), and a filled shape (for Cut,
-    /// a satin built by hand too).
-    fn cut_wall_can(&self, i: usize) -> bool {
-        let Some(s) = self.doc.shapes.get(i) else { return false };
-        if !self.in_scope(i) || !self.free(i) || s.params.kind == Some(Kind::Skip) {
-            return false;
+    /// Which of these tools' shapes object `i` is, if it's one at all
+    /// (shown, free, in the group entered): 0, a sewn filled shape (for
+    /// Cut, a satin built by hand too); 1, for Cut, a sewn line (running
+    /// stitch, an outline); 2, a Don't Stitch shape. A click takes the
+    /// lowest there is under it; one selected comes first, whichever.
+    fn cut_wall_tier(&self, i: usize) -> Option<u8> {
+        let s = self.doc.shapes.get(i)?;
+        if !self.in_scope(i) || !self.free(i) {
+            return None;
         }
-        self.doc.builds(i)
-            || (self.tool == Tool::Cut && s.params.rails.is_some() && s.params.rail_line != Some(true))
+        let cut = self.tool == Tool::Cut;
+        let skip = s.params.kind == Some(Kind::Skip);
+        let tier = if self.doc.builds(i) {
+            0
+        } else if cut && s.params.rail_line != Some(true) && matches!(s.geometry, Geometry::Stroke { .. }) {
+            if s.params.rails.is_some() {
+                0
+            } else if self.doc.lettering(i).is_none() {
+                1
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        };
+        Some(if skip { 2 } else { tier })
     }
 
-    /// Object `i`'s area, as Cut and Wall see it.
+    /// Whether Cut or Wall works on object `i` without its being picked
+    /// out: a sewn filled shape (for Cut, a satin built by hand too).
+    fn cut_wall_can(&self, i: usize) -> bool {
+        self.cut_wall_tier(i) == Some(0)
+    }
+
+    /// A line these tools work on: running stitch or an outline, not a
+    /// satin built by hand.
+    fn cut_wall_line(&self, i: usize) -> bool {
+        self.doc
+            .shapes
+            .get(i)
+            .is_some_and(|s| matches!(s.geometry, Geometry::Stroke { .. }) && s.params.rails.is_none())
+    }
+
+    /// Object `i`'s area, as Cut and Wall see it (a line: a band along it
+    /// at least a millimetre wide, to click across).
     fn cut_wall_area(&self, i: usize) -> Option<(Vec<Polyline>, FillRule)> {
-        zigzag::checks::satin_area(self.doc.shapes.get(i)?)
+        let s = self.doc.shapes.get(i)?;
+        if let Geometry::Stroke { lines, width } = &s.geometry
+            && s.params.rails.is_none()
+        {
+            let rings = zigzag::boolean::stroke_area(lines, width.max(LINE_BAND));
+            return (!rings.is_empty()).then_some((rings, FillRule::NonZero));
+        }
+        zigzag::checks::satin_area(s)
     }
 
-    /// The topmost shape these tools can work on with `q` inside it.
-    fn cut_wall_under(&self, q: P) -> Option<usize> {
-        (0..self.doc.shapes.len()).rev().find(|&i| {
-            let b = crate::app::shape_bounds(&self.doc.shapes[i]);
-            q.x >= b.min.x
-                && q.x <= b.max.x
-                && q.y >= b.min.y
-                && q.y <= b.max.y
-                && self.cut_wall_can(i)
-                && self.cut_wall_area(i).is_some_and(|(rings, rule)| point_inside(&rings, rule, q))
+    /// Every shape these tools work on, in the order a click looks for
+    /// one: those selected (topmost first, sewn filled shapes before lines
+    /// before Don't Stitch), then the rest the same way.
+    fn cut_wall_order(&self) -> Vec<Vec<usize>> {
+        let sel = self.sel_indices();
+        let mut groups: Vec<Vec<usize>> = vec![Vec::new(); 4];
+        let mut picked: Vec<Vec<usize>> = vec![Vec::new(); 3];
+        for i in (0..self.doc.shapes.len()).rev() {
+            if let Some(t) = self.cut_wall_tier(i) {
+                if sel.contains(&i) {
+                    picked[t as usize].push(i);
+                } else {
+                    groups[1 + t as usize].push(i);
+                }
+            }
+        }
+        groups[0] = picked.concat();
+        groups
+    }
+
+    /// Whether `q` is inside shape `i` and not on its edge (within
+    /// `tol`, design units).
+    fn cut_wall_deep(&self, i: usize, q: P, tol: f64) -> bool {
+        self.cut_wall_area(i).is_some_and(|(rings, rule)| {
+            point_inside(&rings, rule, q)
+                && rings.iter().all(|r| {
+                    let n = r.len();
+                    (0..n).all(|k| nearest_on(q, r[k], r[(k + 1) % n]).dist(q) > tol)
+                })
         })
+    }
+
+    /// Whether the line from `a` to `b` goes into shape `i`.
+    fn cut_wall_enters(&self, i: usize, a: P, b: P) -> bool {
+        self.cut_wall_area(i)
+            .is_some_and(|(rings, rule)| (1..32).any(|k| point_inside(&rings, rule, a.lerp(b, k as f64 / 32.0))))
     }
 
     /// The point a click at `at` puts down: onto a corner of the shape in
     /// reach (else onto its edge), of `only` or of any shape these tools
     /// work on; and whose corner or edge it snapped onto, if it did.
     fn cut_wall_snap(&self, rect: Rect, at: Pos2, only: Option<usize>) -> (P, Option<usize>) {
+        let cands: Vec<usize> = match only {
+            Some(i) => vec![i],
+            None => self.cut_wall_order().concat(),
+        };
+        self.cut_wall_snap_among(rect, at, &cands)
+    }
+
+    /// [`Self::cut_wall_snap`] onto the shapes `cands`.
+    fn cut_wall_snap_among(&self, rect: Rect, at: Pos2, cands: &[usize]) -> (P, Option<usize>) {
         let q = self.view.to_design(rect, at);
         let px = self.view.scale as f64 / 10.0;
         let reach = REACH as f64 / px.max(1e-9);
-        let cands: Vec<usize> = match only {
-            Some(i) => vec![i],
-            None => (0..self.doc.shapes.len()).rev().filter(|&i| self.cut_wall_can(i)).collect(),
-        };
         let mut corner: Option<(f64, P, usize)> = None;
         let mut edge: Option<(f64, P, usize)> = None;
-        for i in cands {
+        for &i in cands {
             let b = crate::app::shape_bounds(&self.doc.shapes[i]);
             if q.x < b.min.x - reach || q.x > b.max.x + reach || q.y < b.min.y - reach || q.y > b.max.y + reach {
                 continue;
@@ -157,6 +234,17 @@ impl Studio {
             if let Some((rings, _)) = self.cut_wall_area(i) {
                 for r in &rings {
                     let n = r.len();
+                    // (A sharp turn of the outline is a corner too, though
+                    // it be where two curves meet.)
+                    for k in 0..n {
+                        let (a, v, b) = (r[(k + n - 1) % n], r[k], r[(k + 1) % n]);
+                        let (u, w) = (v - a, b - v);
+                        let turn = (u.x * w.y - u.y * w.x).abs() / (u.len() * w.len()).max(1e-12);
+                        let d = v.dist(q);
+                        if (turn > 0.42 || u.dot(w) < 0.0) && d <= reach && corner.is_none_or(|c| d < c.0) {
+                            corner = Some((d, v, i));
+                        }
+                    }
                     for k in 0..n {
                         let p = nearest_on(q, r[k], r[(k + 1) % n]);
                         let d = p.dist(q);
@@ -174,19 +262,30 @@ impl Studio {
     }
 
     /// A first click at `pos`: where its point goes, and the shape it
-    /// starts on (and whether it snapped onto that shape's edge). The
-    /// topmost shape under the click, its own edge first; else the shape
-    /// whose edge or corner it's on.
-    fn cut_wall_first(&self, rect: Rect, pos: Pos2) -> (P, Option<usize>, bool) {
+    /// starts on (and whether it snapped onto that shape's edge), and
+    /// whether that's one selected. Those selected first, then sewn filled
+    /// shapes, lines, Don't Stitch: of the first of those with the click
+    /// on one, the topmost shape under the click, its own edge first, else
+    /// the shape whose edge or corner it's on.
+    fn cut_wall_first(&self, rect: Rect, pos: Pos2) -> (P, Option<usize>, bool, bool) {
         let raw = self.view.to_design(rect, pos);
-        if let Some(u) = self.cut_wall_under(raw) {
-            let (q, owner) = self.cut_wall_snap(rect, pos, Some(u));
-            return if owner.is_some() { (q, Some(u), true) } else { (raw, Some(u), false) };
+        for (g, group) in self.cut_wall_order().into_iter().enumerate() {
+            if let Some(&u) = group.iter().find(|&&i| {
+                let b = crate::app::shape_bounds(&self.doc.shapes[i]);
+                raw.x >= b.min.x
+                    && raw.x <= b.max.x
+                    && raw.y >= b.min.y
+                    && raw.y <= b.max.y
+                    && self.cut_wall_area(i).is_some_and(|(rings, rule)| point_inside(&rings, rule, raw))
+            }) {
+                let (q, owner) = self.cut_wall_snap(rect, pos, Some(u));
+                return if owner.is_some() { (q, Some(u), true, g == 0) } else { (raw, Some(u), false, g == 0) };
+            }
+            if let (q, Some(o)) = self.cut_wall_snap_among(rect, pos, &group) {
+                return (q, Some(o), true, g == 0);
+            }
         }
-        match self.cut_wall_snap(rect, pos, None) {
-            (q, Some(o)) => (q, Some(o), true),
-            (q, None) => (q, None, false),
-        }
+        (raw, None, false, false)
     }
 
     /// The shapes these tools work on whose edge runs within reach of `q`
@@ -214,6 +313,7 @@ impl Studio {
     }
 
     /// The target's index, if the path being clicked has one still there.
+    /// (Settled by the second click: none yet.)
     fn cut_wall_target(&self) -> Option<usize> {
         let uid = self.view_tools.cut_wall.target?;
         self.doc.shapes.iter().position(|s| s.uid == uid)
@@ -232,17 +332,20 @@ impl Studio {
         self.want_cursor(Glyph::Cross(Some(if cut { Icon::Knife } else { Icon::Split })));
         // (The shape it was on gone, by undo or otherwise: start again.)
         let target = self.cut_wall_target();
-        if target.is_none() && !self.view_tools.cut_wall.pts.is_empty() {
+        let started = !self.view_tools.cut_wall.pts.is_empty();
+        let pending = started && (self.view_tools.cut_wall.pending || !self.view_tools.cut_wall.cands.is_empty());
+        if target.is_none() && started && !pending {
             self.view_tools.cut_wall.clear();
         }
+        let started = !self.view_tools.cut_wall.pts.is_empty();
         let hover = resp.hover_pos();
-        let snap = if target.is_some() { hover.map(|h| self.cut_wall_snap(rect, h, target)) } else { None };
+        let snap = if started { hover.map(|h| self.cut_wall_snap(rect, h, if pending { None } else { target })) } else { None };
         // The shape it works on: the target, or before the first click the
         // one it would be.
-        let first = if target.is_none() { hover.map(|h| self.cut_wall_first(rect, h)) } else { None };
+        let first = if !started { hover.map(|h| self.cut_wall_first(rect, h)) } else { None };
         let shown = target.or(first.and_then(|f| f.1));
         let snap = match first {
-            Some((q, t, on)) => Some((q, if on { t } else { None })),
+            Some((q, t, on, _)) => Some((q, if on { t } else { None })),
             None => snap,
         };
         let to_s = |p: P| self.view.to_screen(rect, p);
@@ -316,49 +419,74 @@ impl Studio {
     fn cut_wall_click(&mut self, rect: Rect, pos: Pos2) {
         let px = self.view.scale as f64 / 10.0;
         let target = self.cut_wall_target();
-        let Some(t) = target.filter(|_| !self.view_tools.cut_wall.pts.is_empty()) else {
-            // The first point: the shape whose edge it's on, or the topmost
-            // one under it. Never the selection, hidden or Don't Stitch.
-            let (q, t, on_edge) = self.cut_wall_first(rect, pos);
-            let Some(t) = t else {
-                self.view_tools.cut_wall.clear();
-                self.status = tr("Start on a shape (inside it, or on its edge).").into();
-                return;
-            };
-            let cands: Vec<usize> = if on_edge {
+        let cw = &self.view_tools.cut_wall;
+        if cw.pts.is_empty() || (target.is_none() && !cw.pending && cw.cands.is_empty()) {
+            // The first point: on a shape selected, else the shape whose
+            // edge it's on or the topmost one under it (sewn filled shapes,
+            // then lines, then Don't Stitch); never one hidden. Off every
+            // shape (or, with shapes selected, off them), the second click
+            // settles which: the one the line runs into.
+            let (q, t, on_edge, on_sel) = self.cut_wall_first(rect, pos);
+            let sel: Vec<usize> = self.cut_wall_order().swap_remove(0);
+            let mut cands: Vec<usize> = if on_edge {
                 self.cut_wall_edges_at(q).into_iter().map(|i| self.doc.shapes[i].uid).collect()
             } else {
                 Vec::new()
             };
+            if cands.len() < 2 {
+                cands.clear();
+            }
+            if !on_sel && !sel.is_empty() {
+                let mut first: Vec<usize> = sel.iter().map(|&i| self.doc.shapes[i].uid).collect();
+                first.extend(cands);
+                first.extend(t.map(|i| self.doc.shapes[i].uid));
+                cands = first;
+            }
             self.view_tools.cut_wall = CutWall {
                 pts: vec![q],
-                target: Some(self.doc.shapes[t].uid),
+                target: t.map(|i| self.doc.shapes[i].uid),
                 first_on_edge: on_edge,
-                cands: if cands.len() > 1 { cands } else { Vec::new() },
+                cands,
+                pending: t.is_none(),
             };
             self.status = tr("Click the next point.").into();
             return;
-        };
+        }
         let first = self.view_tools.cut_wall.pts[0];
-        // The first point on an edge two shapes share: the shape is the one
-        // the line runs into from there.
-        let t = if self.view_tools.cut_wall.pts.len() == 1 && !self.view_tools.cut_wall.cands.is_empty() {
+        // The second click settles the shape, when the first left it open:
+        // the first choice the line runs into from there, else the one the
+        // first click was on, else (off every shape) any it runs into.
+        let t = if self.view_tools.cut_wall.pts.len() == 1
+            && (self.view_tools.cut_wall.pending || !self.view_tools.cut_wall.cands.is_empty())
+        {
             let to = self.view.to_design(rect, pos);
             let cands = std::mem::take(&mut self.view_tools.cut_wall.cands);
-            let into = cands.iter().filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u)).find(|&i| {
-                self.cut_wall_area(i).is_some_and(|(rings, rule)| {
-                    (1..16).any(|k| point_inside(&rings, rule, first.lerp(to, k as f64 / 16.0)))
-                })
-            });
+            self.view_tools.cut_wall.pending = false;
+            let into = cands
+                .iter()
+                .filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u))
+                .find(|&i| self.cut_wall_enters(i, first, to))
+                .or(target)
+                .or_else(|| self.cut_wall_order().concat().into_iter().find(|&i| self.cut_wall_enters(i, first, to)));
             match into {
                 Some(i) => {
                     self.view_tools.cut_wall.target = Some(self.doc.shapes[i].uid);
                     i
                 }
-                None => t,
+                None => {
+                    self.view_tools.cut_wall.clear();
+                    self.status = tr("Start on a shape (inside it, or on its edge).").into();
+                    return;
+                }
             }
         } else {
-            t
+            match target {
+                Some(t) => t,
+                None => {
+                    self.view_tools.cut_wall.clear();
+                    return;
+                }
+            }
         };
         if self.view_tools.cut_wall.pts.len() >= 3 && self.view.to_screen(rect, first).distance(pos) <= REACH {
             self.finish_cut_wall(true);
@@ -370,15 +498,19 @@ impl Studio {
             return;
         }
         self.view_tools.cut_wall.pts.push(q);
-        // On the edge again, having gone inside or across: it's done.
-        // (Along each segment, not only its middle: across a shape with a
-        // hole, the middle may be in the hole.)
+        // On the edge again (or off the shape), having gone inside or
+        // across from its edge (or from off it): it's done. (Along each
+        // segment, not only its middle: across a shape with a hole, the
+        // middle may be in the hole.)
         let went_in = self.cut_wall_area(t).is_some_and(|(rings, rule)| {
             let pts = &self.view_tools.cut_wall.pts;
-            pts.windows(2).any(|w| (1..16).any(|k| point_inside(&rings, rule, w[0].lerp(w[1], k as f64 / 16.0))))
+            pts.windows(2).any(|w| (1..32).any(|k| point_inside(&rings, rule, w[0].lerp(w[1], k as f64 / 32.0))))
                 || pts[1..pts.len() - 1].iter().any(|&p| point_inside(&rings, rule, p))
         });
-        if owner == Some(t) && self.view_tools.cut_wall.first_on_edge && went_in {
+        // (Within two screen points of the edge is on it.)
+        let tol = 2.0 / px.max(1e-9);
+        let out = |p: P| !self.cut_wall_deep(t, p, tol);
+        if (owner == Some(t) || out(q)) && out(first) && went_in {
             self.finish_cut_wall(false);
         } else {
             self.status = tr("Point added. End on the far edge, or on the first point; Return ends here.").into();
@@ -440,10 +572,31 @@ impl Studio {
                 }
             };
         }
+        if self.cut_wall_line(t) {
+            if closed {
+                self.status = tr("The line has to go from edge to edge across the shape.").into();
+                return false;
+            }
+            let mut pieces = Vec::new();
+            return match self.structural(|d| {
+                pieces = d.cut_line_along(t, &reach_past(pts, CUT_REACH))?;
+                Ok(())
+            }) {
+                Ok(()) => {
+                    self.set_selection(&pieces);
+                    self.status = trn!("Cut into {n} object.", "Cut into {n} objects.", n = pieces.len());
+                    true
+                }
+                Err(_) => {
+                    self.status = tr("The line has to go from edge to edge across the shape.").into();
+                    false
+                }
+            };
+        }
         let mut targets = vec![t];
         let sel = self.sel_indices();
         if sel.len() >= 2 {
-            targets.extend(sel.into_iter().filter(|&i| i != t && self.cut_wall_can(i) && self.doc.builds(i)));
+            targets.extend(sel.into_iter().filter(|&i| i != t && self.cut_wall_tier(i).is_some() && self.doc.builds(i)));
         }
         if closed {
             let mut got = (Vec::new(), Vec::new());
@@ -463,10 +616,22 @@ impl Studio {
                 }
             }
         } else {
-            let path = reach_past(pts, CUT_REACH);
+            let uids: Vec<usize> = targets.iter().map(|&i| self.doc.shapes[i].uid).collect();
             let mut pieces = Vec::new();
             match self.structural(|d| {
-                pieces = d.knife(&targets, &path)?;
+                // (Each shape exactly where it can be; else the Knife.)
+                let mut made = Vec::new();
+                for u in &uids {
+                    if let Some(i) = d.shapes.iter().position(|s| s.uid == *u)
+                        && let Ok(got) = d.cut_along(i, pts)
+                    {
+                        made.extend(got.into_iter().map(|k| d.shapes[k].uid));
+                    }
+                }
+                if made.is_empty() {
+                    anyhow::bail!("the cut has to go right across a filled shape");
+                }
+                pieces = made.iter().filter_map(|u| d.shapes.iter().position(|s| s.uid == *u)).collect();
                 Ok(())
             }) {
                 Ok(()) => {
@@ -491,11 +656,14 @@ impl Studio {
         let mut segs: Vec<(P, P)> = pts.windows(2).map(|w| (w[0], w[1])).collect();
         if closed {
             segs.push((pts[pts.len() - 1], pts[0]));
+        } else if let Some(n) = segs.len().checked_sub(1) {
+            // (Ends clicked off the shape: brought back to where the wall
+            // meets its outline.)
+            segs[0].0 = self.doc.clip_to_outline(t, segs[0].0, segs[0].1).0;
+            segs[n].1 = self.doc.clip_to_outline(t, segs[n].0, segs[n].1).1;
         }
         segs.retain(|(a, b)| a.dist(*b) >= 1.0);
-        let across = self
-            .cut_wall_area(t)
-            .is_some_and(|(rings, rule)| segs.iter().any(|(a, b)| point_inside(&rings, rule, a.lerp(*b, 0.5))));
+        let across = segs.iter().any(|(a, b)| self.cut_wall_enters(t, *a, *b));
         if !across {
             self.status = tr("Draw the wall across the shape.").into();
             return false;

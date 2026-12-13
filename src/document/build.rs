@@ -260,6 +260,65 @@ pub fn faces(areas: &[Vec<Polyline>]) -> Vec<Face> {
         .collect()
 }
 
+/// `cut` with each end that stops on a corner point of `rings` from
+/// inside hooked out of the shape through that point. Reached a hair on
+/// along its own line, such an end (an inside corner, the shape all round
+/// it but for the notch) starts inside the shape, and the cut parts
+/// nothing there; through the notch it goes right through the corner.
+/// Every other end is as it was.
+pub(super) fn hook_ends(cut: &[P], rings: &[Polyline], rule: FillRule) -> Vec<P> {
+    let n = cut.len();
+    if n < 2 {
+        return cut.to_vec();
+    }
+    let inside = |q: P| point_inside(rings, rule, q);
+    let unit = |p: P| {
+        let l = p.len();
+        if l < 1e-9 { P::new(0.0, 0.0) } else { p * (1.0 / l) }
+    };
+    // (The corner the end is on, and a point out of the shape through it.)
+    let hook = |end: P, from: P| -> Option<(P, P)> {
+        let way = unit(end - from);
+        if !inside(end + way * 0.5) {
+            return None;
+        }
+        let mut best: Option<(f64, P, P, P)> = None;
+        for r in rings {
+            let m = r.len();
+            for k in 0..m {
+                let d = r[k].dist(end);
+                if d <= 1.5 && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, r[k], r[(k + m - 1) % m], r[(k + 1) % m]));
+                }
+            }
+        }
+        let (_, v, prev, next) = best?;
+        let (u1, u2) = (unit(prev - v), unit(next - v));
+        let mut out = unit(u1 + u2);
+        if out.len() < 0.5 {
+            out = P::new(-u1.y, u1.x);
+        }
+        if inside(v + out * 0.5) {
+            out = out * -1.0;
+        }
+        if inside(v + out * 0.5) {
+            return None;
+        }
+        Some((v, v + out * 2.0))
+    };
+    let mut out = cut.to_vec();
+    if let Some((v, o)) = hook(cut[0], cut[1]) {
+        out[0] = v;
+        out.insert(0, o);
+    }
+    if let Some((v, o)) = hook(cut[n - 1], cut[n - 2]) {
+        let m = out.len();
+        out[m - 1] = v;
+        out.push(o);
+    }
+    out
+}
+
 impl Document {
     /// Whether object `i` is a filled shape these tools work on: an area
     /// that isn't text (which is its letters, and stays editable as text).
@@ -513,12 +572,14 @@ impl Document {
             .map(|&i| self.shapes[i].uid)
             .collect();
         self.sync()?;
-        let line = [cut.to_vec()];
         let mut made = Vec::new();
         let mut gone = Vec::new();
-        let on_cut = |p: P| cut.windows(2).any(|w| off_segment(p, w[0], w[1]) <= SAME);
         for i in self.uid_indices(&uids) {
             let (rings, rule) = self.area(i);
+            // (An end on an inside corner point, hooked out through it.)
+            let hooked = hook_ends(cut, &rings, rule);
+            let line = [hooked.clone()];
+            let on_cut = |p: P| hooked.windows(2).any(|w| off_segment(p, w[0], w[1]) <= SAME);
             let whole = boolean::parts(&rings, rule);
             let pieces: Vec<Vec<Polyline>> = boolean::slice(&rings, rule, &line);
             // (No more pieces than it had parts: the line parted none.)
