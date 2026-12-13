@@ -1015,6 +1015,7 @@ impl Studio {
             || v.crossing_pick.is_some()
             || v.wand.is_some()
             || !v.scratch_rungs.is_empty()
+            || !v.cut_wall.pts.is_empty()
     }
 
     /// Escape: what's half done let go of, and the stroke being built with
@@ -1060,6 +1061,7 @@ impl Studio {
         v.walk.clear();
         v.walk_drag = None;
         v.wand = None;
+        v.cut_wall.clear();
         self.dock_ui.cut_picked = None;
     }
 

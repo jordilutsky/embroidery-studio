@@ -15,6 +15,8 @@ use anyhow::{Context, Result, anyhow, bail};
 
 mod build;
 mod cleanup;
+mod cut_out;
+pub use cut_out::{CUT_REACH, reach_past};
 mod columns;
 pub use columns::{Junction, curve_at, curve_through};
 mod edit;

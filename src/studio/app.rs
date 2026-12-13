@@ -107,6 +107,13 @@ pub enum Tool {
     /// Split (Y): click a point on one rail of a satin, then on the other:
     /// cut across there, two satins each ending on the line.
     Split,
+    /// Cut (Shift+Y): click points across a shape, pen-style; ending on
+    /// its far edge cuts it into separate objects at once, and clicking
+    /// back on the first point cuts the inside out as its own object.
+    Cut,
+    /// Wall (Y): the same clicks; a wall the stitches stop and start
+    /// again at, on any fill.
+    Wall,
     /// Pink select (Shift+S): the area under the pointer lights up pink —
     /// just that piece (an object, or the part of one its walls close
     /// off) — and a click selects it.
@@ -2935,12 +2942,17 @@ impl Studio {
         if self.lettering.typing.is_some() {
             return;
         }
+        // Cut and Wall (Shift+Y, Y): Return, Backspace and Escape for the
+        // path being clicked out.
+        if self.cut_wall_keys(ctx) {
+            return;
+        }
         // Escape, in the tools for satin by hand (J, O, N, Z, Y, W,
         // Crossings): whatever is half done is let go of, and it's back to
         // the Select tool.
         if matches!(
             self.tool,
-            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::PinkSelect | Tool::Walk | Tool::Crossings | Tool::NeedleFit
+            Tool::JoinPieces | Tool::Manual | Tool::Rails | Tool::AngleLines | Tool::Split | Tool::Cut | Tool::Wall | Tool::PinkSelect | Tool::Walk | Tool::Crossings | Tool::NeedleFit
         ) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         {
             if self.half_done() {

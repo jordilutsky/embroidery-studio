@@ -296,6 +296,8 @@ impl Studio {
                     Tool::Rails => Icon::Rails,
                     Tool::AngleLines => Icon::AngleLines,
                     Tool::Split => Icon::Split,
+                    Tool::Wall => Icon::Split,
+                    Tool::Cut => Icon::Knife,
                     Tool::Walk => Icon::Walk,
                     Tool::NeedleFit => Icon::PathEraser,
                     _ => continue,

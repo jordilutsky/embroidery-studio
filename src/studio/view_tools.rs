@@ -245,6 +245,8 @@ pub struct ViewTools {
     pub sample_slot: Tool,
     /// The Knife, the Blob Brush and the Shape Builder.
     pub build: crate::build_tools::BuildTools,
+    /// Cut (Shift+Y) and Wall (Y): the points clicked so far.
+    pub cut_wall: crate::cut_wall::CutWall,
     /// The path the Curvature tool is drawing.
     pub curve: crate::curvature::CurveDraw,
     /// The Lasso's loop as drawn so far (design units).
@@ -359,6 +361,7 @@ impl Default for ViewTools {
             build_slot: Tool::ShapeBuilder,
             sample_slot: Tool::Eyedropper,
             build: Default::default(),
+            cut_wall: Default::default(),
             curve: Default::default(),
             lasso: Vec::new(),
             sample: None,
@@ -732,6 +735,8 @@ impl Studio {
                 Tool::Brush
                     | Tool::Blob
                     | Tool::Knife
+                    | Tool::Cut
+                    | Tool::Wall
                     | Tool::ShapeBuilder
                     | Tool::Lasso
                     | Tool::Eyedropper
@@ -845,6 +850,7 @@ impl Studio {
             Tool::JoinPieces => self.join_pieces_canvas(ui, resp, painter, rect),
             Tool::Manual => self.manual_canvas(ui, resp, painter, rect),
             Tool::Rails | Tool::AngleLines | Tool::Split => self.rails_canvas(ui, resp, painter, rect),
+            Tool::Cut | Tool::Wall => self.cut_wall_canvas(ui, resp, painter, rect),
             Tool::Walk => {
                 self.walk_canvas(ui, resp, painter, rect);
                 self.section_dots(ui, painter, rect);

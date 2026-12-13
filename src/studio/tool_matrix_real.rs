@@ -2201,3 +2201,205 @@ fn simple_tools_on_her_design_join_two_touching_and_trim_a_digit() {
     undo(&mut h);
     assert_eq!(h.state().doc.shapes.len(), n2, "Cmd+Z puts the digit back");
 }
+
+/// Until the stitches shown are of the design as it is now (or 30 s).
+fn wait_current(h: &mut Harness<'_, Studio>) {
+    for _ in 0..3000 {
+        if h.state().plan_is_current() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+}
+
+fn all_stitches(h: &mut Harness<'_, Studio>) -> Vec<P> {
+    wait_current(h);
+    h.state().design.blocks.iter().flat_map(|b| &b.runs).flat_map(|r| r.pts.iter().copied()).collect()
+}
+
+/// Sewn filled objects (by count only).
+fn sewn_fills(h: &Harness<'_, Studio>) -> usize {
+    her_fills(h).len()
+}
+
+/// The topmost sewn fill of hers at `q`.
+fn topmost_at(h: &Harness<'_, Studio>, q: P) -> Option<usize> {
+    her_fills(h).into_iter().rev().find(|&i| {
+        let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+        if q.x < lo.x || q.x > hi.x || q.y < lo.y || q.y > hi.y {
+            return false;
+        }
+        match &h.state().doc.shapes[i].geometry {
+            zigzag::svg::Geometry::Fill { rings, rule } => zigzag::geom::point_inside(rings, *rule, q),
+            _ => false,
+        }
+    })
+}
+
+/// A line straight down across fill `i`, from edge to edge, where it's
+/// the topmost fill just inside both ends (so a click there is on it):
+/// its two ends, each a hair (0.1 mm) inside the edge.
+fn span_down(h: &Harness<'_, Studio>, i: usize) -> Option<(P, P)> {
+    let (rings, rule) = fill_area(h, i);
+    let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+    (1..20).map(|k| lo.x + (hi.x - lo.x) * k as f64 / 20.0).find_map(|x| {
+        let ys = crossings_along(&rings, x, true);
+        ys.windows(2)
+            .filter(|w| w[1] - w[0] > 20.0 && zigzag::geom::point_inside(&rings, rule, P::new(x, (w[0] + w[1]) / 2.0)))
+            .map(|w| (P::new(x, w[0] + 1.0), P::new(x, w[1] - 1.0)))
+            .find(|&(a, b)| topmost_at(h, a) == Some(i) && topmost_at(h, b) == Some(i))
+    })
+}
+
+/// Of `fills` (with `ok`), in one piece, the widest that a line straight
+/// down crosses from edge to edge where it's on top: it, and the line.
+fn widest_with_span(
+    h: &Harness<'_, Studio>,
+    fills: &[usize],
+    ok: impl Fn(&zigzag::svg::Shape) -> bool,
+) -> Option<(usize, (P, P))> {
+    let mut by_width: Vec<usize> = fills
+        .iter()
+        .copied()
+        .filter(|&i| ok(&h.state().doc.shapes[i]))
+        .filter(|&i| {
+            let (r, rule) = fill_area(h, i);
+            zigzag::boolean::parts(&r, rule).len() == 1
+        })
+        .collect();
+    let w = |i: usize| {
+        let (lo, hi) = shape_box(&h.state().doc.shapes[i]);
+        hi.x - lo.x
+    };
+    by_width.sort_by(|&a, &b| w(b).total_cmp(&w(a)));
+    by_width.into_iter().find_map(|i| span_down(h, i).map(|s| (i, s)))
+}
+
+/// The Dec 13 Cut (Shift+Y) and Wall (Y) on her design, with real clicks:
+/// Shift+Y across her widest fill from edge to edge (two objects at
+/// once); a Shift+Y loop inside a large fill (a hole and a piece); Y
+/// across a fill (a wall, the stitches change). Shapes picked by code;
+/// only counts printed.
+#[test]
+fn cut_and_wall_on_her_design() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let mut h = harness(&src);
+    h.state_mut().set_tool(Tool::Select);
+    h.state_mut().set_selection(&[]);
+    h.run_steps(2);
+    let fills = her_fills(&h);
+    println!("her design: {} objects, {} sewn fills", h.state().doc.shapes.len(), fills.len());
+
+    // 1. Shift+Y across the widest fill, edge to edge.
+    let (widest, (top, bottom)) = widest_with_span(&h, &fills, |_| true).expect("a fill to cut across");
+    let uid = h.state().doc.shapes[widest].uid;
+    let (lo, hi) = shape_box(&h.state().doc.shapes[widest]);
+    zoom_to(&mut h, lo, hi);
+    let n0 = sewn_fills(&h);
+    let undo0 = h.state().undo.len();
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+    h.run_steps(2);
+    assert_eq!(h.state().tool, Tool::Cut);
+    click(&mut h, top);
+    click(&mut h, bottom);
+    let n1 = sewn_fills(&h);
+    println!("cut across the widest fill: sewn fills {n0} -> {n1}; {}", h.state().status);
+    assert!(h.state().status.starts_with("Cut into"), "{}", h.state().status);
+    assert!(!h.state().doc.shapes.iter().any(|s| s.uid == uid), "the fill is now its pieces");
+    assert!(n1 > n0, "separate objects at once");
+    assert_eq!(h.state().undo.len(), undo0 + 1, "one undo step");
+    undo(&mut h);
+    assert_eq!(sewn_fills(&h), n0, "Cmd+Z puts it back");
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+
+    // 2. A Shift+Y loop inside the largest fill.
+    let size = |h: &Harness<'_, Studio>, i: usize| {
+        let (r, rule) = fill_area(h, i);
+        zigzag::boolean::parts(&r, rule).iter().flatten().map(|r| zigzag::boolean::ring_area(r)).sum::<f64>()
+    };
+    let mut fills = her_fills(&h);
+    fills.sort_by(|&a, &b| size(&h, b).total_cmp(&size(&h, a)));
+    let mut found = None;
+    'fills: for &big in fills.iter().take(10) {
+        let (rings, rule) = fill_area(&h, big);
+        let (lo, hi) = shape_box(&h.state().doc.shapes[big]);
+        let side = (hi.x - lo.x).min(hi.y - lo.y) / 6.0;
+        let inside = |c: P| {
+            (0..=4).all(|a| {
+                (0..=4).all(|b| {
+                    let q = P::new(c.x - side / 2.0 + side * a as f64 / 4.0, c.y - side / 2.0 + side * b as f64 / 4.0);
+                    zigzag::geom::point_inside(&rings, rule, q) && topmost_at(&h, q) == Some(big)
+                })
+            })
+        };
+        for a in 1..12 {
+            for b in 1..12 {
+                let c = P::new(lo.x + (hi.x - lo.x) * a as f64 / 12.0, lo.y + (hi.y - lo.y) * b as f64 / 12.0);
+                if inside(c) {
+                    found = Some((big, c, side, lo, hi));
+                    break 'fills;
+                }
+            }
+        }
+    }
+    let (_big, c, side, lo, hi) = found.expect("room for a loop inside one of her large fills");
+    zoom_to(&mut h, lo, hi);
+    let n0 = sewn_fills(&h);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Y);
+    h.run_steps(2);
+    let d = side / 2.0;
+    for q in [P::new(c.x - d, c.y - d), P::new(c.x + d, c.y - d), P::new(c.x + d, c.y + d), P::new(c.x - d, c.y + d)] {
+        click(&mut h, q);
+    }
+    let first = h.state().view_tools.cut_wall.pts.first().copied().expect("the loop's points");
+    click(&mut h, first);
+    let n1 = sewn_fills(&h);
+    let sel = h.state().sel_indices();
+    let holed = h
+        .state()
+        .doc
+        .shapes
+        .iter()
+        .filter(|s| match &s.geometry {
+            zigzag::svg::Geometry::Fill { rings, rule } => zigzag::boolean::normalize(rings, *rule).len() >= 2,
+            _ => false,
+        })
+        .count();
+    println!("loop inside the largest fill: sewn fills {n0} -> {n1}, selected {}, objects with holes {holed}; {}", sel.len(), h.state().status);
+    assert!(h.state().status.starts_with("Cut into"), "{}", h.state().status);
+    assert_eq!(n1, n0 + 1, "a piece and the rest");
+    assert_eq!(sel.len(), 1, "the piece selected");
+    undo(&mut h);
+    assert_eq!(sewn_fills(&h), n0, "Cmd+Z");
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+
+    // 3. Y across the widest fill: a wall, the stitches change.
+    let fills = her_fills(&h);
+    let (widest, (top, bottom)) =
+        widest_with_span(&h, &fills, |s| s.params.kind.unwrap_or(Kind::Fill) == Kind::Fill).expect("a fill to wall");
+    let uid = h.state().doc.shapes[widest].uid;
+    let (lo, hi) = shape_box(&h.state().doc.shapes[widest]);
+    zoom_to(&mut h, lo, hi);
+    let before = all_stitches(&mut h);
+    let walls = |h: &Harness<'_, Studio>| {
+        h.state().doc.shapes.iter().find(|s| s.uid == uid).map_or(0, |s| s.params.splits.as_ref().map_or(0, Vec::len))
+    };
+    let w0 = walls(&h);
+    h.key_press(Key::Y);
+    h.run_steps(2);
+    assert_eq!(h.state().tool, Tool::Wall);
+    click(&mut h, top);
+    click(&mut h, bottom);
+    let w1 = walls(&h);
+    let after = all_stitches(&mut h);
+    println!("wall across a fill: walls {w0} -> {w1}, stitches {} -> {}; {}", before.len(), after.len(), h.state().status);
+    assert_eq!(h.state().status, "Wall added");
+    assert_eq!(w1, w0 + 1);
+    assert_ne!(before, after, "the wall changes the stitches");
+}

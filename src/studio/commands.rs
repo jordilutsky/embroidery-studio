@@ -702,7 +702,7 @@ pub const TOOLS: [(Tool, &str, Key); 19] = [
     (Tool::Manual, "Manual", Key::O),
     (Tool::Rails, "Rails", Key::N),
     (Tool::AngleLines, "Angle Lines", Key::Z),
-    (Tool::Split, "Split", Key::Y),
+    (Tool::Wall, "Wall", Key::Y),
     (Tool::Walk, "Walking", Key::W),
     (Tool::NeedleFit, "Needle-Point Fit", Key::X),
     (Tool::Measure, "Measure", Key::I),
@@ -1395,7 +1395,7 @@ impl Studio {
             // down (back to the arrow), as Esc does.
             Action::Tool(t)
                 if self.tool == t
-                    && matches!(t, Tool::Rails | Tool::Split | Tool::AngleLines | Tool::JoinPieces | Tool::Manual | Tool::NeedleFit)
+                    && matches!(t, Tool::Rails | Tool::Split | Tool::Wall | Tool::Cut | Tool::AngleLines | Tool::JoinPieces | Tool::Manual | Tool::NeedleFit)
                     // (J again with pieces picked joins them: not put down.)
                     && !(t == Tool::JoinPieces && (!self.view_tools.join_pieces.is_empty() || !self.view_tools.join_pick.1.is_empty())) =>
             {
@@ -1538,6 +1538,8 @@ impl Studio {
     }
 
     pub fn set_tool(&mut self, t: Tool) {
+        // (The old Split behind its switch: Y is Split again, as it was.)
+        let t = if self.prefs.legacy_cut_tools && matches!(t, Tool::Wall | Tool::Cut) { Tool::Split } else { t };
         // Join Pieces: J again merges the sections picked.
         if t == Tool::JoinPieces && self.tool == Tool::JoinPieces && !self.view_tools.join_pieces.is_empty() {
             self.fuse_picked_pieces();
@@ -1670,7 +1672,16 @@ impl Studio {
             self.view_tools.shift_was = false;
             self.view_tools.shift_clean = false;
         }
-        // Shift+Y: Split + Trim (before Y alone).
+        // Shift+Y: the Cut tool (before Y alone, the Wall).
+        if !ctx.egui_wants_keyboard_input()
+            && !self.prefs.legacy_cut_tools
+            && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Y))
+        {
+            self.set_tool(Tool::Cut);
+            self.status = tr("Cut: click points across a shape, edge to edge — or back on the first point to cut a piece out.").into();
+            return;
+        }
+        // Shift+Y, the old way (legacy_cut_tools): Split + Trim.
         if !ctx.egui_wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Y))
         {

@@ -1271,6 +1271,127 @@ pub fn walled_parts(p: &Params, rings: &[Polyline], rule: FillRule) -> Option<Ve
     (parts.len() > 1).then_some(parts)
 }
 
+/// How wide the slit a wall leaves in a fill is (units: 0.06 mm, far less
+/// than a thread): the rows stop on one side of it and start again on the
+/// other, even where the wall doesn't reach right across.
+const WALL_SLIT: f64 = 0.6;
+
+/// The walls (Y) of a filled shape as they were drawn: each from one end
+/// to the other (design units).
+fn wall_segments(p: &Params) -> Vec<(P, P)> {
+    p.splits
+        .iter()
+        .flatten()
+        .map(|l| (P::new(l[0] * 10.0, l[1] * 10.0), P::new(l[2] * 10.0, l[3] * 10.0)))
+        .filter(|(a, b)| a.dist(*b) > 1e-6)
+        .collect()
+}
+
+/// A filled shape's sections between its walls (Y), for any stitch type
+/// that fills an area (Dec 13): cut along every wall that reaches right
+/// across, and slit along every wall, so no row runs over one even where
+/// the walls don't divide the shape. `None` without walls.
+pub fn walled_sections(p: &Params, rings: &[Polyline], rule: FillRule) -> Option<Vec<Vec<Polyline>>> {
+    let lines = p.splits.as_ref().filter(|s| !s.is_empty())?;
+    let cuts: Vec<Polyline> = lines.iter().map(split_line).collect();
+    let strokes: Vec<(Polyline, bool)> = cuts.iter().map(|c| (c.clone(), false)).collect();
+    let slit = boolean::stroke_area(&strokes, WALL_SLIT);
+    let mut out = Vec::new();
+    for part in boolean::slice(rings, rule, &cuts) {
+        let left = if slit.is_empty() {
+            part
+        } else {
+            boolean::pathfinder(
+                &[(part, FillRule::EvenOdd), (slit.clone(), FillRule::NonZero)],
+                boolean::PathOp::MinusFront,
+            )
+        };
+        out.extend(
+            boolean::parts(&left, FillRule::EvenOdd)
+                .into_iter()
+                .filter(|p| p.iter().map(|r| boolean::ring_area(r)).sum::<f64>() > 4.0),
+        );
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Whether the stitch from `a` to `b` runs over the wall `w` (from one side
+/// of it right to the other, not just to it).
+fn over_wall(a: P, b: P, w: (P, P)) -> bool {
+    const ON: f64 = 0.05;
+    let side = |o: P, u: P, v: P| crate::geom::cross(u - o, v - o);
+    let len = w.0.dist(w.1).max(1e-9);
+    let (sa, sb) = (side(w.0, w.1, a) / len, side(w.0, w.1, b) / len);
+    if sa.abs() <= ON || sb.abs() <= ON || (sa > 0.0) == (sb > 0.0) {
+        return false;
+    }
+    let l = a.dist(b).max(1e-9);
+    let (s0, s1) = (side(a, b, w.0) / l, side(a, b, w.1) / l);
+    (s0 > 0.0) != (s1 > 0.0) || s0.abs() <= ON || s1.abs() <= ON
+}
+
+/// A piece of a walled fill broken wherever a stitch of it runs over a
+/// wall: the row stops there and the next piece starts on the other side.
+fn split_at_walls(piece: Piece, walls: &[(P, P)]) -> Vec<Piece> {
+    if piece.sewn.is_some() || piece.column.is_some() || piece.pts.len() < 2 {
+        return vec![piece];
+    }
+    let pts = &piece.pts;
+    let breaks: Vec<usize> = (1..pts.len())
+        .filter(|&k| walls.iter().any(|&w| over_wall(pts[k - 1], pts[k], w)))
+        .collect();
+    if breaks.is_empty() {
+        return vec![piece];
+    }
+    let reversible = piece.alt.is_some() || piece.ring;
+    let mut out = Vec::new();
+    let mut from = 0;
+    for k in breaks.into_iter().chain(std::iter::once(pts.len())) {
+        let run: Polyline = pts[from..k].to_vec();
+        if !run.is_empty() {
+            out.push(if reversible { Piece::reversible(run) } else { Piece::fixed(run) });
+        }
+        from = k;
+    }
+    out
+}
+
+/// A filled shape with walls (Y), sewn as `kind` sews: each section between
+/// its walls filled on its own, and no row running over a wall.
+fn walled_runs(
+    shape: &Shape,
+    rings: &[Polyline],
+    rule: FillRule,
+    opt: &PlanOptions,
+    notes: &mut Vec<String>,
+) -> ShapeRuns {
+    let walls = wall_segments(&shape.params);
+    let sections = walled_sections(&shape.params, rings, rule).unwrap_or_else(|| vec![rings.to_vec()]);
+    let mut plain = shape.clone();
+    plain.params.splits = None;
+    plain.params.bends = None;
+    let mut out = ShapeRuns::new(Vec::new(), Some((rings.to_vec(), rule)));
+    for section in sections {
+        plain.geometry = Geometry::Fill {
+            rings: section,
+            rule: FillRule::EvenOdd,
+        };
+        let sr = shape_runs(&plain, &plain.geometry, opt, notes, None);
+        let base = out.groups.len();
+        out.stops.extend(sr.stops.iter().map(|k| k + base));
+        out.colors.extend(sr.colors.iter().map(|&(k, c)| (k + base, c)));
+        out.tops.extend(sr.tops.iter().map(|k| k + base));
+        out.groups.extend(sr.groups);
+    }
+    for g in &mut out.groups {
+        *g = std::mem::take(g)
+            .into_iter()
+            .flat_map(|piece| split_at_walls(piece, &walls))
+            .collect();
+    }
+    out
+}
+
 /// [`satin_rails`], and where each column's stitches run on past its
 /// ends: one that ends against the side of another is sewn a little way
 /// under it (see [`laps`]). The columns themselves, which are what's
@@ -2747,6 +2868,18 @@ fn shape_runs(
     let p = &shape.params;
     let f = &opt.fabric;
     let kind = p.kind.unwrap_or(Kind::Fill);
+    // Walls (Y) on any stitch type that fills an area: each section filled
+    // on its own, and no row running over a wall (Dec 13: every fill kind,
+    // not only Fill and Satin, and walls that don't reach across count).
+    if let Geometry::Fill { rings, rule } = geometry
+        && matches!(
+            kind,
+            Kind::Fill | Kind::Motif | Kind::Contour | Kind::Meander | Kind::Ripple | Kind::Cross | Kind::Tartan
+        )
+        && p.splits.as_ref().is_some_and(|s| !s.is_empty())
+    {
+        return walled_runs(shape, rings, *rule, opt, notes);
+    }
     match (geometry, kind) {
         (_, Kind::Skip) => ShapeRuns::new(Vec::new(), None),
         (_, Kind::Manual) => ShapeRuns::new(manual_pieces(geometry), None),
@@ -2759,12 +2892,8 @@ fn shape_runs(
                     p.fill_angle().to_radians(),
                 ));
             }
-            // Walls (Y) cut it into sections, each filled on its own.
-            let runs = match walled_parts(p, rings, *rule) {
-                Some(parts) => parts.iter().flat_map(|part| fill_runs(part, FillRule::EvenOdd, shape, opt)).collect(),
-                None => fill_runs(rings, *rule, shape, opt),
-            };
-            ShapeRuns::new(runs, Some((rings.clone(), *rule)))
+            // (Walls, Y: see `walled_runs`, above.)
+            ShapeRuns::new(fill_runs(rings, *rule, shape, opt), Some((rings.clone(), *rule)))
         }
         (Geometry::Fill { rings, rule }, Kind::Motif) => {
             let Some(m) = shape_motif(p) else {
@@ -7223,6 +7352,49 @@ mod tests {
             origin: P::default(),
             joined: Vec::new(),
         }
+    }
+
+    /// Walls (Y) on every stitch type that fills an area (Dec 13): with a
+    /// wall right across, and with one that stops half-way, no row of any
+    /// of them runs over the wall; without it, they do.
+    #[test]
+    fn walls_stop_the_rows_of_every_fill_kind() {
+        let kinds = [Kind::Fill, Kind::Motif, Kind::Contour, Kind::Meander, Kind::Ripple, Kind::Cross, Kind::Tartan];
+        let over = |s: &Shape, wall: (P, P)| -> (usize, usize) {
+            let mut notes = Vec::new();
+            let sr = shape_runs(s, &s.geometry, &PlanOptions::default(), &mut notes, None);
+            let pieces: Vec<&Piece> = sr.groups.iter().flatten().collect();
+            let stitches: usize = pieces.iter().map(|p| p.pts.len()).sum();
+            let crossing = pieces
+                .iter()
+                .map(|p| p.pts.windows(2).filter(|w| over_wall(w[0], w[1], wall)).count())
+                .sum();
+            (stitches, crossing)
+        };
+        for kind in kinds {
+            let mut s = shape(fill(sq(0.0, 0.0, 400.0)), kind, [200, 0, 0]);
+            let wall = (P::new(200.0, -10.0), P::new(200.0, 410.0));
+            let (n, before) = over(&s, wall);
+            assert!(n > 0, "{kind:?}: sews");
+            assert!(before > 0, "{kind:?}: without a wall, rows run across x = 20 mm");
+            // Right across.
+            s.params.splits = Some(vec![[20.0, -1.0, 20.0, 41.0]]);
+            let (n, after) = over(&s, wall);
+            assert!(n > 0, "{kind:?}: still sews with a wall");
+            assert_eq!(after, 0, "{kind:?}: no row over a wall right across");
+            // Half-way: from the top edge to 25 mm down.
+            s.params.splits = Some(vec![[20.0, -1.0, 20.0, 25.0]]);
+            let part = (P::new(200.0, -10.0), P::new(200.0, 250.0));
+            let (n, after) = over(&s, part);
+            assert!(n > 0, "{kind:?}: still sews with a short wall");
+            assert_eq!(after, 0, "{kind:?}: no row over a wall that stops half-way");
+            let sections = walled_sections(&s.params, &[sq(0.0, 0.0, 400.0)], FillRule::NonZero).unwrap();
+            assert_eq!(sections.len(), 1, "a short wall doesn't divide the shape, it slits it");
+        }
+        // A wall right across: two sections.
+        let mut p = Params::default();
+        p.splits = Some(vec![[20.0, -1.0, 20.0, 41.0]]);
+        assert_eq!(walled_sections(&p, &[sq(0.0, 0.0, 400.0)], FillRule::NonZero).unwrap().len(), 2);
     }
 
     fn sq(x: f64, y: f64, w: f64) -> Polyline {

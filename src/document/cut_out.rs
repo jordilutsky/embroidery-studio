@@ -1,0 +1,224 @@
+//! Shift+Y, the Cut tool (Dec 13): a path clicked out pen-style across
+//! filled shapes. An open path from edge to edge is ZigZag's Knife (see
+//! `build.rs`), its ends reached a little past where they were clicked
+//! ([`reach_past`]); a loop closed on its first point cuts what's inside
+//! it out as a shape of its own ([`Document::cut_out`]).
+
+use super::Document;
+use super::build::{Made, SAME, area_of, fit, off_segment, op, parts_kept};
+use crate::boolean::PathOp;
+use crate::geom::{P, Polyline};
+use anyhow::{Result, bail};
+
+/// How far past each end an open cut reaches (units: 0.5 mm), so a click
+/// snapped onto an edge, or a hair inside it, still cuts right through.
+pub const CUT_REACH: f64 = 5.0;
+
+/// `path` with each end reached `d` further out along its own segment.
+pub fn reach_past(path: &[P], d: f64) -> Vec<P> {
+    let mut out = path.to_vec();
+    let n = out.len();
+    if n < 2 {
+        return out;
+    }
+    let push = |end: P, from: P| -> P {
+        let v = end - from;
+        let l = v.len();
+        if l < 1e-9 { end } else { end + v * (d / l) }
+    };
+    out[0] = push(path[0], path[1]);
+    out[n - 1] = push(path[n - 1], path[n - 2]);
+    out
+}
+
+impl Document {
+    /// Cut the filled shapes among `indices` along the closed loop `ring`
+    /// (design units, straight sides): what's inside the loop becomes a
+    /// shape of its own (one per part), and what's outside another, each
+    /// with the original's look, in its group and its place in the sewing
+    /// order. The outside has a hole where the loop lies inside it, or is
+    /// in pieces where the loop crosses its edge. A shape the loop misses,
+    /// or takes in whole, is left as it is. Returns the indices of the
+    /// inside pieces and of the outside pieces.
+    pub fn cut_out(&mut self, indices: &[usize], ring: &[P]) -> Result<(Vec<usize>, Vec<usize>)> {
+        if ring.len() < 3 {
+            bail!("click at least three points round the part to cut out");
+        }
+        let uids: Vec<usize> = indices
+            .iter()
+            .filter(|&&i| self.builds(i))
+            .map(|&i| self.shapes[i].uid)
+            .collect();
+        self.sync()?;
+        let lasso: Vec<Polyline> = vec![ring.to_vec()];
+        let n = ring.len();
+        let on_loop = |p: P| (0..n).any(|k| off_segment(p, ring[k], ring[(k + 1) % n]) <= SAME);
+        let mut made: Vec<Made> = Vec::new();
+        let mut inside_flags: Vec<bool> = Vec::new();
+        let mut gone = Vec::new();
+        for i in self.uid_indices(&uids) {
+            let area = self.clean_area(i);
+            let inside = parts_kept(&op(&area, &lasso, PathOp::Intersect));
+            let outside = parts_kept(&op(&area, &lasso, PathOp::MinusFront));
+            if inside.is_empty() || outside.is_empty() {
+                continue;
+            }
+            let (color, params, name) = (self.shapes[i].color, self.made_params(i), self.name_of(i));
+            // The loop's points, and where it crosses the outline, are
+            // corners of the pieces.
+            let mut corners = self.corners_of(i);
+            corners.extend(ring.iter().copied());
+            for part in inside.iter().chain(&outside) {
+                corners.extend(part.iter().flatten().copied().filter(|&p| on_loop(p)));
+            }
+            let before = made.len();
+            // (The outside first, the inside sewn after it, on top.)
+            let all = outside.into_iter().map(|p| (p, false)).chain(inside.into_iter().map(|p| (p, true)));
+            for (part, is_in) in all {
+                if area_of(&part) <= 0.0 {
+                    continue;
+                }
+                let path = fit(&part, &corners);
+                if !path.is_empty() {
+                    made.push(Made {
+                        path,
+                        beside: i,
+                        color,
+                        params: params.clone(),
+                        name: name.clone(),
+                        keep: None,
+                        line: None,
+                    });
+                    inside_flags.push(is_in);
+                }
+            }
+            if made.len() - before >= 2 && inside_flags[before..].contains(&true) {
+                // (A trim before the shape comes before its first piece; a
+                // trim or stop after it, after its last.)
+                let own = &self.shapes[i].params;
+                made[before].params.trim_before = own.trim_before;
+                if let Some(last) = made.last_mut() {
+                    (last.params.trim, last.params.stop, last.params.join) = (own.trim, own.stop, own.join);
+                }
+                gone.push(i);
+            } else {
+                made.truncate(before);
+                inside_flags.truncate(before);
+            }
+        }
+        if made.is_empty() {
+            bail!("the loop has to go round part of a filled shape");
+        }
+        let gone = self.with_outlines(&gone);
+        let idx = self.insert_made(made, &gone)?;
+        let (mut inside, mut outside) = (Vec::new(), Vec::new());
+        for (k, i) in idx.into_iter().enumerate() {
+            if inside_flags.get(k).copied().unwrap_or(true) {
+                inside.push(i);
+            } else {
+                outside.push(i);
+            }
+        }
+        Ok((inside, outside))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::boolean;
+    use crate::params::Kind;
+
+    fn doc() -> Document {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+            <rect id="box" x="10" y="10" width="40" height="30" fill="#c00000"/></svg>"##;
+        Document::from_svg(svg, "t", None).unwrap()
+    }
+
+    /// A point of the document (mm from its corner) in design units.
+    fn pt(d: &Document, x: f64, y: f64) -> P {
+        P::new(x * 10.0, y * 10.0) - d.offset
+    }
+
+    fn filled(d: &Document) -> Vec<usize> {
+        (0..d.shapes.len()).filter(|&i| d.builds(i)).collect()
+    }
+
+    fn rings_of(d: &Document, i: usize) -> usize {
+        let (rings, rule) = d.area(i);
+        boolean::normalize(&rings, rule).len()
+    }
+
+    fn mm2(d: &Document, i: usize) -> f64 {
+        let (rings, rule) = d.area(i);
+        boolean::parts(&rings, rule).iter().map(|p| area_of(p)).sum::<f64>() / 100.0
+    }
+
+    #[test]
+    fn reach_past_pushes_each_end_out_along_its_own_segment() {
+        let path = [P::new(0.0, 0.0), P::new(10.0, 0.0), P::new(10.0, 10.0)];
+        let out = reach_past(&path, 5.0);
+        assert!(out[0].dist(P::new(-5.0, 0.0)) < 1e-9, "{:?}", out[0]);
+        assert_eq!(out[1], path[1]);
+        assert!(out[2].dist(P::new(10.0, 15.0)) < 1e-9, "{:?}", out[2]);
+        // One point: nothing to reach along.
+        assert_eq!(reach_past(&path[..1], 5.0), path[..1].to_vec());
+    }
+
+    #[test]
+    fn a_cut_clicked_exactly_on_both_edges_parts_the_shape_once_reached_past() {
+        // Clicked onto the edges (snapped: exactly on them), with a bend in
+        // the middle: reached half a millimetre past each end, the Knife
+        // parts the box in two separate objects.
+        let mut d = doc();
+        let i = filled(&d)[0];
+        let path = [pt(&d, 25.0, 10.0), pt(&d, 30.0, 25.0), pt(&d, 25.0, 40.0)];
+        let pieces = d.knife(&[i], &reach_past(&path, CUT_REACH)).unwrap();
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(filled(&d).len(), 2);
+        let total: f64 = pieces.iter().map(|&k| mm2(&d, k)).sum();
+        assert!((total - 1200.0).abs() < 2.0, "{total}");
+        for &k in &pieces {
+            assert!(d.shapes[k].params.splits.is_none() && d.shapes[k].params.cuts.is_none(), "clean params");
+        }
+    }
+
+    #[test]
+    fn a_loop_inside_cuts_out_a_piece_and_leaves_a_hole() {
+        let mut d = doc();
+        let i = filled(&d)[0];
+        d.shapes[i].params.kind = Some(Kind::Fill);
+        let ring = [pt(&d, 20.0, 20.0), pt(&d, 30.0, 20.0), pt(&d, 30.0, 30.0), pt(&d, 20.0, 30.0)];
+        let (inside, outside) = d.cut_out(&[i], &ring).unwrap();
+        assert_eq!((inside.len(), outside.len()), (1, 1));
+        assert_eq!(filled(&d).len(), 2, "two objects, the old one gone");
+        assert!((mm2(&d, inside[0]) - 100.0).abs() < 1.0, "{}", mm2(&d, inside[0]));
+        assert!((mm2(&d, outside[0]) - 1100.0).abs() < 1.0, "{}", mm2(&d, outside[0]));
+        assert_eq!(rings_of(&d, outside[0]), 2, "the outside has a hole");
+        assert!(outside[0] < inside[0], "the piece cut out is sewn after, on top");
+        for k in [inside[0], outside[0]] {
+            assert_eq!(d.shapes[k].color, [0xc0, 0, 0], "the look kept");
+        }
+    }
+
+    #[test]
+    fn a_loop_over_the_edge_parts_the_shape() {
+        let mut d = doc();
+        let i = filled(&d)[0];
+        // Round the box's left end, out past its edge.
+        let ring = [pt(&d, 5.0, 5.0), pt(&d, 20.0, 5.0), pt(&d, 20.0, 45.0), pt(&d, 5.0, 45.0)];
+        let (inside, outside) = d.cut_out(&[i], &ring).unwrap();
+        assert_eq!((inside.len(), outside.len()), (1, 1));
+        assert!((mm2(&d, inside[0]) - 300.0).abs() < 1.0);
+        assert_eq!(rings_of(&d, outside[0]), 1, "parted, no hole");
+    }
+
+    #[test]
+    fn a_loop_that_misses_the_shape_cuts_nothing() {
+        let mut d = doc();
+        let i = filled(&d)[0];
+        let ring = [pt(&d, 52.0, 52.0), pt(&d, 58.0, 52.0), pt(&d, 58.0, 58.0)];
+        assert!(d.cut_out(&[i], &ring).is_err());
+        assert_eq!(filled(&d).len(), 1);
+    }
+}

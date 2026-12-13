@@ -35,7 +35,7 @@ pub struct ToolEntry {
 
 /// The tool strip's tools, top to bottom, each group's in its flyout's
 /// order.
-pub const TOOLS: [Tool; 31] = [
+pub const TOOLS: [Tool; 33] = [
     Tool::Select,
     Tool::Direct,
     Tool::Lasso,
@@ -60,6 +60,8 @@ pub const TOOLS: [Tool; 31] = [
     Tool::Rails,
     Tool::AngleLines,
     Tool::Split,
+    Tool::Cut,
+    Tool::Wall,
     Tool::PinkSelect,
     Tool::Walk,
     Tool::Crossings,
@@ -326,6 +328,30 @@ pub fn tool(t: Tool) -> ToolEntry {
                 "Shift+Y: the same, and the thread is trimmed at the line (a red cut, removable like any other).",
             ],
         ),
+        Tool::Cut => (
+            "Cut",
+            "Shift+Y",
+            None,
+            "Cut a shape into separate objects along points you click.",
+            &[
+                "Click points along your path, as with the pen: they snap onto the shape's edges and corners.",
+                "End on the far edge: the shape is cut into separate objects at once.",
+                "Click back on the first point: what's inside the loop is cut out as its own object.",
+                "{Return} ends the path where it is; {Backspace} takes back the last point; {Esc} cancels.",
+            ],
+        ),
+        Tool::Wall => (
+            "Wall",
+            "Y",
+            None,
+            "Draw a wall in a fill: the stitches stop and start again there.",
+            &[
+                "Click points along your path, as with the pen: they snap onto the shape's edges and corners.",
+                "End on an edge (or press {Return}): the wall is added. Every fill type stops its rows at it.",
+                "Click back on the first point: a wall all the way round, so the inside fills on its own.",
+                "{Backspace} takes back the last point; {Esc} cancels.",
+            ],
+        ),
         Tool::PinkSelect => (
             "Pink Select",
             "Shift+S",
@@ -444,6 +470,8 @@ pub fn icon(t: Tool) -> Icon {
         Tool::Rails => Icon::Rails,
         Tool::AngleLines => Icon::AngleLines,
         Tool::Split => Icon::Split,
+        Tool::Cut => Icon::Knife,
+        Tool::Wall => Icon::Split,
         Tool::PinkSelect => Icon::Select,
         Tool::Walk => Icon::Walk,
         Tool::Crossings => Icon::Crossings,

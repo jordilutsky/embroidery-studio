@@ -155,6 +155,11 @@ pub struct Prefs {
     pub smart_guides: bool,
     /// Canvas (hoop) sizes she saved to use again, mm (width, height).
     pub saved_hoops: Vec<(f64, f64)>,
+    /// The old Y / Shift+Y (Split, with the waiting pink cuts, the Shift
+    /// tap between pink and green, and the hand-off to the Don't Stitch
+    /// tools) instead of the simple Wall and Cut (Dec 13). Off: kept only
+    /// so it can come back if she misses something.
+    pub legacy_cut_tools: bool,
     path: Option<PathBuf>,
 }
 
@@ -185,6 +190,7 @@ impl Default for Prefs {
             show_jumps: true,
             smart_guides: true,
             saved_hoops: Vec::new(),
+            legacy_cut_tools: false,
             path: None,
         }
     }
@@ -242,6 +248,9 @@ impl Prefs {
         }
         if let Some(on) = v["smart_guides"].as_bool() {
             p.smart_guides = on;
+        }
+        if let Some(on) = v["legacy_cut_tools"].as_bool() {
+            p.legacy_cut_tools = on;
         }
         if let Some(a) = v["appearance"]
             .as_str()
@@ -352,6 +361,7 @@ impl Prefs {
             "advanced": self.advanced,
             "show_jumps": self.show_jumps,
             "smart_guides": self.smart_guides,
+            "legacy_cut_tools": self.legacy_cut_tools,
             "saved_hoops": self.saved_hoops.iter().map(|&(w, h)| [w, h]).collect::<Vec<_>>(),
         });
         if let Some(dir) = path.parent() {
