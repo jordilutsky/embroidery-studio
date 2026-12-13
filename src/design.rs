@@ -7397,6 +7397,71 @@ mod tests {
         assert_eq!(walled_sections(&p, &[sq(0.0, 0.0, 400.0)], FillRule::NonZero).unwrap().len(), 2);
     }
 
+    /// A "1" (mm, y down): a stem with a base, and a flag that overhangs
+    /// it, leaving a notch below the flag that the fill rows can't cross.
+    fn one_ring() -> Polyline {
+        [
+            (30.0, 10.0),
+            (50.0, 10.0),
+            (50.0, 80.0),
+            (70.0, 80.0),
+            (70.0, 90.0),
+            (10.0, 90.0),
+            (10.0, 80.0),
+            (30.0, 80.0),
+            (30.0, 34.0),
+            (15.0, 40.0),
+            (12.0, 31.0),
+        ]
+        .iter()
+        .map(|&(x, y)| P::new(x * 10.0, y * 10.0))
+        .collect()
+    }
+
+    /// Her "1" set to Fill (Dec 13): one object, sewn in sections the rows
+    /// can't run between (the notch under the flag), with no thread cut
+    /// inside it: underlay all the way through, then the top all the way
+    /// back, each section reached by travel that lies inside the "1"
+    /// (hidden under the stitching, or round its outline), never across
+    /// open cloth. At every fill angle, underlay on and off.
+    #[test]
+    fn a_fill_with_a_notch_is_sewn_with_no_cut_inside_it() {
+        let ring = one_ring();
+        for underlay in [true, false] {
+            for angle in [0.0, 45.0, 90.0, 135.0] {
+                let mut s = shape(fill(ring.clone()), Kind::Fill, [200, 0, 0]);
+                s.params.underlay = Some(underlay);
+                s.params.angle = Some(angle);
+                let mut notes = Vec::new();
+                let sr = shape_runs(&s, &s.geometry, &PlanOptions::default(), &mut notes, None);
+                let sizes: Vec<usize> = sr.groups.iter().map(|g| g.len()).collect();
+                let d = plan("t", std::slice::from_ref(&s), &PlanOptions::default());
+                let runs: Vec<&Run> = d.blocks.iter().flat_map(|b| &b.runs).collect();
+                let hows: Vec<TravelHow> = d.travels.iter().map(|t| t.how).collect();
+                eprintln!(
+                    "one: underlay {underlay} angle {angle}: sections {sizes:?}, runs {}, travels {hows:?}",
+                    runs.len()
+                );
+                assert_eq!(runs.len(), 1, "underlay {underlay}, angle {angle}: one run, no cut inside the \"1\" (sections {sizes:?}, travels {hows:?})");
+                // Every travel stitch inside the "1" (a hair's leeway for
+                // rows widened for pull).
+                let grown = boolean::offset(std::slice::from_ref(&ring), FillRule::NonZero, 3.0);
+                for t in &d.travels {
+                    let pts = &d.blocks[t.block].runs[t.run].pts[t.from..t.to.min(d.blocks[t.block].runs[t.run].pts.len())];
+                    for w in pts.windows(2) {
+                        assert!(
+                            segment_inside(&grown, FillRule::NonZero, w[0], w[1], 1.0),
+                            "underlay {underlay}, angle {angle}: travel ({:?}) {:?} -> {:?} leaves the \"1\"",
+                            t.how,
+                            w[0],
+                            w[1]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     fn sq(x: f64, y: f64, w: f64) -> Polyline {
         vec![
             P::new(x, y),

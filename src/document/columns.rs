@@ -2618,6 +2618,13 @@ mod tests {
     #[test]
     fn shift_y_down_part_of_a_satin_splits_only_that_part() {
         let mut d = Document::from_svg(H, "t", None).unwrap();
+        // (Diagnostic, full-run-only failure: the H's columns as found.)
+        for (k, r) in crate::design::satin_rails(&d.shapes[0]).iter().enumerate() {
+            match r {
+                Ok(r) => eprintln!("H column {k}: a {:?}..{:?} b {:?}..{:?}", r.a.first(), r.a.last(), r.b.first(), r.b.last()),
+                Err(e) => eprintln!("H column {k}: filled ({})", e.1),
+            }
+        }
         let made = d.manual_piece(0, 0).unwrap();
         let r = crate::design::satin_rails(&d.shapes[made]).into_iter().find_map(|r| r.ok()).unwrap();
         let mid = |f: f64| {

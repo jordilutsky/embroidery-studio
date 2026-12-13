@@ -2429,3 +2429,51 @@ fn cut_and_wall_on_her_design() {
     assert_eq!(w1, w0 + 1);
     assert_ne!(before, after, "the wall changes the stitches");
 }
+
+/// Thread cuts inside one fill object, on her design (Dec 13, the "1"
+/// set to Fill): a cut between two sections of the same object, where the
+/// thread could travel on hidden instead. Only counts and object names
+/// are printed.
+#[test]
+fn cuts_inside_one_fill_object_on_her_design() {
+    let Some(src) = design() else {
+        println!("her design isn't here (DESIGN_1000 not set): skipped");
+        return;
+    };
+    let doc = zigzag::document::Document::from_svg(&src, "t", None).unwrap();
+    let names = zigzag::svg::display_names(&doc.shapes);
+    let count = |doc: &zigzag::document::Document| -> (usize, usize, Vec<(String, usize)>) {
+        let d = doc.plan();
+        let mut per: std::collections::BTreeMap<usize, usize> = Default::default();
+        let mut all = 0;
+        for (b, block) in d.blocks.iter().enumerate() {
+            for r in 1..block.runs.len() {
+                all += block.runs[r].trim_before as usize;
+                let spans = |r: usize| d.stitch_shapes.get(b).and_then(|x| x.get(r)).cloned().unwrap_or_default();
+                let (Some(a), Some(z)) = (spans(r - 1).last().map(|x| x.1), spans(r).first().map(|x| x.1)) else { continue };
+                let fill = matches!(doc.shapes[a].params.kind.unwrap_or(Kind::Fill), Kind::Fill);
+                if a == z && fill && matches!(doc.shapes[a].geometry, zigzag::svg::Geometry::Fill { .. }) {
+                    *per.entry(a).or_default() += 1;
+                }
+            }
+        }
+        let inside = per.values().sum();
+        (all, inside, per.into_iter().map(|(i, n)| (names.get(i).cloned().unwrap_or_default(), n)).collect())
+    };
+    // The same design with every fill set to "1"'s case: Fill.
+    let (all, inside, per) = count(&doc);
+    println!("her design: {all} cuts in all, {inside} inside single fill objects ({} objects)", per.len());
+    for (name, n) in &per {
+        println!("  {name}: {n}");
+    }
+    let one = names.iter().position(|n| n == "Shape 193");
+    if let Some(i) = one {
+        let mut doc2 = doc.clone();
+        doc2.shapes[i].params.kind = Some(Kind::Fill);
+        let (_, inside2, per2) = count(&doc2);
+        let mine = per2.iter().find(|(n, _)| n == "Shape 193").map_or(0, |p| p.1);
+        println!("Shape 193 set to Fill: {mine} cuts inside it ({inside2} inside single fill objects in all)");
+        assert_eq!(mine, 0, "Shape 193 set to Fill is sewn with no cut inside it");
+    }
+    let _ = inside;
+}
