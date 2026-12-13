@@ -6321,7 +6321,7 @@ impl Studio {
             };
             if remove
                 && ui
-                    .add(egui::Button::new(tr("Remove stitching")).min_size(Vec2::new(w, 24.0)))
+                    .add(egui::Button::new(tr("Unstitch")).min_size(Vec2::new(w, 24.0)))
                     .on_hover_text(tr("Takes the stitches off and keeps the shape (its outline), to start this part over: pick a stitch type to stitch it again."))
                     .clicked()
             {
