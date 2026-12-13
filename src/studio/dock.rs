@@ -6302,22 +6302,38 @@ impl Studio {
         });
         if current == Kind::Skip {
             caption(ui, tr("Off: not stitched. Pick a stitch type to stitch it."));
-        } else if ui
-            .add(egui::Button::new(tr("Remove stitching (keep shape)")).min_size(Vec2::new(ui.available_width(), 24.0)))
-            .on_hover_text(tr("Takes the stitches off and leaves the outline, to start this part over: pick a stitch type to stitch it again."))
-            .clicked()
-        {
-            kind_clicked = Some(Kind::Skip);
         }
+        // Remove stitching (keep the shape, to start a part over) and
+        // Deboss side by side on one line: the Stitch panel is held at
+        // one height (`STITCH_H`, a fill's settings as measured), so a
+        // line more here would push every setting under it (Width, …)
+        // out of reach and every panel under it down.
         // Deboss: a stitch type of its own, for two objects (the fill, and
         // the shape or word on top pressed into it).
         let two = self.sel_indices().len() == 2;
-        if ui
-            .add_enabled(two, egui::Button::new(tr("Deboss")).min_size(Vec2::new(ui.available_width(), 24.0)))
-            .on_hover_text(tr("Select the fill and the shape or word on top of it: the top one is pressed into the fill (its needles drop along the outline), the top shape kept unsewn."))
-            .on_disabled_hover_text(tr("Deboss: select two, the fill and the shape or word on top of it."))
-            .clicked()
-        {
+        let mut deboss = false;
+        ui.horizontal(|ui| {
+            let remove = current != Kind::Skip;
+            let w = if remove {
+                ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor()
+            } else {
+                ui.available_width()
+            };
+            if remove
+                && ui
+                    .add(egui::Button::new(tr("Remove stitching")).min_size(Vec2::new(w, 24.0)))
+                    .on_hover_text(tr("Takes the stitches off and keeps the shape (its outline), to start this part over: pick a stitch type to stitch it again."))
+                    .clicked()
+            {
+                kind_clicked = Some(Kind::Skip);
+            }
+            deboss = ui
+                .add_enabled(two, egui::Button::new(tr("Deboss")).min_size(Vec2::new(w, 24.0)))
+                .on_hover_text(tr("Select the fill and the shape or word on top of it: the top one is pressed into the fill (its needles drop along the outline), the top shape kept unsewn."))
+                .on_disabled_hover_text(tr("Deboss: select two, the fill and the shape or word on top of it."))
+                .clicked();
+        });
+        if deboss {
             self.run_action(crate::commands::Action::Deboss);
         }
         if let Some(k) = kind_clicked {
