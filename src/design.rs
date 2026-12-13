@@ -4319,7 +4319,8 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
         let run_on = shape.params.runon == Some(true);
         let own_edge = run_on || shape.params.kind.unwrap_or(Kind::Fill) == Kind::Fill;
         // (Its own ground as a grid, for a way through it where there's no
-        // way round its edge: worked out when first needed.)
+        // way round its edge and its cuts were taken away by hand: worked
+        // out when first needed.)
         let own_ground: std::cell::OnceCell<Option<Rc<Zone>>> = std::cell::OnceCell::new();
         let satin_data: std::cell::OnceCell<std::sync::Arc<KeptSatin>> =
             std::cell::OnceCell::new();
@@ -4795,7 +4796,8 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                     );
                     if across.is_some() {
                         how.set(TravelHow::Edge);
-                    } else if let Some(z) = own_ground
+                    } else if run_on
+                        && let Some(z) = own_ground
                         .get_or_init(|| {
                             let mut b = Bounds::empty();
                             rings.iter().flatten().for_each(|&q| b.add(q));
@@ -4803,8 +4805,10 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         })
                         .as_ref()
                     {
-                        // (No ring round it from one to the other — a
-                        // neck too thin to have one: through it instead.)
+                        // (Its cuts taken away by hand, and no ring round
+                        // it from one to the other — a neck too thin to
+                        // have one: through it instead. Left to itself, a
+                        // line across its rows shows more than a cut does.)
                         across = z.route_from(prev, start, opt.travel_route * OWN_EDGE_REACH, opt.max_jump_no_trim);
                         if across.is_some() {
                             how.set(TravelHow::Across);

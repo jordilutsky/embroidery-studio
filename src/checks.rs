@@ -886,10 +886,11 @@ pub fn check(
             // (Nor the way round the inside of a fill's own outline from
             // one of its sections to the next: sewn there on purpose,
             // rather than a cut inside one object, as Wilcom does.)
-            if matches!(e.how, crate::design::TravelHow::Edge | crate::design::TravelHow::Across)
+            if (e.how == crate::design::TravelHow::Edge
                 && shapes.get(e.shape).is_some_and(|s| {
                     s.params.kind.unwrap_or(Kind::Fill) == Kind::Fill || s.params.runon == Some(true)
-                })
+                }))
+                || shapes.get(e.shape).is_some_and(|s| s.params.runon == Some(true))
             {
                 continue;
             }
