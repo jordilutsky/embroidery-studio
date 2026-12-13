@@ -128,6 +128,7 @@ impl Document {
         }
         Ok(uids.iter().filter_map(|u| self.shapes.iter().position(|s| s.uid == *u)).collect())
     }
+}
 
 impl Document {
     /// Cut the filled shapes among `indices` along the closed loop `ring`
