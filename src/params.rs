@@ -50,6 +50,8 @@
 //!   stop       pause the machine after this object (add foam, trim appliqué)
 //!   keep=1     sewn where it's listed (objects of one thread that don't overlap
 //!              are otherwise sewn the shortest way round)
+//!   runon=1    no thread cut inside this object: its sections sewn one on to
+//!              the next, round its outline or straight across if they must
 //! A `stroke.` prefix (e.g. `stroke.run`) applies a token only to the stroke of
 //! an element that has both a fill and a stroke; that element's unprefixed
 //! tokens are its fill's alone.
@@ -412,6 +414,11 @@ pub struct Params {
     /// so the shortest way round the objects of its thread leaves it be.
     /// `keep=1` in an id.
     pub keep: Option<bool>,
+    /// No thread cut inside this object (the scissors on a cut between two
+    /// of its sections, in Layers): each section sewn on into the next —
+    /// out of sight where it can be, round the inside of its outline, or
+    /// failing that straight across. `runon=1` in an id.
+    pub runon: Option<bool>,
 }
 
 /// Fabric presets: the defaults every stitch setting falls back to. Picking the
@@ -782,6 +789,7 @@ impl Params {
             stop: child.stop.or(self.stop),
             // (An object's own, as its place in the order is.)
             keep: child.keep,
+            runon: child.runon,
         }
     }
 
@@ -905,6 +913,7 @@ impl Params {
             "hide" => self.hide = flag.filter(|&on| on),
             "lock" => self.lock = flag.filter(|&on| on),
             "keep" => self.keep = flag.filter(|&on| on),
+            "runon" => self.runon = flag.filter(|&on| on),
             "spiral" => self.spiral = flag,
             "style" => self.style = crate::stitch::satin::SatinStyle::parse(v),
             "colors" => {
@@ -1096,6 +1105,9 @@ impl Params {
         }
         if self.keep == Some(true) {
             t.push("keep=1".into());
+        }
+        if self.runon == Some(true) {
+            t.push("runon=1".into());
         }
         if self.lock == Some(true) {
             t.push("lock=1".into());

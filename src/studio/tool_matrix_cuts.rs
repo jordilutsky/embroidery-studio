@@ -1559,3 +1559,136 @@ fn shift_y_through_a_fan_satin_halves_it_into_two_columns() {
         }
     }
 }
+
+/// Questions over the canvas: any text there that asks (ends in "?"), or
+/// one of the old pop-up's questions anywhere.
+fn questions_shown(h: &Harness<'_, Studio>) -> Vec<String> {
+    let canvas = h.state().canvas_rect;
+    let old = [
+        "Start this shape from scratch, or edit the satin it has?",
+        "A satin you built: carry on its stroke?",
+        "Also sewn under this:",
+        "Select a shape: then start it from scratch, or edit its satin.",
+    ];
+    let mut out: Vec<String> = h
+        .query_all_by_label_contains("?")
+        .filter(|n| canvas.intersects(n.rect()))
+        .filter_map(|n| n.label())
+        .collect();
+    for q in old {
+        if h.query_all_by_label_contains(q).filter(|n| canvas.intersects(n.rect())).count() > 0 {
+            out.push(q.to_string());
+        }
+    }
+    out
+}
+
+/// No pop-up questions (Dec 13, the old extras off): N on a fill, an
+/// automatic satin and a Don't Stitch shape, then Y, then Shift+Y, then Z
+/// and the arrow — no question shows over the canvas at any step. N on a
+/// filled shape starts it from scratch by itself (pink outline, ready for
+/// angle lines); put down with nothing built, it sews as before.
+#[test]
+fn n_then_y_then_shift_y_ask_no_questions_on_every_kind() {
+    for id in KINDS {
+        let mut h = harness(&bar(id));
+        assert!(!h.state().prefs.legacy_cut_tools, "the old extras are off");
+        h.state_mut().set_selection(&[0]);
+        h.run_steps(2);
+        let kind = h.state().doc.shapes[0].params.kind;
+        key(&mut h, Key::N);
+        settle(&mut h);
+        h.run_steps(2);
+        assert_eq!(h.state().tool, Tool::Rails, "{id}: N is out");
+        let q = questions_shown(&h);
+        assert!(q.is_empty(), "{id}: N asks {q:?}");
+        if id == "bar_fill" {
+            assert_eq!(h.state().scratch_shapes(), vec![0], "{id}: N started it from scratch by itself: {}", h.state().status);
+        }
+        if id == "bar_satin" {
+            assert_eq!(h.state().view_tools.edit_auto, Some(h.state().doc.shapes[0].uid), "{id}: N took up its automatic satin");
+        }
+        key(&mut h, Key::Y);
+        settle(&mut h);
+        assert_eq!(h.state().tool, Tool::Wall, "{id}: Y is the wall");
+        let q = questions_shown(&h);
+        assert!(q.is_empty(), "{id}: Y asks {q:?}");
+        // N put down with nothing built on it: sewn as before.
+        assert_eq!(h.state().doc.shapes[0].params.kind, kind, "{id}: sews as it did before N");
+        shift_key(&mut h, Key::Y);
+        settle(&mut h);
+        assert_eq!(h.state().tool, Tool::Cut, "{id}: Shift+Y is the cut");
+        let q = questions_shown(&h);
+        assert!(q.is_empty(), "{id}: Shift+Y asks {q:?}");
+        for k in [Key::Z, Key::V] {
+            key(&mut h, k);
+            settle(&mut h);
+            let q = questions_shown(&h);
+            assert!(q.is_empty(), "{id}: {k:?} asks {q:?}");
+        }
+        assert_eq!(h.state().doc.shapes.len(), 1, "{id}: nothing made or cut by just picking tools");
+    }
+}
+
+/// Layers, with real clicks (Dec 13, her "1"): one fill object in two
+/// parts too far apart for anything to hide the thread between them, so
+/// it's sewn in two sections with a thread cut between. Pointing at the
+/// red cut line shows the scissors; a click on them takes the cut away —
+/// one object, one stretch of stitching, a status that says so — and one
+/// Cmd+Z puts it back. Dragging a section row does nothing (a fill's
+/// sections are sewn in the best order by themselves) and says nothing.
+#[test]
+fn layers_scissors_between_sections_of_one_fill_remove_that_cut() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <path id="two_fill" fill="#123456" d="M10 20 L20 20 L20 40 L10 40 Z M70 20 L80 20 L80 40 L70 40 Z"/>
+    </svg>"##;
+    let mut h = harness(svg);
+    let cuts_in = |h: &Harness<'_, Studio>| h.state().design.blocks.iter().map(|b| b.runs.len().saturating_sub(1)).sum::<usize>();
+    assert_eq!(cuts_in(&h), 1, "sewn in two sections, a cut between");
+    let uid = h.state().doc.shapes[0].uid;
+    h.state_mut().set_selection(&[0]);
+    h.state_mut().dock_ui.open_texts.insert(uid);
+    h.run_steps(6);
+    assert_eq!(h.state().piece_visits(0).len(), 2, "two section rows in Layers");
+    // Dragging the second section's row above the first: nothing happens,
+    // no message.
+    let row = |h: &Harness<'_, Studio>, n: usize| h.query_all_by_label(&format!("Piece {n}")).map(|n| n.rect()).max_by(|a, b| a.left().total_cmp(&b.left()));
+    if let (Some(r1), Some(r2)) = (row(&h, 1), row(&h, 2)) {
+        let before = h.state().undo.len();
+        h.state_mut().status.clear();
+        let (from, to) = (r2.center() + Vec2::new(30.0, 0.0), r1.center() - Vec2::new(-30.0, 6.0));
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        for k in 1..=4 {
+            h.hover_at(from + (to - from) * (k as f32 / 4.0));
+            h.run_steps(1);
+        }
+        h.drop_at(to);
+        h.run_steps(3);
+        assert_eq!(h.state().undo.len(), before, "a section row dragged changes nothing");
+        assert!(!h.state().status.contains("Only a satin"), "no error message: {}", h.state().status);
+    }
+    // The cut line, pointed at: the scissors show; clicked.
+    let line = h.query_all_by_label("Cut before this section").map(|n| n.rect()).next().expect("the red cut line in Layers");
+    h.hover_at(line.center());
+    h.run_steps(2);
+    let sc = h.query_all_by_label("Remove this cut").map(|n| n.rect()).next().expect("the scissors on the cut line");
+    let before = h.state().undo.len();
+    h.hover_at(sc.center());
+    h.run_steps(1);
+    h.drag_at(sc.center());
+    h.run_steps(1);
+    h.drop_at(sc.center());
+    h.run_steps(3);
+    settle(&mut h);
+    let said = h.state().status.clone();
+    println!("scissors: {said}");
+    assert!(!said.contains("Couldn't"), "{said}");
+    assert_eq!(h.state().doc.shapes.len(), 1, "still one object");
+    assert_eq!(cuts_in(&h), 0, "no cut inside it now: {said}");
+    assert_eq!(h.state().undo.len(), before + 1, "one undo step");
+    undo(&mut h);
+    assert_eq!(cuts_in(&h), 1, "Cmd+Z puts the cut back");
+}

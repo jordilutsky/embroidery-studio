@@ -144,6 +144,12 @@ pub struct ViewTools {
     /// N: the automatic satin picked to edit (uid); till then N works
     /// nothing out for it.
     pub edit_auto: Option<usize>,
+    /// N, no questions (Dec 13): the shapes N has already decided for
+    /// while it's out (uids), so a Cmd+Z isn't undone again the next frame;
+    /// and those it started from scratch by itself, given back their own
+    /// stitch if N is put down with nothing built on them.
+    pub n_seen: Vec<usize>,
+    pub n_scratched: Vec<usize>,
     /// Angle lines (Z): the rung whose dot is dragged (its subpath, and
     /// whether it's the dot on the first rail).
     pub rung_drag: Option<(usize, bool)>,
@@ -314,6 +320,8 @@ impl Default for ViewTools {
             route_start_drag: None,
             dot_drag: None,
             edit_auto: None,
+            n_seen: Vec::new(),
+            n_scratched: Vec::new(),
             rung_drag: None,
             walk: Vec::new(),
             cut_pts: Vec::new(),

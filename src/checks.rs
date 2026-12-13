@@ -883,6 +883,16 @@ pub fn check(
             if opt.over_sewn || e.how == crate::design::TravelHow::Open {
                 continue;
             }
+            // (Nor the way round the inside of a fill's own outline from
+            // one of its sections to the next: sewn there on purpose,
+            // rather than a cut inside one object, as Wilcom does.)
+            if e.how == crate::design::TravelHow::Edge
+                && shapes.get(e.shape).is_some_and(|s| {
+                    s.params.kind.unwrap_or(Kind::Fill) == Kind::Fill || s.params.runon == Some(true)
+                })
+            {
+                continue;
+            }
             // (Nor a short way inside a fill that fades. What's under it is
             // left whole, since it shows through, so its travel lies on those
             // rows wherever it goes, as its own rows do, in the same thread:

@@ -847,6 +847,11 @@ type Cover = Option<(Vec<Polyline>, FillRule)>;
 /// A fill's rows no further apart than this (mm) hide travel under them.
 const HIDING_SPACING: f64 = 1.0;
 
+/// How much further than the document's travel (`travel_route`) the
+/// thread may go round the inside of a fill's outline between two of its
+/// own sections, rather than be cut: a big letter's edge is long.
+const OWN_EDGE_REACH: f64 = 8.0;
+
 /// Where travel within the shape being sewn is out of sight, as worked
 /// out from some point with some of a satin's columns done (they're kept
 /// by both: see [`hidden_zone`], which takes in the point): the ground it
@@ -4281,6 +4286,17 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
         // travel through a column that's done would lie on top of it, a
         // line down the middle of the satin.
         let is_satin = shape.params.kind == Some(Kind::Satin);
+        // No thread cut inside one fill object (Dec 13, as Wilcom sews
+        // one): where no way between two of its sections is out of sight,
+        // round the inside of its outline all the same, over its own rows
+        // if it must — at the edge that hardly shows, and a cut inside one
+        // object is what she doesn't want. Cut only where there's no way
+        // inside it at all (parts apart: then the document's Connect says).
+        // And an object whose cuts inside were taken away by hand (`runon`,
+        // the scissors in Layers): that, whatever its stitch, and failing
+        // it, straight across.
+        let run_on = shape.params.runon == Some(true);
+        let own_edge = run_on || shape.params.kind.unwrap_or(Kind::Fill) == Kind::Fill;
         let satin_data: std::cell::OnceCell<std::sync::Arc<KeptSatin>> =
             std::cell::OnceCell::new();
         let satin_sewn: std::cell::RefCell<Vec<usize>> = std::cell::RefCell::new(Vec::new());
@@ -4738,6 +4754,25 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         across = None;
                     }
                 }
+                // Or, inside one fill object, round the inside of its
+                // outline over its own rows (see `own_edge`), as far as it
+                // takes.
+                if across.is_none()
+                    && same_shape
+                    && own_edge
+                    && opt.travel_route > 0.0
+                    && let Some((rings, rule)) = sr.area.as_ref()
+                {
+                    across = route_along(
+                        travel.get_or_init(|| kept.travel_ring(rings, *rule)),
+                        prev,
+                        start,
+                        opt.travel_route * OWN_EDGE_REACH,
+                    );
+                    if across.is_some() {
+                        how.set(TravelHow::Edge);
+                    }
+                }
                 // Or in the open, where the document says gaps this short are
                 // sewn across.
                 if across.is_none() && gap <= opt.connect {
@@ -4752,6 +4787,11 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                     let way = sewn_along(&line);
                     *blend_taken.borrow_mut() = Some(line);
                     return (Some(way), false);
+                }
+                // Or, its cuts inside taken away by hand, straight across.
+                if across.is_none() && same_shape && run_on {
+                    how.set(TravelHow::Open);
+                    return (Some(straight()), true);
                 }
                 (across, false)
             };
@@ -5100,6 +5140,7 @@ fn plan_shown(name: &str, shapes: &[Shape], opt: &PlanOptions, cache: &mut PlanC
                         kept.travel_ring(rings, *rule)
                     }),
                     opt,
+                    own_edge,
                 )
             {
                 let mut from: Vec<Option<Piece>> = group.drain(..).map(Some).collect();
@@ -6780,7 +6821,12 @@ fn section_order(
     area: &(Vec<Polyline>, FillRule),
     ring: &[Polyline],
     opt: &PlanOptions,
+    own_edge: bool,
 ) -> Option<Vec<(usize, bool)>> {
+    // (Round the edge over rows already sewn is a way, not a cut, where
+    // the document says to sew over them, or inside one fill object: see
+    // `own_edge` in [`plan`].)
+    let edge_over = opt.over_sewn || own_edge;
     let n = pieces.len();
     if !(2..=6).contains(&n)
         || pieces
@@ -6823,7 +6869,12 @@ fn section_order(
             add(vec![a, b], false);
         }
         if opt.travel_route > 0.0
-            && let Some(mut path) = route_along(ring, a, b, opt.travel_route)
+            && let Some(mut path) = route_along(
+                ring,
+                a,
+                b,
+                if own_edge { opt.travel_route * OWN_EDGE_REACH } else { opt.travel_route },
+            )
         {
             path.insert(0, a);
             add(path, true);
@@ -6856,7 +6907,7 @@ fn section_order(
                 // Over rows already sewn it isn't a way, unless the
                 // document says to sew over them: then round the edge is,
                 // the fewer rows the better.
-                match (seen > FEW_ROWS, opt.over_sewn && *edge) {
+                match (seen > FEW_ROWS, edge_over && *edge) {
                     (false, _) => Some((0, 0, *len)),
                     (true, true) => Some((0, seen, *len)),
                     (true, false) => None,

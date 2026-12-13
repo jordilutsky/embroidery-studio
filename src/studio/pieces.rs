@@ -1356,9 +1356,41 @@ impl Studio {
                 // (A failed edit adds no undo step: nothing to take back.)
             }
         }
+        // Sections of one object (a fill's, sewn in stretches its rows
+        // can't run between: her "1"): no cut inside it — each sewn on into
+        // the next round the inside of its outline, or straight across if
+        // it must. One undo step.
+        let mut done = 0;
+        let mut own: Vec<usize> = Vec::new();
+        for w in picked.windows(2) {
+            if let (Some(&a), Some(&b)) = (w[0].shapes.last(), w[1].shapes.first())
+                && a == b
+                && !own.contains(&a)
+                && self.doc.shapes.get(a).is_some_and(|s| s.params.runon != Some(true))
+            {
+                own.push(a);
+            }
+        }
+        if !own.is_empty() {
+            let uids: Vec<usize> = own.iter().map(|&k| self.doc.shapes[k].uid).collect();
+            let ok = self.structural(|d| {
+                for u in &uids {
+                    if let Some(k) = d.shapes.iter().position(|s| s.uid == *u) {
+                        d.shapes[k].params.runon = Some(true);
+                    }
+                }
+                Ok(())
+            });
+            if ok.is_ok() {
+                self.status = tr("Cut removed: this object's sections sew one on into the next, with no thread cut inside it.").into();
+                if picked.windows(2).all(|w| w[0].shapes.last() == w[1].shapes.first()) {
+                    return;
+                }
+                done += 1;
+            }
+        }
         // Sections of different objects: each object sews straight on into
         // the next, uncut, and the next is put right after it.
-        let mut done = 0;
         for w in picked.windows(2) {
             let (Some(&a), Some(&b)) = (w[0].shapes.last(), w[1].shapes.first()) else { continue };
             if a == b {

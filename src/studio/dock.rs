@@ -3236,6 +3236,7 @@ impl Studio {
         let all = self.sections();
         let (a, b) = (&all[visits[k - 1].column], &all[visits[k].column]);
         if let Some(&first) = b.shapes.first()
+            && a.shapes.last() != Some(&first)
             && self.doc.shapes.get(first).is_some_and(|s| s.params.trim_before == Some(true))
         {
             let ok = self.structural(|d| {
@@ -3258,7 +3259,8 @@ impl Studio {
     pub(crate) fn move_piece(&mut self, i: usize, from: usize, to: usize) {
         let mut steps = self.piece_steps(i);
         if steps.is_empty() {
-            self.status = tr("Only a satin's pieces can be put in another order here.").into();
+            // (A fill's sections: sewn in the best order by themselves; the
+            // row says so when pointed at.)
             return;
         }
         if from >= steps.len() || to > steps.len() || to == from || to == from + 1 {
@@ -4793,8 +4795,17 @@ impl Studio {
                                 self.dock_ui.piece_hover = Some(ring.clone());
                             }
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, &name));
-                            if resp.drag_started() && !visit.off {
-                                self.dock_ui.piece_drag = Some((uid, k));
+                            // (A satin's pieces can be put in another
+                            // order by dragging; a fill's sections can't:
+                            // the planner sews them in the order that hides
+                            // the thread between them best, so a drag does
+                            // nothing and the row says why.)
+                            if visit.entry.is_some() {
+                                if resp.drag_started() && !visit.off {
+                                    self.dock_ui.piece_drag = Some((uid, k));
+                                }
+                            } else {
+                                let _ = resp.clone().on_hover_text(tr("A fill's sections are sewn in the best order automatically"));
                             }
                             // Dragging a piece of this object over this row:
                             // where it'd go, above or below it.

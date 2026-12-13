@@ -1570,6 +1570,11 @@ impl Studio {
         if self.tool == Tool::Text && t != Tool::Text {
             self.finish_typing();
         }
+        // (N put down: what it started from scratch by itself, with
+        // nothing built on it, sews as before.)
+        if self.tool == Tool::Rails && t != Tool::Rails {
+            self.n_put_down();
+        }
         // Another tool ends the path being drawn, keeping it (Illustrator).
         if self.tool == Tool::Pen && t != Tool::Pen && !self.view_tools.pen.is_empty() {
             self.finish_pen(false);

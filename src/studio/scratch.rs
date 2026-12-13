@@ -1412,6 +1412,49 @@ impl Studio {
         self.scratch_reselect(&uids);
     }
 
+    /// N put down (no questions): each shape it started from scratch by
+    /// itself that has nothing built on it sews as it did before.
+    pub(crate) fn n_put_down(&mut self) {
+        self.view_tools.n_seen.clear();
+        let uids = std::mem::take(&mut self.view_tools.n_scratched);
+        let built_on = |d: &zigzag::document::Document, b: usize| -> bool {
+            let zigzag::svg::Geometry::Fill { rings, rule } = &d.shapes[b].geometry else { return true };
+            d.shapes.iter().enumerate().any(|(k, x)| {
+                if k == b || x.params.rails.is_none() || !x.id.contains("scratch") {
+                    return false;
+                }
+                let zigzag::svg::Geometry::Fill { rings: r, .. } = &x.geometry else {
+                    if let zigzag::svg::Geometry::Stroke { lines, .. } = &x.geometry {
+                        return lines.iter().flat_map(|(l, _)| l.iter()).any(|&q| zigzag::geom::point_inside(rings, *rule, q));
+                    }
+                    return false;
+                };
+                r.iter().flatten().any(|&q| zigzag::geom::point_inside(rings, *rule, q))
+            })
+        };
+        let back: Vec<usize> = uids
+            .iter()
+            .filter_map(|u| self.doc.shapes.iter().position(|s| s.uid == *u))
+            .filter(|&b| {
+                let s = &self.doc.shapes[b];
+                s.params.kind == Some(Kind::Skip) && s.params.was.is_some() && !built_on(&self.doc, b)
+            })
+            .map(|b| self.doc.shapes[b].uid)
+            .collect();
+        if back.is_empty() {
+            return;
+        }
+        let _ = self.structural(|d| {
+            for u in &back {
+                if let Some(b) = d.shapes.iter().position(|s| s.uid == *u) {
+                    let was = d.shapes[b].params.was.take();
+                    d.shapes[b].params.kind = was;
+                }
+            }
+            Ok(())
+        });
+    }
+
     /// The tool's own small panel, over the canvas's lower left (drag it
     /// out of the way): what N can do with the selection (start from
     /// scratch, or edit), and with the dots showing (D), Switch.
@@ -1458,6 +1501,53 @@ impl Studio {
                 found
             }
         };
+        // No questions (Dec 13, the old extras behind their switch): N
+        // decides for itself what a question used to ask — a satin built
+        // here, selected: carried on; an automatic satin: its rails to
+        // edit; any other filled shape: started from scratch (given back
+        // its own stitch if N is put down with nothing built on it). What
+        // the panel used to say is a short hint in the status bar, and the
+        // panel itself only holds buttons, while a satin is being built.
+        let quiet = !self.prefs.legacy_cut_tools;
+        // (The Magic Wand's pink area: Return makes it its own object.)
+        if quiet && n_or_y && self.view_tools.wand.is_some() {
+            if std::mem::take(&mut self.view_tools.wand_enter) {
+                act = Some(Do::Make(Kind::Satin));
+            } else {
+                self.status = tr("Pink area picked: Return makes it its own object (pick its stitch on the right). Escape lets go.").into();
+            }
+        }
+        if quiet && act.is_none() && self.tool == Tool::Rails {
+            let seen = |s: &Self, i: usize| s.doc.shapes.get(i).is_some_and(|x| s.view_tools.n_seen.contains(&x.uid));
+            if scratch.is_empty()
+                && let Some(m) = self.sel_index().filter(|&i| {
+                    !seen(self, i)
+                        && self.doc.shapes.get(i).is_some_and(|x| x.params.rails.is_some() && x.id.contains("scratch"))
+                })
+            {
+                let uid = self.doc.shapes[m].uid;
+                self.view_tools.n_seen.push(uid);
+                act = Some(Do::CarryOn(m));
+            } else if scratch.is_empty() && !fills.is_empty() && fills.iter().all(|&i| !seen(self, i)) {
+                for &i in &fills {
+                    let uid = self.doc.shapes[i].uid;
+                    self.view_tools.n_seen.push(uid);
+                }
+                let satin = fills.iter().all(|&i| self.doc.shapes[i].params.kind == Some(Kind::Satin));
+                act = Some(if satin { Do::Edit } else { Do::Scratch });
+            }
+            if act.is_none() && !scratch.is_empty() && !under_now.is_empty() {
+                let names: Vec<String> = under_now.iter().map(|&k| self.doc.name_of(k)).collect();
+                self.status = format!(
+                    "{} {} — {}",
+                    tr("Also sewn under this:"),
+                    names.join(", "),
+                    tr("right-click › Remove Stitching Under, once your satin is built.")
+                );
+            }
+        }
+        let show = !quiet || (n_or_y && !scratch.is_empty()) || dots;
+        if act.is_none() && show {
         egui::Window::new("tq-tool-popup")
             .title_bar(false)
             .resizable(false)
@@ -1494,7 +1584,7 @@ impl Studio {
                     // (an old fill or traced satin of the same area): said
                     // plainly, one click makes it Don't Stitch.
                     let under = under_now.clone();
-                    if !under.is_empty() {
+                    if !under.is_empty() && !quiet {
                         let names: Vec<String> = under.iter().map(|&k| self.doc.name_of(k)).collect();
                         ui.label(
                             egui::RichText::new(format!("{} {}", tr("Also sewn under this:"), names.join(", ")))
@@ -1506,7 +1596,9 @@ impl Studio {
                         ui.separator();
                     }
                     if !scratch.is_empty() {
+                        if !quiet {
                         ui.label(tr("From scratch: click the pink outline, then across it, for each angle line. Y (or Shift+click twice) draws a wall where a stroke should break; Shift+Y across a satin made here cuts it into two objects. Double-click one wall, then the next: one satin between them. Right-click a blue angle line to cut there. Return: next stroke."));
+                        }
                         ui.horizontal(|ui| {
                             if ui.button(tr("Next stroke")).clicked() {
                                 act = Some(Do::Next);
@@ -1583,6 +1675,7 @@ impl Studio {
                     });
                 }
             });
+        }
         match act {
             None => {}
             Some(Do::CloseLoop) => self.close_loop(),
@@ -1632,6 +1725,9 @@ impl Studio {
             }
             Some(Do::Edit) => {
                 self.view_tools.edit_auto = fills.first().and_then(|&i| self.doc.shapes.get(i)).map(|s| s.uid);
+                if quiet {
+                    self.status = tr("N: its rails and angle lines, to change. Drag an angle line's dot to move it.").into();
+                }
             }
             Some(Do::Scratch) => {
                 let uids: Vec<usize> = fills.iter().map(|&i| self.doc.shapes[i].uid).collect();
@@ -1651,6 +1747,9 @@ impl Studio {
                 self.view_tools.scratch_rungs.clear();
                 self.view_tools.scratch_made = None;
             self.view_tools.scratch_label = None;
+                if done.is_ok() && quiet {
+                    self.view_tools.n_scratched.extend(uids.iter().copied());
+                }
                 self.status = match done {
                     Ok(()) => tr("From scratch: click a point on the pink outline, then one across it, for your first angle line.").into(),
                     Err(e) => format!("{e:#}"),
